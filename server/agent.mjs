@@ -55,13 +55,25 @@ const schema = z
   .object(Object.fromEntries(keys.map((k) => [k, z.string().trim().max(1800)])))
   .strict();
 async function ai(env, path, body) {
+  const gateway =
+    path === "responses" &&
+    env.NEON_AI_GATEWAY_BASE_URL &&
+    env.NEON_AI_GATEWAY_TOKEN;
+  const token = gateway ? env.NEON_AI_GATEWAY_TOKEN : env.OPENAI_API_KEY;
   check(
-    env.OPENAI_API_KEY,
-    "The owner needs to connect OpenAI before using the AI agent.",
+    token,
+    gateway
+      ? "Neon AI Gateway is not configured."
+      : "The owner needs to configure an AI provider before using the AI agent.",
   );
-  const res = await fetch("https://api.openai.com/v1/" + path, {
+  const endpoint = gateway
+    ? env.NEON_AI_GATEWAY_BASE_URL.replace(/\/+$/, "") +
+      "/openai/v1/" +
+      path
+    : "https://api.openai.com/v1/" + path;
+  const res = await fetch(endpoint, {
     headers: {
-      Authorization: "Bearer " + env.OPENAI_API_KEY,
+      Authorization: "Bearer " + token,
       ...(body instanceof FormData
         ? {}
         : { "Content-Type": "application/json" }),
@@ -94,7 +106,7 @@ export async function transcribe(env, audio, info) {
 }
 export async function analyse(env, transcript) {
   const r = await ai(env, "responses", {
-    model: "gpt-5.4-mini",
+    model: env.NEON_AI_GATEWAY_MODEL || "gpt-5.4-mini",
     store: false,
     max_output_tokens: 2400,
     instructions:

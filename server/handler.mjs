@@ -226,7 +226,14 @@ export async function handle(env, user, x) {
         owner,
         email,
         canPublish,
-        aiAvailable: !!env.OPENAI_API_KEY,
+        aiAvailable: !!(
+          (env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN) ||
+          env.OPENAI_API_KEY
+        ),
+        aiGateway: !!(
+          env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN
+        ),
+        aiTranscribeAvailable: !!env.OPENAI_API_KEY,
         localAI: !!env.LOCAL_AI,
         name: owner ? await ownerName() : member.name,
         role: owner ? "Owner" : member.role,

@@ -51,6 +51,11 @@ export default async function handler(req, res) {
         origin,
         external: process.env.CRM_EXTERNAL === "enabled",
         aiKey: process.env.OPENAI_API_KEY,
+        aiGateway: {
+          enabled: process.env.CRM_AI_GATEWAY === "enabled",
+          baseUrl: process.env.NEON_AI_GATEWAY_BASE_URL,
+          token: process.env.NEON_AI_GATEWAY_TOKEN,
+        },
       });
       servers.set(origin, server);
     }

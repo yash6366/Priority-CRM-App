@@ -28,7 +28,7 @@ await build({
   target: "node24",
   // Keep pg as a native Node dependency. Bundling its CommonJS internals into
   // ESM leaves dynamic require() calls that Node cannot execute.
-  external: ["pg"],
+  external: ["pg", "@aws-sdk/client-s3", "@neon/realtime/*"],
   outfile: "dist/server.mjs",
 });
 for (const f of [
@@ -45,7 +45,15 @@ for (const f of [
 await copyFile("app/index.html", "dist/static/index.html");
 let licenses =
   "The bundled runtime includes these third-party works. Inter licence is in public/Inter-OFL.txt.\n";
-for (const lib of ["react", "react-dom", "lucide-react", "scheduler", "zod"]) {
+for (const lib of [
+  "react",
+  "react-dom",
+  "lucide-react",
+  "scheduler",
+  "zod",
+  "@neon/realtime",
+  "@aws-sdk/client-s3",
+]) {
   let txt;
   for (const fn of ["LICENSE", "LICENSE.md", "LICENSE.txt"])
     try {

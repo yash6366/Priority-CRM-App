@@ -7,14 +7,18 @@
     "node": "24.x"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env dist/server.mjs",
+    "start": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs",
     "build": "node tools/build.mjs",
-    "recover": "node --env-file-if-exists=.env dist/server.mjs recover",
-    "dev": "node --env-file-if-exists=.env tools/dev.mjs",
+    "recover": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs recover",
+    "dev": "node --env-file-if-exists=.env --env-file-if-exists=.env.local tools/dev.mjs",
     "client": "node tools/client.mjs",
     "test": "node --test tests/*.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@neon/config": "^1.18.1",
+    "@neon/env": "^2.1.30",
+    "@neon/realtime": "^0.2.3",
     "lucide-react": "1.31.0",
     "pg": "^8.23.1",
     "react": "19.2.6",

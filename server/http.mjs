@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { handle } from "./handler.mjs";
 import { check } from "./meta.mjs";
 import { MAX } from "./agent.mjs";
+import { createRealtime, rawSql } from "@neon/realtime/server";
 const staticDir = fileURLToPath(new URL("../dist/static/", import.meta.url));
 const files = new Map(
   Object.entries({
@@ -27,6 +28,7 @@ const localOps = [
   "save",
   "batch",
   "studio",
+  "live",
   "remove",
   "disconnect",
 ];
@@ -49,9 +51,41 @@ async function body(req, max) {
   }
   return Buffer.concat(chunks);
 }
-export function webServer({ storage, auth, origin, external = false, aiKey, localAI = null }) {
+export function webServer({
+  storage,
+  auth,
+  origin,
+  external = false,
+  aiKey,
+  aiGateway = null,
+  localAI = null,
+}) {
   const secure = origin.startsWith("https://");
   const cookie = secure ? "__Host-crm" : "crm";
+  const realtimeUrl = process.env.NEON_REALTIME_URL || "";
+  const realtimeSecret = process.env.NEON_REALTIME_SECRET || "";
+  check(
+    Boolean(realtimeUrl) === Boolean(realtimeSecret),
+    "Set both Neon Realtime URL and secret.",
+  );
+  const realtime = realtimeSecret
+    ? createRealtime({
+        secret: realtimeSecret,
+        db: decodeURIComponent(new URL(process.env.DATABASE_URL).pathname.slice(1)),
+      })
+    : null;
+  const gatewayEnabled = aiGateway?.enabled === true;
+  const gatewayAvailable =
+    gatewayEnabled && !!(aiGateway?.baseUrl && aiGateway?.token);
+  const realtimeConnectSources = realtimeUrl
+    ? (() => {
+        const url = new URL(realtimeUrl);
+        const sources = [url.origin];
+        if (url.protocol === "https:") sources.push("wss://" + url.host);
+        if (url.protocol === "wss:") sources.push("https://" + url.host);
+        return " " + sources.join(" ");
+      })()
+    : "";
   const limits = new Map();
   let working = 0;
   function limit(source) {
@@ -73,7 +107,9 @@ export function webServer({ storage, auth, origin, external = false, aiKey, loca
         "X-Frame-Options": "DENY",
         "Permissions-Policy": "microphone=(self),camera=(),geolocation=()",
         "Content-Security-Policy":
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'" +
+          realtimeConnectSources +
+          "; object-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       };
       const send = (code, data, type = "application/json; charset=utf-8") => {
         if (res.destroyed || res.writableEnded) return;
@@ -168,18 +204,44 @@ export function webServer({ storage, auth, origin, external = false, aiKey, loca
                 (secure ? "; Secure" : "");
               delete result.token;
             }
-            return send(200, { ...result, external, localAI: !!localAI, cloudAI: external && !!aiKey, maxAudioBytes: MAX });
+            return send(200, {
+              ...result,
+              external,
+              localAI: !!localAI,
+              cloudAI:
+                (!!aiKey ||
+                  gatewayAvailable) &&
+                (external || gatewayAvailable),
+              cloudTranscribe: external && !!aiKey,
+              aiGateway: gatewayAvailable,
+              maxAudioBytes: MAX,
+            });
           } finally {
             if (expensive) working--;
           }
         }
         if (!(await auth.principal(token))) return fail(401, "Sign in again.");
+        if (x.op === "live") {
+          check(realtime, "Neon Realtime is not configured on this server.");
+          const query = rawSql(
+            "SELECT id, kind, data, rev, updated FROM records" +
+              (actor.owner ? "" : " WHERE kind <> 'blueprint'") +
+              " ORDER BY id",
+          );
+          return send(200, {
+            ...(await realtime.seal({ query })),
+            url: realtimeUrl,
+          });
+        }
         if (path === "/api/voice") x.op = "voice";
         else check(x.op !== "voice", "Use call settings.");
         check(
           external ||
             (x.op === "voice"
-              ? (localCalls.includes(x.action) || (localAI && ["localTranscribe", "localAnalyse"].includes(x.action)))
+              ? (localCalls.includes(x.action) ||
+                (localAI &&
+                  ["localTranscribe", "localAnalyse"].includes(x.action)) ||
+                (gatewayAvailable && x.action === "analyse"))
               : localOps.includes(x.op)),
           "External services are disabled on this installation.",
         );
@@ -190,6 +252,13 @@ export function webServer({ storage, auth, origin, external = false, aiKey, loca
             CRM_OWNER_EMAIL: (await auth.host())?.email,
             CHANNEL_KEY: storage.CHANNEL_KEY,
             OPENAI_API_KEY: external ? aiKey : undefined,
+            NEON_AI_GATEWAY_BASE_URL: gatewayAvailable
+              ? aiGateway?.baseUrl
+              : undefined,
+            NEON_AI_GATEWAY_TOKEN: gatewayAvailable
+              ? aiGateway?.token
+              : undefined,
+            NEON_AI_GATEWAY_MODEL: process.env.NEON_AI_GATEWAY_MODEL,
             LOCAL_AI: localAI,
           },
           actor,

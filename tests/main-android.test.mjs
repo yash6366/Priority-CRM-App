@@ -6,7 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { openStorage } from "../server/storage.mjs";
 import { accounts } from "../server/accounts.mjs";
 import { webServer } from "../server/http.mjs";
-import { MAX } from "../server/agent.mjs";
+import { MAX, analyse, keys as agentKeys } from "../server/agent.mjs";
 import { briefKeys } from "../server/local-ai.mjs";
 
 async function fixture(t, localAI = null, external = false, aiKey = undefined) {
@@ -170,4 +170,44 @@ test("mock optional cloud AI gate and transcript analysis requires explicit cons
   const review={action:"analyse",id:"cloud-call",version:1,nonce:"cloud-review-test"};
   assert.equal((await voice(review)).code,400);assert.equal(n,0);
   const result=await voice({...review,consent:true});assert.equal(result.code,200,JSON.stringify(result.body));assert.equal(n,1);assert.equal(result.body.brief.summary,"Call tomorrow");
+});
+test("Neon AI Gateway handles text analysis through its Responses endpoint",async t=>{
+  const brief=Object.fromEntries(agentKeys.map(k=>[k,""]));
+  brief.summary="Customer requests a callback";
+  brief.evidence="Please call tomorrow";
+  t.mock.method(globalThis,"fetch",async(url,options)=>{
+    assert.equal(url,"https://branch-api.ai.example/openai/v1/responses");
+    assert.equal(options.headers.Authorization,"Bearer test-neon-token");
+    assert.equal(JSON.parse(options.body).model,"gpt-5.4-mini");
+    return Response.json({status:"completed",output:[{content:[{type:"output_text",text:JSON.stringify(brief)}]}]});
+  });
+  const result=await analyse({
+    NEON_AI_GATEWAY_BASE_URL:"https://branch-api.ai.example/",
+    NEON_AI_GATEWAY_TOKEN:"test-neon-token",
+  },"Please call tomorrow about the quote.");
+  assert.equal(result.summary,"Customer requests a callback");
+  assert.equal(result.evidence,"Please call tomorrow");
+});
+test("authenticated CRM sessions receive sealed Realtime queries",async t=>{
+  const previous={
+    DATABASE_URL:process.env.DATABASE_URL,
+    NEON_REALTIME_SECRET:process.env.NEON_REALTIME_SECRET,
+    NEON_REALTIME_URL:process.env.NEON_REALTIME_URL,
+  };
+  process.env.DATABASE_URL="postgres://localhost/neondb";
+  process.env.NEON_REALTIME_SECRET="nrt_live_1"+randomBytes(32).toString("base64url");
+  process.env.NEON_REALTIME_URL="wss://realtime.example";
+  try{
+    const {crm}=await fixture(t);
+    const result=await crm({op:"live"});
+    assert.equal(result.code,200,JSON.stringify(result.body));
+    assert.equal(result.body.url,"wss://realtime.example");
+    assert.ok(result.body.capability);
+    assert.ok(result.body.expiresAt>Date.now());
+  }finally{
+    for(const [key,value] of Object.entries(previous)){
+      if(value===undefined)delete process.env[key];
+      else process.env[key]=value;
+    }
+  }
 });

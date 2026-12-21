@@ -1,4 +1,10 @@
 import { Pool } from "pg";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -37,6 +43,28 @@ export async function openStorage({
     connectionTimeoutMillis: 10000,
     ssl: connectionString.includes("localhost") ? undefined : { rejectUnauthorized: true },
   });
+  const s3Values = [
+    process.env.AWS_ACCESS_KEY_ID,
+    process.env.AWS_SECRET_ACCESS_KEY,
+    process.env.AWS_ENDPOINT_URL_S3,
+    process.env.AWS_REGION,
+  ];
+  const s3Configured = s3Values.every(Boolean);
+  if (!poolOverride && !s3Configured)
+    throw Error(
+      "Set the Neon Object Storage AWS variables before starting the CRM.",
+    );
+  const s3 = s3Configured
+    ? new S3Client({
+        region: process.env.AWS_REGION,
+        endpoint: process.env.AWS_ENDPOINT_URL_S3,
+        forcePathStyle: true,
+        credentials: {
+          accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+          secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+        },
+      })
+    : null;
   const query = (sql, values = []) =>
     (context.getStore() || pool).query(postgres(sql, values));
   const db = {
@@ -85,10 +113,84 @@ export async function openStorage({
       await query("INSERT INTO migrations VALUES(?)", [file]);
     });
   }
-  const BUCKET = {
-    async put(name, bytes) { await query("INSERT INTO media VALUES(?,?) ON CONFLICT(name) DO UPDATE SET bytes=excluded.bytes", [name, Buffer.from(bytes)]); },
-    async get(name) { const item = (await query("SELECT bytes FROM media WHERE name=?", [name])).rows[0]; return item ? { body: item.bytes, arrayBuffer: async () => item.bytes.buffer.slice(item.bytes.byteOffset, item.bytes.byteOffset + item.bytes.byteLength) } : null; },
-    async delete(name) { await query("DELETE FROM media WHERE name=?", [name]); },
+  const postgresBucket = {
+    async put(name, bytes) {
+      await query(
+        "INSERT INTO media VALUES(?,?) ON CONFLICT(name) DO UPDATE SET bytes=excluded.bytes",
+        [name, Buffer.from(bytes)],
+      );
+    },
+    async get(name) {
+      const item = (await query("SELECT bytes FROM media WHERE name=?", [name])).rows[0];
+      return item
+        ? {
+            body: item.bytes,
+            arrayBuffer: async () =>
+              item.bytes.buffer.slice(
+                item.bytes.byteOffset,
+                item.bytes.byteOffset + item.bytes.byteLength,
+              ),
+          }
+        : null;
+    },
+    async delete(name) {
+      await query("DELETE FROM media WHERE name=?", [name]);
+    },
   };
-  return { db, DB: db, BUCKET, transaction, CHANNEL_KEY: channelKey, close: () => pool.end() };
+  const BUCKET = s3
+    ? {
+        async put(name, bytes, options = {}) {
+          await s3.send(
+            new PutObjectCommand({
+              Bucket: "uploads",
+              Key: name,
+              Body: Buffer.from(bytes),
+              ContentType: options.httpMetadata?.contentType,
+            }),
+          );
+        },
+        async get(name) {
+          try {
+            const result = await s3.send(
+              new GetObjectCommand({ Bucket: "uploads", Key: name }),
+            );
+            if (!result.Body) return null;
+            const bytes = Buffer.from(await result.Body.transformToByteArray());
+            return {
+              body: bytes,
+              arrayBuffer: async () =>
+                bytes.buffer.slice(
+                  bytes.byteOffset,
+                  bytes.byteOffset + bytes.byteLength,
+                ),
+            };
+          } catch (error) {
+            if (
+              error.name !== "NoSuchKey" &&
+              error.name !== "NotFound" &&
+              error.$metadata?.httpStatusCode !== 404
+            )
+              throw error;
+            return postgresBucket.get(name);
+          }
+        },
+        async delete(name) {
+          await s3.send(
+            new DeleteObjectCommand({ Bucket: "uploads", Key: name }),
+          );
+          await postgresBucket.delete(name);
+        },
+      }
+    : postgresBucket;
+  return {
+    db,
+    DB: db,
+    BUCKET,
+    transaction,
+    CHANNEL_KEY: channelKey,
+    close: async () => {
+      s3?.destroy();
+      await pool.end();
+    },
+  };
 }
