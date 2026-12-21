@@ -21,6 +21,7 @@ export async function studio({
   update,
   audit,
   now,
+  gate,
 }) {
   const r = x.data;
   check(
@@ -38,6 +39,12 @@ export async function studio({
     old ? old.kind === r.kind && r.rev === old.rev : !r.rev,
     "Record changed. Refresh before editing again.",
   );
+  if (!design && gate) {
+    check(gate.can("workflows", old ? "edit" : "create"), "Your access does not allow this. Ask the owner to update your permissions.");
+    if (old) check(gate.inScope(old), "This record is outside your access.");
+    if (old && !!old.archived !== (r.archived === true))
+      check(gate.can("workflows", "delete"), "Your access does not allow archiving workflow records.");
+  }
   let row = {
     id: r.id,
     kind: r.kind,
@@ -71,6 +78,8 @@ export async function studio({
         "Choose a team member.",
       );
     row = { ...row, board: b.id, ...data };
+    if (!old && gate)
+      check(gate.inScope(row), "Assign new records to yourself or your team.");
   }
   const result = await db.batch([
     old ? update(row) : insert(row),

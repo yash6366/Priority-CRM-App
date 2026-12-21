@@ -1,0 +1,92 @@
+package com.priority.crm
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.Configuration
+import androidx.work.testing.WorkManagerTestInitHelper
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Offline queue behaviour on the real encrypted Room database (no network involved). */
+@RunWith(AndroidJUnit4::class)
+class SyncQueueTest {
+    private val ctx:Context=ApplicationProvider.getApplicationContext()
+    private val dao get()=CrmDatabase.get(ctx).dao()
+    @Before fun setUp()=runBlocking{
+        try{WorkManagerTestInitHelper.initializeTestWorkManager(ctx,Configuration.Builder().build())}catch(_:Exception){}
+        Vault(ctx).save(Session("https://crm.invalid","__Host-crm=test","qa@example.invalid","qa-user",System.currentTimeMillis()+3_600_000))
+        Sync.purge(ctx)
+        dao.upsert(listOf(Record("lead-1","lead","""{"id":"lead-1","kind":"lead","rev":3,"name":"Synthetic","stage":"New","city":"Pune"}""")))
+    }
+    private fun edit(vararg kv:Pair<String,Any>)=JSONObject("""{"id":"lead-1","kind":"lead","rev":3,"name":"Synthetic","stage":"New","city":"Pune"}""").also{j->kv.forEach{(k,v)->j.put(k,v)}}
+
+    @Test fun consecutiveEditsUpdateCacheImmediatelyAndCoalesce()=runBlocking{
+        Sync.enqueue(ctx,edit("stage" to "Contacted"))
+        assertEquals("Contacted",JSONObject(dao.get("lead-1")!!.json).getString("stage"))
+        Sync.enqueue(ctx,edit("stage" to "Qualified","city" to "Mumbai"))
+        val cached=JSONObject(dao.get("lead-1")!!.json)
+        assertEquals("Qualified",cached.getString("stage"));assertEquals("Mumbai",cached.getString("city"));assertTrue(cached.getBoolean("pendingSync"))
+        val queue=dao.pending()
+        assertEquals("one outbox entry per record",1,queue.size)
+        val data=JSONObject(queue[0].payload).getJSONObject("data")
+        assertEquals("Qualified",data.getString("stage"));assertEquals(3,data.getInt("rev"))
+        assertEquals("New",JSONObject(queue[0].base).getString("stage"))
+    }
+
+    @Test fun pendingQueueSurvivesDatabaseReopen()=runBlocking{
+        Sync.enqueue(ctx,edit("stage" to "Won"))
+        CrmDatabase.resetForTest();DataKey.forgetForTest()
+        assertEquals(1,dao.pending().size)
+        assertEquals("Won",JSONObject(dao.get("lead-1")!!.json).getString("stage"))
+    }
+
+    @Test fun discardRestoresServerCopy()=runBlocking{
+        Sync.enqueue(ctx,edit("stage" to "Lost"))
+        Sync.discard(ctx,dao.pending().single().id)
+        assertTrue(dao.pending().isEmpty())
+        val restored=JSONObject(dao.get("lead-1")!!.json)
+        assertEquals("New",restored.getString("stage"));assertFalse(restored.has("pendingSync"))
+    }
+
+    @Test fun deletingANeverSyncedRecordNeedsNoServerCall()=runBlocking{
+        val task=JSONObject("""{"id":"t-new","kind":"task","title":"Call","due":1,"done":false,"lead":"","owner":"qa-user"}""")
+        Sync.enqueue(ctx,task)
+        Sync.enqueueRemove(ctx,JSONObject(dao.get("t-new")!!.json))
+        assertTrue(dao.pending().isEmpty());assertNull(dao.get("t-new"))
+    }
+
+    @Test fun deletingASyncedRecordQueuesRemoveWithServerRevision()=runBlocking{
+        dao.upsert(listOf(Record("t1","task","""{"id":"t1","kind":"task","rev":7,"title":"x"}""")))
+        Sync.enqueue(ctx,JSONObject("""{"id":"t1","kind":"task","rev":7,"title":"edited"}"""))
+        Sync.enqueueRemove(ctx,JSONObject(dao.get("t1")!!.json))
+        val q=dao.pending().single()
+        assertEquals("remove",q.operation);assertEquals(7,JSONObject(q.payload).getInt("rev"));assertNull(dao.get("t1"))
+    }
+
+    @Test fun revocationClearsCustomerDataButKeepsEncryptedQueue()=runBlocking{
+        Sync.enqueue(ctx,edit("stage" to "Won"))
+        Sync.lockOut(ctx,"Access revoked")
+        assertNull(Vault(ctx).load());assertEquals("qa-user",Vault(ctx).lastIdentity())
+        assertTrue(dao.allRecords().isEmpty());assertEquals(1,dao.pending().size)
+        assertEquals("Access revoked",Sync.state.value.lockedReason)
+    }
+
+    @Test fun conflictResolutionReappliesOnLatestRevision()=runBlocking{
+        Sync.enqueue(ctx,edit("stage" to "Qualified"))
+        val p=dao.pending().single()
+        val server=JSONObject("""{"id":"lead-1","kind":"lead","rev":4,"name":"Renamed","stage":"New","city":"Pune"}""")
+        dao.update(p.copy(state="conflict",server=server.toString()))
+        val local=JSONObject(p.payload).getJSONObject("data")
+        val merged=Conflicts.reapply("lead",JSONObject(p.base),local,server,emptyMap())
+        Sync.resolve(ctx,p.id,merged)
+        val after=dao.pending().single()
+        assertEquals("",after.state)
+        val sent=JSONObject(after.payload).getJSONObject("data")
+        assertEquals(4,sent.getInt("rev"));assertEquals("Qualified",sent.getString("stage"));assertEquals("Renamed",sent.getString("name"))
+    }
+}

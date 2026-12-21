@@ -50,10 +50,6 @@ export async function openStorage({
     process.env.AWS_REGION,
   ];
   const s3Configured = s3Values.every(Boolean);
-  if (!poolOverride && !s3Configured)
-    throw Error(
-      "Set the Neon Object Storage AWS variables before starting the CRM.",
-    );
   const s3 = s3Configured
     ? new S3Client({
         region: process.env.AWS_REGION,

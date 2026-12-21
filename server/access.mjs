@@ -1,0 +1,79 @@
+// Configurable, server-enforced record access shared by the web app and the Android app.
+//
+// Scope    own  = records assigned to the employee (and customers they own)
+//          team = records of members sharing the same non-empty `team`, plus their own
+//          all  = every business record
+// Modules  leads (incl. notes), tasks, calls, inbox (messages, snippets), social (posts), workflows (records)
+// Actions  create, read, edit, delete (delete also covers archiving a lead), export
+//
+// Members without an explicit configuration keep the behaviour they had before this model existed
+// (all records, every action) so that existing employee workflows continue unchanged until the owner
+// restricts them on the Team page.
+import { z } from "zod";
+import { check } from "./meta.mjs";
+
+export const modules = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
+export const actions = ["create", "read", "edit", "delete", "export"];
+export const scopes = ["own", "team", "all"];
+const flags = z.object(Object.fromEntries(actions.map((a) => [a, z.boolean()])));
+export const accessSchema = z.object({
+  scope: z.enum(scopes).default("all"),
+  team: z.string().trim().max(60).default(""),
+  modules: z.object(Object.fromEntries(modules.map((m) => [m, flags.optional()]))).default({}),
+});
+const full = () => Object.fromEntries(actions.map((a) => [a, true]));
+export const moduleOf = (kind) =>
+  ({ lead: "leads", note: "leads", task: "tasks", call: "calls", msg: "inbox", snippet: "inbox", post: "social", workitem: "workflows", workflow: "workflows" })[kind] || null;
+
+/** Resolved access for a signed-in principal. `memberId` is the value used in record `owner` fields. */
+export function resolve(owner, member, members = []) {
+  if (owner) return { owner: true, memberId: "me", scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full()])) };
+  const cfg = accessSchema.parse(member?.access || {});
+  const mods = Object.fromEntries(modules.map((m) => [m, { ...full(), ...(cfg.modules[m] || {}) }]));
+  // Reading is required for any other action on a module.
+  for (const m of modules) if (!mods[m].read) for (const a of actions) mods[m][a] = false;
+  const team = new Set([member.id]);
+  if (cfg.scope === "team" && cfg.team)
+    for (const p of members) if (p.enabled && (p.access?.team || "") === cfg.team) team.add(p.id);
+  return { owner: false, memberId: member.id, scope: cfg.scope, team: cfg.team, modules: mods, teamIds: [...team] };
+}
+
+/** Public form sent to clients (no internal sets). */
+export const describe = (a) => ({ scope: a.scope, team: a.team, modules: a.modules });
+
+export function policy(a, leadOwners, userId) {
+  const ownerInScope = (o) => a.scope === "all" || (a.scope === "own" ? o === a.memberId : a.teamIds.includes(o));
+  const leadInScope = (id) => a.scope === "all" || (leadOwners.has(id) && ownerInScope(leadOwners.get(id)));
+  const can = (module, action) => !!a.modules[module]?.[action];
+  /** Whether the record is inside the employee's scope (ignores module flags). */
+  const inScope = (r) => {
+    switch (r.kind) {
+      case "lead": return ownerInScope(r.owner);
+      case "note": return leadInScope(r.lead) || r.author === userId;
+      case "task": return ownerInScope(r.owner) || (!!r.lead && leadInScope(r.lead));
+      case "call": return r.loggedBy === userId || leadInScope(r.lead);
+      case "msg": return leadInScope(r.lead);
+      case "workitem": return ownerInScope(r.owner) || (!!r.lead && leadInScope(r.lead));
+      default: return true;
+    }
+  };
+  const visible = (r) => {
+    if (r.kind === "blueprint") return a.owner;
+    if (["profile", "member", "workflow"].includes(r.kind)) return true;
+    const m = moduleOf(r.kind);
+    return !!m && can(m, "read") && inScope(r);
+  };
+  return { can, visible, inScope, ownerInScope, leadInScope };
+}
+
+/** Loads the lead owner index and builds the policy for this request. */
+export async function load({ all, owner, member, userId }) {
+  const members = owner ? [] : (await all("SELECT id,data FROM records WHERE kind='member'")).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
+  const a = resolve(owner, member, members);
+  const leadOwners = new Map();
+  if (a.scope !== "all")
+    for (const r of await all("SELECT id,json_extract(data,'$.owner') AS o FROM records WHERE kind='lead'")) leadOwners.set(r.id, r.o);
+  return { access: a, ...policy(a, leadOwners, userId) };
+}
+
+export const deny = (ok, what = "Your access does not allow this. Ask the owner to update your permissions.") => check(ok, what);

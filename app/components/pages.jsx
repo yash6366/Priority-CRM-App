@@ -83,6 +83,7 @@ export function Leads({ board }) {
     go,
     save,
     exportLeads,
+    can,
     today,
     days,
     busy,
@@ -161,21 +162,27 @@ export function Leads({ board }) {
       >
         {!board && (
           <>
-            <button className="btn" onClick={() => open("import")}>
-              <FileInput />
-              Import
-            </button>
-            <button
-              className="btn"
-              disabled={!list.length}
-              onClick={() => exportLeads(list)}
-            >
-              <Download />
-              Export
-            </button>
+            {can("leads", "create") && (
+              <button className="btn" onClick={() => open("import")}>
+                <FileInput />
+                Import
+              </button>
+            )}
+            {can("leads", "export") && (
+              <button
+                className="btn"
+                disabled={!list.length}
+                onClick={() => exportLeads(list)}
+              >
+                <Download />
+                Export
+              </button>
+            )}
           </>
         )}
-        <Add label="Add lead" click={() => open("lead")} />
+        {can("leads", "create") && (
+          <Add label="Add lead" click={() => open("lead")} />
+        )}
       </Page>
       <div className="filters">
         <SearchBox placeholder="Search leads" value={q} set={Q} />

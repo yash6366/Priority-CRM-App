@@ -1,6 +1,7 @@
 import { businessId } from "../app/workflows.mjs";
 import { studio } from "./studio.mjs";
 import { voice } from "./voice.mjs";
+import { accessSchema, describe, load as accessFor, moduleOf, deny } from "./access.mjs";
 import { z } from "zod";
 import {
   networks,
@@ -55,6 +56,7 @@ const schemas = {
     email: z.union([z.literal(""), str.email()]),
     role: z.enum(["Sales", "Manager", "Social media"]),
     enabled: z.boolean(),
+    access: accessSchema.optional(),
   }),
   snippet: z.object({ title: required, body }),
   post: z.object({
@@ -181,10 +183,14 @@ export async function handle(env, user, x) {
   );
   const canPublish =
     owner || ["Manager", "Social media"].includes(member?.role);
+  // Record scope and module permissions; enforced for every read and write below.
+  const gate = await accessFor({ all, owner, member, userId: user.userId });
+  if (x.op === "access")
+    return { memberId: gate.access.memberId, access: describe(gate.access) };
   const audit = (what, state = "saved", k = crypto.randomUUID()) =>
     stmt("INSERT INTO actions VALUES(?,?,?,?,?)", k, email, what, now, state);
   if (x.op === "studio")
-    return studio({ x, db, owner, find, insert, update, audit, now });
+    return studio({ x, db, owner, find, insert, update, audit, now, gate });
   const ownerName = async () => {
     const p = await find(businessId);
     return p?.kind === "profile" ? p.config.owner : "Owner";
@@ -219,7 +225,7 @@ export async function handle(env, user, x) {
       "SELECT name,account,label,verified FROM channels",
     );
     return {
-      records: rows.slice(0, 400).map(unpack),
+      records: rows.slice(0, 400).map(unpack).filter(gate.visible),
       next: more ? rows[399].id : null,
       channels,
       user: {
@@ -237,6 +243,8 @@ export async function handle(env, user, x) {
         localAI: !!env.LOCAL_AI,
         name: owner ? await ownerName() : member.name,
         role: owner ? "Owner" : member.role,
+        memberId: gate.access.memberId,
+        access: describe(gate.access),
       },
       actions: owner
         ? await all(
@@ -245,6 +253,17 @@ export async function handle(env, user, x) {
         : [],
     };
   }
+  if (x.op === "export") {
+    check(x.kind === "leads", "Choose what to export.");
+    deny(gate.can("leads", "export"), "Your access does not include exporting leads.");
+    const rows = (await all("SELECT * FROM records WHERE kind='lead' ORDER BY id LIMIT 20000"))
+      .map(unpack)
+      .filter(gate.visible);
+    await audit("Exported " + rows.length + " leads").run();
+    return { records: rows };
+  }
+  const validOwner = async (o) =>
+    o === "me" || (await find(o))?.kind === "member";
   if (x.op === "save" || x.op === "batch") {
     const rows = x.op === "save" ? [x.data] : x.rows;
     check(
@@ -273,12 +292,25 @@ export async function handle(env, user, x) {
       );
       check(kind !== "member" || owner, "Only the owner can edit the team.");
       const old = x.op === "batch" ? null : await find(r.id);
+      const module = moduleOf(kind);
+      if (module) {
+        deny(gate.can(module, old ? "edit" : "create"));
+        if (old) deny(gate.inScope(old), "This record is outside your access.");
+      }
       check(
         !old ? !r.rev : old.kind === kind && old.rev === r.rev,
         "This record changed. Refresh before editing.",
       );
       check(!old?.published, "Published posts are read-only.");
       const data = schemas[kind].parse(r);
+      if (kind === "note") {
+        data.author = old?.author || user.userId;
+        data.authorName = old?.authorName || (owner ? await ownerName() : member.name);
+      }
+      if (["lead", "task"].includes(kind) && data.owner !== old?.owner)
+        check(await validOwner(data.owner), "Choose a team member to assign.");
+      if (kind === "lead" && !!data.archived !== !!old?.archived)
+        deny(gate.can("leads", "delete"), "Your access does not allow archiving leads.");
       if (kind === "call") {
         check(!old, "Log a new call instead of replacing an existing call.");
         data.loggedBy = user.userId;
@@ -314,11 +346,12 @@ export async function handle(env, user, x) {
           if (seen.has(phone(data.phone))) continue;
           seen.add(phone(data.phone));
         }
-        if (data.phone && !old && x.op === "save")
+        if (data.phone && x.op === "save")
           check(
             !(await one(
-              "SELECT id FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=?",
+              "SELECT id FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=? AND id<>?",
               phone(data.phone),
+              r.id,
             )),
             "This number is already in Leads. Search for it before adding another.",
           );
@@ -338,6 +371,8 @@ export async function handle(env, user, x) {
           (await find(data.lead))?.kind === "lead",
           "Choose an existing lead.",
         );
+      if (module && ["note", "call"].includes(kind))
+        deny(gate.leadInScope(data.lead), "This customer is outside your access.");
       const row = {
         ...old,
         ...data,
@@ -349,7 +384,14 @@ export async function handle(env, user, x) {
             ? Math.min(now, time.parse(r.created))
             : now),
       };
+      // New records must land inside the creator's scope; reassigning an existing record is an edit.
+      if (module && !old) deny(gate.inScope({ ...row, loggedBy: user.userId, author: user.userId }), "Assign new records to yourself or your team.");
       changes.push(old ? update(row) : insert(row));
+      if (kind === "member" && old &&
+          (!data.enabled || data.email.toLowerCase() !== String(old.email || "").toLowerCase())) {
+        const account = await one("SELECT id FROM accounts WHERE lower(email)=?", String(old.email || "").toLowerCase());
+        if (account) changes.push(stmt("DELETE FROM sessions WHERE who=?", account.id));
+      }
       saved.push({ ...row, rev: (old?.rev || 0) + 1 });
     }
     changes.push(
@@ -376,6 +418,10 @@ export async function handle(env, user, x) {
       "Cannot remove this record. Refresh to check its status.",
     );
     check(row.kind !== "member" || owner, "Owner access required.");
+    if (row.kind !== "member") {
+      deny(gate.can(moduleOf(row.kind), "delete"));
+      deny(gate.inScope(row), "This record is outside your access.");
+    }
     if (row.kind === "member")
       check(
         !(await one(
@@ -426,6 +472,7 @@ export async function handle(env, user, x) {
   const c = await vault(env, channel, row.secret, true);
   check(x.account === c.account, "The account changed. Refresh to continue.");
   if (x.op === "sync") {
+    deny(gate.can("inbox", "edit"), "Your access does not include syncing the inbox.");
     const events = (await inbox(c, !!x.comments)).filter(socialTime);
     const queries = [],
       links = new Map();
@@ -506,6 +553,8 @@ export async function handle(env, user, x) {
   check(["send", "publish"].includes(x.op), "Unknown operation.");
   const item = await find(x.id);
   check(item && item.channel === channel, "Open the correct channel first.");
+  deny(gate.visible(item), "This record is outside your access.");
+  deny(x.op === "publish" ? gate.can("social", "edit") : gate.can("inbox", "create"));
   const posting = x.op === "publish";
   const action = posting
     ? "post_" + item.id + "_" + item.rev

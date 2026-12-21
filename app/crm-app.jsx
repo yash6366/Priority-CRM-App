@@ -400,7 +400,19 @@ export default function App({ signedIn, externalEnabled }) {
       after?.();
     });
   }
-  function exportLeads(leads) {
+  // Module permissions from the server (missing = legacy full access). The server enforces them too.
+  const can = (module, action) =>
+    !!user?.owner || user?.access?.modules?.[module]?.[action] !== false;
+  function exportLeads(list) {
+    return run(async () => {
+      // The server re-checks export permission and scope; only leads it returns are exported.
+      const allowed = new Set(
+        (await api({ op: "export", kind: "leads" })).records.map((r) => r.id),
+      );
+      download(list.filter((l) => allowed.has(l.id)));
+    });
+  }
+  function download(leads) {
     const items = leads.map((l) => [
       l.name,
       l.phone,
@@ -494,6 +506,7 @@ export default function App({ signedIn, externalEnabled }) {
     connections,
     external,
     exportLeads,
+    can,
     notify,
     run,
     api,

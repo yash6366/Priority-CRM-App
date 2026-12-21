@@ -1,0 +1,190 @@
+package com.priority.crm.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.priority.crm.CrmViewModel
+
+/** Top-level destinations shown in the bottom bar / navigation rail. */
+enum class Tab(val route:String,val label:String,val icon:ImageVector,val selected:ImageVector) {
+    Home("home","Home",Icons.Outlined.Home,Icons.Filled.Home),
+    Leads("leads","Leads",Icons.Outlined.People,Icons.Filled.People),
+    Inbox("inbox","Inbox",Icons.Outlined.Inbox,Icons.Filled.Inbox),
+    Calls("calls","Calls",Icons.Outlined.Call,Icons.Filled.Call),
+    More("more","More",Icons.Outlined.GridView,Icons.Filled.GridView);
+    companion object {
+        /** Maps any route to the tab that owns it, so detail screens keep their tab highlighted. */
+        fun of(route:String?):Tab = when{
+            route==null->Home
+            route.startsWith("lead")||route.startsWith("note")->Leads
+            route.startsWith("inbox")||route.startsWith("thread")->Inbox
+            route.startsWith("call")->Calls
+            route.startsWith("home")->Home
+            else->More
+        }
+    }
+}
+
+object Routes {
+    const val LEAD="lead/{id}"; fun lead(id:String)="lead/$id"
+    const val LEAD_EDIT="lead-edit?id={id}"; fun leadEdit(id:String?=null)="lead-edit"+(id?.let{"?id=$it"}?:"")
+    const val THREAD="thread/{id}"; fun thread(id:String)="thread/$id"
+    const val CALL="call/{id}"; fun call(id:String)="call/$id"
+    const val TASKS="tasks"
+    const val TASK_EDIT="task-edit?id={id}&lead={lead}"; fun taskEdit(id:String?=null,lead:String?=null)="task-edit?"+listOfNotNull(id?.let{"id=$it"},lead?.let{"lead=$it"}).joinToString("&")
+    const val PIPELINE="pipeline"
+    const val WORKFLOWS="workflows"
+    const val BOARD="board/{id}"; fun board(id:String)="board/$id"
+    const val ENTRY="entry?board={board}&id={id}"; fun entry(board:String,id:String?=null)="entry?board=$board"+(id?.let{"&id=$it"}?:"")
+    const val SOCIAL="social"
+    const val POST="post-edit?id={id}"; fun post(id:String?=null)="post-edit"+(id?.let{"?id=$it"}?:"")
+    const val SYNC="sync"
+    const val CONFLICT="conflict/{id}"; fun conflict(id:String)="conflict/$id"
+    const val PROFILE="profile"
+}
+
+/** Width classes used to adapt layouts: compact phones, medium (rail), expanded (two panes). */
+@Composable fun widthDp()=LocalConfiguration.current.screenWidthDp
+@Composable fun isWide()=widthDp()>=600
+@Composable fun isExpanded()=widthDp()>=840
+
+@Composable
+fun CrmApp(vm:CrmViewModel){
+    val ready by vm.ready.collectAsStateWithLifecycle()
+    val session by vm.session.collectAsStateWithLifecycle()
+    val data by vm.data.collectAsStateWithLifecycle()
+    val accent=data.profile?.optString("accent")?.let{try{Color(android.graphics.Color.parseColor(it))}catch(_:Exception){null}}
+    val snackbar=remember{SnackbarHostState()}
+    LaunchedEffect(Unit){vm.message.collect{snackbar.currentSnackbarData?.dismiss();snackbar.showSnackbar(it)}}
+    CrmTheme(accent){
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+            when{
+                !ready->LoadingState("Opening secure storage")
+                session==null->Scaffold(snackbarHost={SnackbarHost(snackbar)}){p->Box(Modifier.padding(p)){LoginScreen(vm)}}
+                else->MainShell(vm,snackbar)
+            }
+        }
+    }
+}
+
+@Composable
+fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
+    val nav=rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val current=Tab.of(entry?.destination?.route)
+    val data by vm.data.collectAsStateWithLifecycle()
+    val unread=data.threads.count{it.unread}
+    val wide=isWide()
+    fun go(tab:Tab){
+        // Re-selecting the current tab returns to that tab's first screen (standard bottom-navigation behaviour).
+        if(tab==current&&entry?.destination?.route!=tab.route){
+            if(!nav.popBackStack(tab.route,inclusive=false))nav.navigate(tab.route){popUpTo(nav.graph.findStartDestination().id);launchSingleTop=true}
+            return
+        }
+        nav.navigate(tab.route){popUpTo(nav.graph.findStartDestination().id){saveState=true};launchSingleTop=true;restoreState=true}
+    }
+    @Composable fun badge(tab:Tab)=if(tab==Tab.Inbox&&unread>0)unread.toString() else null
+    if(wide){
+        Row(Modifier.fillMaxSize()){
+            NavigationRail(containerColor=Color.White,modifier=Modifier.testTag("nav-rail")){
+                Spacer(Modifier.height(12.dp))
+                Tab.entries.forEach{tab->
+                    NavigationRailItem(selected=current==tab,onClick={go(tab)},label={Text(tab.label)},
+                        icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,tab.label)}},
+                        modifier=Modifier.testTag("tab-"+tab.route),
+                        colors=NavigationRailItemDefaults.colors(indicatorColor=Brand.Pale,selectedIconColor=Brand.GreenDark,selectedTextColor=Brand.GreenDark))
+                }
+            }
+            Scaffold(snackbarHost={SnackbarHost(snackbar)},containerColor=Brand.Bg){p->Box(Modifier.padding(p)){Graph(vm,nav)}}
+        }
+    }else{
+        Scaffold(
+            snackbarHost={SnackbarHost(snackbar)},
+            containerColor=Brand.Bg,
+            bottomBar={
+                NavigationBar(containerColor=Color.White,tonalElevation=0.dp,modifier=Modifier.testTag("bottom-nav")){
+                    Tab.entries.forEach{tab->
+                        NavigationBarItem(selected=current==tab,onClick={go(tab)},label={Text(tab.label)},
+                            icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,tab.label)}},
+                            modifier=Modifier.testTag("tab-"+tab.route),
+                            colors=NavigationBarItemDefaults.colors(indicatorColor=Brand.Pale,selectedIconColor=Brand.GreenDark,selectedTextColor=Brand.GreenDark))
+                    }
+                }
+            }){p->Box(Modifier.padding(p).consumeWindowInsets(p)){Graph(vm,nav)}}
+    }
+}
+
+@Composable
+private fun Graph(vm:CrmViewModel,nav:NavHostController){
+    val opt={name:String->navArgument(name){type=NavType.StringType;nullable=true;defaultValue=null}}
+    NavHost(nav,startDestination=Tab.Home.route){
+        composable(Tab.Home.route){HomeScreen(vm,nav)}
+        composable(Tab.Leads.route){LeadsScreen(vm,nav)}
+        composable(Tab.Inbox.route){InboxScreen(vm,nav)}
+        composable(Tab.Calls.route){CallsScreen(vm,nav)}
+        composable(Tab.More.route){MoreScreen(vm,nav)}
+        composable(Routes.LEAD){LeadDetailRoute(vm,nav,it.arguments?.getString("id").orEmpty())}
+        composable(Routes.LEAD_EDIT,listOf(opt("id"))){LeadEditScreen(vm,nav,it.arguments?.getString("id"))}
+        composable(Routes.THREAD){ThreadScreen(vm,nav,it.arguments?.getString("id").orEmpty())}
+        composable(Routes.CALL){CallReviewScreen(vm,nav,it.arguments?.getString("id").orEmpty())}
+        composable(Routes.TASKS){TasksScreen(vm,nav)}
+        composable(Routes.TASK_EDIT,listOf(opt("id"),opt("lead"))){TaskEditScreen(vm,nav,it.arguments?.getString("id"),it.arguments?.getString("lead"))}
+        composable(Routes.PIPELINE){PipelineScreen(vm,nav)}
+        composable(Routes.WORKFLOWS){WorkflowsScreen(vm,nav)}
+        composable(Routes.BOARD){BoardScreen(vm,nav,it.arguments?.getString("id").orEmpty())}
+        composable(Routes.ENTRY,listOf(opt("board"),opt("id"))){EntryEditScreen(vm,nav,it.arguments?.getString("board").orEmpty(),it.arguments?.getString("id"))}
+        composable(Routes.SOCIAL){SocialScreen(vm,nav)}
+        composable(Routes.POST,listOf(opt("id"))){PostEditScreen(vm,nav,it.arguments?.getString("id"))}
+        composable(Routes.SYNC){SyncScreen(vm,nav)}
+        composable(Routes.CONFLICT){ConflictScreen(vm,nav,it.arguments?.getString("id").orEmpty())}
+        composable(Routes.PROFILE){ProfileScreen(vm,nav)}
+    }
+}
+
+/** Sync badge wired to the shared state; tapping opens the sync queue. */
+@Composable
+fun SyncAction(vm:CrmViewModel,nav:NavHostController){
+    val state by vm.sync.collectAsStateWithLifecycle()
+    val online by vm.online.collectAsStateWithLifecycle()
+    val pending by vm.pending.collectAsStateWithLifecycle()
+    SyncBadge(state,online,pending.count{it.state.isEmpty()},pending.count{it.state.isNotEmpty()}){nav.navigate(Routes.SYNC){launchSingleTop=true}}
+}
+
+/** Standard screen frame: top bar with sync badge, offline banner, optional FAB. */
+@Composable
+fun ScreenFrame(vm:CrmViewModel,nav:NavHostController,title:String,subtitle:String?=null,back:Boolean=false,
+                fab:(@Composable ()->Unit)?=null,actions:@Composable RowScope.()->Unit={},content:@Composable ColumnScope.()->Unit){
+    val online by vm.online.collectAsStateWithLifecycle()
+    val pending by vm.pending.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    Scaffold(
+        topBar={CrmTopBar(title,subtitle,if(back)({nav.popBackStack()}) else null){actions();SyncAction(vm,nav)}},
+        floatingActionButton={fab?.invoke()},
+        containerColor=Brand.Bg,
+        contentWindowInsets=WindowInsets(0)
+    ){p->
+        Column(Modifier.padding(p).fillMaxSize()){
+            OfflineBanner(online,pending.size)
+            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth(),color=Brand.Green)
+            content()
+        }
+    }
+}

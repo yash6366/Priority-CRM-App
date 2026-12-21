@@ -52,10 +52,12 @@ class Api(private val origin:String,private val cookie:String="") {
             }}
         }catch(e:Exception){destination.delete();throw e}finally{c.disconnect()}
     }
-    fun records():List<Record> {
-        val all=mutableListOf<Record>();var after=""
+    data class Snapshot(val records:List<Record>,val user:JSONObject?,val channels:org.json.JSONArray?)
+    fun snapshot():Snapshot {
+        val all=mutableListOf<Record>();var after="";var user:JSONObject?=null;var channels:org.json.JSONArray?=null
         do {
             val data=crm(JSONObject().put("op","load").put("after",after))
+            if(user==null){user=data.optJSONObject("user");channels=data.optJSONArray("channels")}
             val rows=data.getJSONArray("records")
             for(i in 0 until rows.length()){
                 val r=rows.getJSONObject(i);all+=Record(r.getString("id"),r.getString("kind"),r.toString())
@@ -64,6 +66,9 @@ class Api(private val origin:String,private val cookie:String="") {
             if(next.isNotEmpty() && next<=after)throw IOException("Invalid pagination")
             after=next
         }while(after.isNotEmpty())
-        return all
+        return Snapshot(all,user,channels)
     }
+    fun records():List<Record> = snapshot().records
+    fun remove(id:String,rev:Int)=crm(JSONObject().put("op","remove").put("id",id).put("rev",rev))
+    fun export(kind:String)=crm(JSONObject().put("op","export").put("kind",kind))
 }

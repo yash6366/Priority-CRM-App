@@ -417,10 +417,6 @@ async function openStorage({
     process.env.AWS_REGION
   ];
   const s3Configured = s3Values.every(Boolean);
-  if (!poolOverride && !s3Configured)
-    throw Error(
-      "Set the Neon Object Storage AWS variables before starting the CRM."
-    );
   const s3 = s3Configured ? new S3Client({
     region: process.env.AWS_REGION,
     endpoint: process.env.AWS_ENDPOINT_URL_S3,
@@ -1767,18 +1763,18 @@ function finalizeIssue(iss, ctx, config2) {
   }
   const schemaError = iss.schema !== iss.inst ? iss.schema?._zod.def?.error : void 0;
   const message2 = iss.message ? iss.message : unwrapMessage(iss.inst?._zod.def?.error?.(iss)) ?? unwrapMessage(schemaError?.(iss)) ?? unwrapMessage(ctx?.error?.(iss)) ?? unwrapMessage(config2.customError?.(iss)) ?? unwrapMessage(config2.localeError?.(iss)) ?? "Invalid input";
-  const full = {};
+  const full2 = {};
   for (const k of Object.keys(iss)) {
     if (k === "inst" || k === "schema" || k === "continue" || k === "input" || k === "__proto__")
       continue;
-    full[k] = iss[k];
+    full2[k] = iss[k];
   }
-  full.path ?? (full.path = []);
-  full.message = message2;
+  full2.path ?? (full2.path = []);
+  full2.message = message2;
   if (ctx?.reportInput) {
-    full.input = iss.input;
+    full2.input = iss.input;
   }
-  return full;
+  return full2;
 }
 function getSizableOrigin(input2) {
   if (input2 instanceof Set)
@@ -5634,7 +5630,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve) {
+function isRecursive(inst, stack, resolve2) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -5644,7 +5640,7 @@ function isRecursive(inst, stack, resolve) {
   let result = NONE;
   const check3 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve);
+      const answer = isRecursive(child, stack, resolve2);
       if (answer > result)
         result = answer;
     }
@@ -5655,7 +5651,7 @@ function isRecursive(inst, stack, resolve) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve2) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -5719,7 +5715,7 @@ function isRecursive(inst, stack, resolve) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve2 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -20860,7 +20856,8 @@ async function studio({
   insert,
   update,
   audit,
-  now
+  now,
+  gate
 }) {
   const r = x.data;
   check2(
@@ -20878,6 +20875,12 @@ async function studio({
     old ? old.kind === r.kind && r.rev === old.rev : !r.rev,
     "Record changed. Refresh before editing again."
   );
+  if (!design && gate) {
+    check2(gate.can("workflows", old ? "edit" : "create"), "Your access does not allow this. Ask the owner to update your permissions.");
+    if (old) check2(gate.inScope(old), "This record is outside your access.");
+    if (old && !!old.archived !== (r.archived === true))
+      check2(gate.can("workflows", "delete"), "Your access does not allow archiving workflow records.");
+  }
   let row = {
     id: r.id,
     kind: r.kind,
@@ -20911,6 +20914,8 @@ async function studio({
         "Choose a team member."
       );
     row = { ...row, board: b.id, ...data };
+    if (!old && gate)
+      check2(gate.inScope(row), "Assign new records to yourself or your team.");
   }
   const result = await db.batch([
     old ? update(row) : insert(row),
@@ -21453,6 +21458,70 @@ async function voice({
   return save({ ...d, brief, reviewed: false }, "Generated call brief", [done]);
 }
 
+// server/access.mjs
+var modules = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
+var actions = ["create", "read", "edit", "delete", "export"];
+var scopes = ["own", "team", "all"];
+var flags = external_exports.object(Object.fromEntries(actions.map((a) => [a, external_exports.boolean()])));
+var accessSchema = external_exports.object({
+  scope: external_exports.enum(scopes).default("all"),
+  team: external_exports.string().trim().max(60).default(""),
+  modules: external_exports.object(Object.fromEntries(modules.map((m) => [m, flags.optional()]))).default({})
+});
+var full = () => Object.fromEntries(actions.map((a) => [a, true]));
+var moduleOf = (kind) => ({ lead: "leads", note: "leads", task: "tasks", call: "calls", msg: "inbox", snippet: "inbox", post: "social", workitem: "workflows", workflow: "workflows" })[kind] || null;
+function resolve(owner, member, members2 = []) {
+  if (owner) return { owner: true, memberId: "me", scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full()])) };
+  const cfg = accessSchema.parse(member?.access || {});
+  const mods = Object.fromEntries(modules.map((m) => [m, { ...full(), ...cfg.modules[m] || {} }]));
+  for (const m of modules) if (!mods[m].read) for (const a of actions) mods[m][a] = false;
+  const team = /* @__PURE__ */ new Set([member.id]);
+  if (cfg.scope === "team" && cfg.team) {
+    for (const p of members2) if (p.enabled && (p.access?.team || "") === cfg.team) team.add(p.id);
+  }
+  return { owner: false, memberId: member.id, scope: cfg.scope, team: cfg.team, modules: mods, teamIds: [...team] };
+}
+var describe3 = (a) => ({ scope: a.scope, team: a.team, modules: a.modules });
+function policy(a, leadOwners, userId) {
+  const ownerInScope = (o) => a.scope === "all" || (a.scope === "own" ? o === a.memberId : a.teamIds.includes(o));
+  const leadInScope = (id2) => a.scope === "all" || leadOwners.has(id2) && ownerInScope(leadOwners.get(id2));
+  const can = (module, action) => !!a.modules[module]?.[action];
+  const inScope = (r) => {
+    switch (r.kind) {
+      case "lead":
+        return ownerInScope(r.owner);
+      case "note":
+        return leadInScope(r.lead) || r.author === userId;
+      case "task":
+        return ownerInScope(r.owner) || !!r.lead && leadInScope(r.lead);
+      case "call":
+        return r.loggedBy === userId || leadInScope(r.lead);
+      case "msg":
+        return leadInScope(r.lead);
+      case "workitem":
+        return ownerInScope(r.owner) || !!r.lead && leadInScope(r.lead);
+      default:
+        return true;
+    }
+  };
+  const visible2 = (r) => {
+    if (r.kind === "blueprint") return a.owner;
+    if (["profile", "member", "workflow"].includes(r.kind)) return true;
+    const m = moduleOf(r.kind);
+    return !!m && can(m, "read") && inScope(r);
+  };
+  return { can, visible: visible2, inScope, ownerInScope, leadInScope };
+}
+async function load({ all, owner, member, userId }) {
+  const members2 = owner ? [] : (await all("SELECT id,data FROM records WHERE kind='member'")).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
+  const a = resolve(owner, member, members2);
+  const leadOwners = /* @__PURE__ */ new Map();
+  if (a.scope !== "all")
+    for (const r of await all("SELECT id,json_extract(data,'$.owner') AS o FROM records WHERE kind='lead'")) leadOwners.set(r.id, r.o);
+  return { access: a, ...policy(a, leadOwners, userId) };
+}
+var deny = (ok, what = "Your access does not allow this. Ask the owner to update your permissions.") => check2(ok, what);
+
 // server/handler.mjs
 var str = external_exports.string().trim().max(220);
 var required2 = str.min(1);
@@ -21495,7 +21564,8 @@ var schemas = {
     name: required2,
     email: external_exports.union([external_exports.literal(""), str.email()]),
     role: external_exports.enum(["Sales", "Manager", "Social media"]),
-    enabled: external_exports.boolean()
+    enabled: external_exports.boolean(),
+    access: accessSchema.optional()
   }),
   snippet: external_exports.object({ title: required2, body }),
   post: external_exports.object({
@@ -21593,9 +21663,12 @@ async function handle(env, user, x) {
     "The owner must grant your account access to Priority CRM."
   );
   const canPublish = owner || ["Manager", "Social media"].includes(member?.role);
+  const gate = await load({ all, owner, member, userId: user.userId });
+  if (x.op === "access")
+    return { memberId: gate.access.memberId, access: describe3(gate.access) };
   const audit = (what, state = "saved", k = crypto.randomUUID()) => stmt("INSERT INTO actions VALUES(?,?,?,?,?)", k, email4, what, now, state);
   if (x.op === "studio")
-    return studio({ x, db, owner, find, insert, update, audit, now });
+    return studio({ x, db, owner, find, insert, update, audit, now, gate });
   const ownerName = async () => {
     const p = await find(businessId);
     return p?.kind === "profile" ? p.config.owner : "Owner";
@@ -21628,7 +21701,7 @@ async function handle(env, user, x) {
       "SELECT name,account,label,verified FROM channels"
     );
     return {
-      records: rows.slice(0, 400).map(unpack),
+      records: rows.slice(0, 400).map(unpack).filter(gate.visible),
       next: more ? rows[399].id : null,
       channels,
       user: {
@@ -21640,13 +21713,23 @@ async function handle(env, user, x) {
         aiTranscribeAvailable: !!env.OPENAI_API_KEY,
         localAI: !!env.LOCAL_AI,
         name: owner ? await ownerName() : member.name,
-        role: owner ? "Owner" : member.role
+        role: owner ? "Owner" : member.role,
+        memberId: gate.access.memberId,
+        access: describe3(gate.access)
       },
       actions: owner ? await all(
         "SELECT actor,what,at,state FROM actions ORDER BY at DESC LIMIT 40"
       ) : []
     };
   }
+  if (x.op === "export") {
+    check2(x.kind === "leads", "Choose what to export.");
+    deny(gate.can("leads", "export"), "Your access does not include exporting leads.");
+    const rows = (await all("SELECT * FROM records WHERE kind='lead' ORDER BY id LIMIT 20000")).map(unpack).filter(gate.visible);
+    await audit("Exported " + rows.length + " leads").run();
+    return { records: rows };
+  }
+  const validOwner = async (o) => o === "me" || (await find(o))?.kind === "member";
   if (x.op === "save" || x.op === "batch") {
     const rows = x.op === "save" ? [x.data] : x.rows;
     check2(
@@ -21673,12 +21756,25 @@ async function handle(env, user, x) {
       );
       check2(kind !== "member" || owner, "Only the owner can edit the team.");
       const old = x.op === "batch" ? null : await find(r.id);
+      const module = moduleOf(kind);
+      if (module) {
+        deny(gate.can(module, old ? "edit" : "create"));
+        if (old) deny(gate.inScope(old), "This record is outside your access.");
+      }
       check2(
         !old ? !r.rev : old.kind === kind && old.rev === r.rev,
         "This record changed. Refresh before editing."
       );
       check2(!old?.published, "Published posts are read-only.");
       const data = schemas[kind].parse(r);
+      if (kind === "note") {
+        data.author = old?.author || user.userId;
+        data.authorName = old?.authorName || (owner ? await ownerName() : member.name);
+      }
+      if (["lead", "task"].includes(kind) && data.owner !== old?.owner)
+        check2(await validOwner(data.owner), "Choose a team member to assign.");
+      if (kind === "lead" && !!data.archived !== !!old?.archived)
+        deny(gate.can("leads", "delete"), "Your access does not allow archiving leads.");
       if (kind === "call") {
         check2(!old, "Log a new call instead of replacing an existing call.");
         data.loggedBy = user.userId;
@@ -21713,11 +21809,12 @@ async function handle(env, user, x) {
           if (seen.has(phone(data.phone))) continue;
           seen.add(phone(data.phone));
         }
-        if (data.phone && !old && x.op === "save")
+        if (data.phone && x.op === "save")
           check2(
             !await one(
-              "SELECT id FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=?",
-              phone(data.phone)
+              "SELECT id FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=? AND id<>?",
+              phone(data.phone),
+              r.id
             ),
             "This number is already in Leads. Search for it before adding another."
           );
@@ -21735,6 +21832,8 @@ async function handle(env, user, x) {
           (await find(data.lead))?.kind === "lead",
           "Choose an existing lead."
         );
+      if (module && ["note", "call"].includes(kind))
+        deny(gate.leadInScope(data.lead), "This customer is outside your access.");
       const row2 = {
         ...old,
         ...data,
@@ -21742,7 +21841,12 @@ async function handle(env, user, x) {
         kind,
         created: old?.created || (kind === "lead" && r.created ? Math.min(now, time3.parse(r.created)) : now)
       };
+      if (module && !old) deny(gate.inScope({ ...row2, loggedBy: user.userId, author: user.userId }), "Assign new records to yourself or your team.");
       changes.push(old ? update(row2) : insert(row2));
+      if (kind === "member" && old && (!data.enabled || data.email.toLowerCase() !== String(old.email || "").toLowerCase())) {
+        const account = await one("SELECT id FROM accounts WHERE lower(email)=?", String(old.email || "").toLowerCase());
+        if (account) changes.push(stmt("DELETE FROM sessions WHERE who=?", account.id));
+      }
       saved.push({ ...row2, rev: (old?.rev || 0) + 1 });
     }
     changes.push(
@@ -21764,6 +21868,10 @@ async function handle(env, user, x) {
       "Cannot remove this record. Refresh to check its status."
     );
     check2(row2.kind !== "member" || owner, "Owner access required.");
+    if (row2.kind !== "member") {
+      deny(gate.can(moduleOf(row2.kind), "delete"));
+      deny(gate.inScope(row2), "This record is outside your access.");
+    }
     if (row2.kind === "member")
       check2(
         !await one(
@@ -21814,6 +21922,7 @@ async function handle(env, user, x) {
   const c = await vault(env, channel, row.secret, true);
   check2(x.account === c.account, "The account changed. Refresh to continue.");
   if (x.op === "sync") {
+    deny(gate.can("inbox", "edit"), "Your access does not include syncing the inbox.");
     const events = (await inbox(c, !!x.comments)).filter(socialTime);
     const queries = [], links = /* @__PURE__ */ new Map();
     for (const e of events.sort((a, b) => a.created - b.created)) {
@@ -21892,6 +22001,8 @@ async function handle(env, user, x) {
   check2(["send", "publish"].includes(x.op), "Unknown operation.");
   const item = await find(x.id);
   check2(item && item.channel === channel, "Open the correct channel first.");
+  deny(gate.visible(item), "This record is outside your access.");
+  deny(x.op === "publish" ? gate.can("social", "edit") : gate.can("inbox", "create"));
   const posting = x.op === "publish";
   const action = posting ? "post_" + item.id + "_" + item.rev : "send_" + id.parse(x.nonce);
   if (posting)
@@ -21988,7 +22099,9 @@ var localOps = [
   "studio",
   "live",
   "remove",
-  "disconnect"
+  "disconnect",
+  "export",
+  "access"
 ];
 var localCalls = [
   "read",
@@ -22140,6 +22253,15 @@ function webServer({
         if (!await auth2.principal(token)) return fail2(401, "Sign in again.");
         if (x.op === "live") {
           check2(realtime, "Neon Realtime is not configured on this server.");
+          const { access } = await handle(
+            { DB: storage2.DB, CRM_OWNER_EMAIL: (await auth2.host())?.email },
+            actor,
+            { op: "access" }
+          );
+          check2(
+            access.scope === "all" && Object.values(access.modules).every((m) => m.read),
+            "Live updates are not available for restricted access. Refresh to see changes."
+          );
           const query = rawSql(
             "SELECT id, kind, data, rev, updated FROM records" + (actor.owner ? "" : " WHERE kind <> 'blueprint'") + " ORDER BY id"
           );

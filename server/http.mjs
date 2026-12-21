@@ -31,6 +31,8 @@ const localOps = [
   "live",
   "remove",
   "disconnect",
+  "export",
+  "access",
 ];
 const localCalls = [
   "read",
@@ -223,6 +225,17 @@ export function webServer({
         if (!(await auth.principal(token))) return fail(401, "Sign in again.");
         if (x.op === "live") {
           check(realtime, "Neon Realtime is not configured on this server.");
+          // The sealed live query is unfiltered, so only employees with full read access may use it.
+          const { access } = await handle(
+            { DB: storage.DB, CRM_OWNER_EMAIL: (await auth.host())?.email },
+            actor,
+            { op: "access" },
+          );
+          check(
+            access.scope === "all" &&
+              Object.values(access.modules).every((m) => m.read),
+            "Live updates are not available for restricted access. Refresh to see changes.",
+          );
           const query = rawSql(
             "SELECT id, kind, data, rev, updated FROM records" +
               (actor.owner ? "" : " WHERE kind <> 'blueprint'") +

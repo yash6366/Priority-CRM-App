@@ -37,12 +37,10 @@ object Phone {
         val dir=File(ctx.filesDir,"recordings").apply{mkdirs()}
         val id=UUID.randomUUID().toString();val file=File(dir,"$id.$ext")
         try {
-            resolver.openInputStream(uri)?.use{input->file.outputStream().use{out->
-                var total=0L;val buf=ByteArray(8192)
-                while(true){val n=input.read(buf);if(n<0)break;total+=n;require(total<=Rules.MAX_AUDIO_BYTES){"Maximum recording size is 4 MB"};out.write(buf,0,n)}
-                require(total>=32){"Recording is empty"}
-            }} ?: throw IllegalArgumentException("Recording is unreadable")
-            return Pending(id,"upload",JSONObject().put("id",call).put("version",version).toString(),file.name,ext)
+            // Stored encrypted with the device data key until the upload succeeds.
+            val total=resolver.openInputStream(uri)?.use{input->DataKey.sealStream(ctx,input,file,Rules.MAX_AUDIO_BYTES)} ?: throw IllegalArgumentException("Recording is unreadable")
+            require(total>=32){"Recording is empty"}
+            return Pending(id,"upload",JSONObject().put("id",call).put("version",version).toString(),file.name,ext,record=call)
         }catch(e:Exception){file.delete();throw e}
     }
 }

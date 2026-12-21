@@ -1950,3 +1950,19 @@ button:not(:disabled):active {
     font-size: 1.3rem;
   }
 }
+
+.permissions {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.permissions th,
+.permissions td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+.permissions th:first-child,
+.permissions td:first-child {
+  text-align: left;
+}

@@ -8,12 +8,18 @@ android {
     namespace = "com.priority.crm"
     compileSdk = 35
     defaultConfig {
+        // Production default. Override only for local QA: -PcrmBackendUrl=https://host:port
+        val crmBackendUrl = providers.gradleProperty("crmBackendUrl").getOrElse("https://prioritycrm.vercel.app")
         applicationId = providers.gradleProperty("crmApplicationId").getOrElse("com.priority.crm")
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         resValue("string", "app_name", providers.gradleProperty("crmAppName").getOrElse("Priority CRM"))
+        buildConfigField("String", "CRM_BACKEND_URL", "\"${crmBackendUrl.trimEnd('/')}\"")
+        // FLAG_SECURE stays on for every distributed build; QA screenshot builds pass -PcrmAllowScreenshots=true.
+        buildConfigField("boolean", "ALLOW_SCREENSHOTS", providers.gradleProperty("crmAllowScreenshots").getOrElse("false"))
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     flavorDimensions += "distribution"
     productFlavors {
@@ -23,17 +29,46 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+    sourceSets {
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+        // Local device QA only (tools/qa-server.mjs): debug builds trust a throwaway CA for 10.0.2.2.
+        // Never set for distributed builds; release and default debug builds are unaffected.
+        providers.gradleProperty("crmQaCaDir").orNull?.let { qa ->
+            getByName("debug") { res.srcDir("$qa/res"); manifest.srcFile("$qa/AndroidManifest.xml") }
+        }
+    }
+    packaging { resources { excludes += setOf("META-INF/LICENSE.md", "META-INF/LICENSE-notice.md") } }
 }
+kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material3:material3-window-size-class")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     kapt("androidx.room:room-compiler:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // Encrypted Room database (SQLCipher); key wrapped by Android Keystore.
+    implementation("net.zetetic:sqlcipher-android:4.6.1@aar")
+    implementation("androidx.sqlite:sqlite-ktx:2.4.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    androidTestImplementation("androidx.test:core-ktx:1.7.0")
+    androidTestImplementation("androidx.room:room-testing:2.6.1")
+    androidTestImplementation("androidx.work:work-testing:2.10.0")
 }

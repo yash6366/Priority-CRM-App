@@ -6,39 +6,208 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.security.KeyStore
+import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 @Entity(tableName="records")
 data class Record(@PrimaryKey val id:String,val kind:String,val json:String)
+
+/**
+ * Outbox entry. One active entry per record: consecutive offline edits are coalesced into it.
+ * [base] is the server copy the first edit started from; [server] is the server copy seen at conflict time.
+ * [state]: "" = waiting, "conflict" = server changed, "rejected" = server refused the data.
+ */
 @Entity(tableName="outbox")
-data class Pending(@PrimaryKey val id:String,val operation:String,val payload:String,val file:String="",val extension:String="",val error:String="",val created:Long=System.currentTimeMillis())
+data class Pending(
+    @PrimaryKey val id:String,
+    val operation:String,
+    val payload:String,
+    @ColumnInfo(defaultValue="''") val file:String="",
+    @ColumnInfo(defaultValue="''") val extension:String="",
+    @ColumnInfo(defaultValue="''") val error:String="",
+    val created:Long=System.currentTimeMillis(),
+    @ColumnInfo(defaultValue="''") val record:String="",
+    @ColumnInfo(defaultValue="''") val base:String="",
+    @ColumnInfo(defaultValue="''") val server:String="",
+    @ColumnInfo(defaultValue="''") val state:String="",
+    @ColumnInfo(defaultValue="0") val attempts:Int=0,
+    @ColumnInfo(defaultValue="0") val updated:Long=0,
+)
 @Dao interface CrmDao {
     @Query("SELECT * FROM records ORDER BY kind,id") fun observe():Flow<List<Record>>
+    @Query("SELECT * FROM records") suspend fun allRecords():List<Record>
     @Query("SELECT * FROM outbox ORDER BY created") fun pendingFlow():Flow<List<Pending>>
     @Query("SELECT * FROM outbox ORDER BY created") suspend fun pending():List<Pending>
+    @Query("SELECT * FROM outbox WHERE id=:id") suspend fun pendingItem(id:String):Pending?
+    @Query("SELECT * FROM outbox WHERE record=:record ORDER BY created") suspend fun pendingFor(record:String):List<Pending>
     @Query("SELECT * FROM records WHERE id=:id") suspend fun get(id:String):Record?
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun upsert(records:List<Record>)
+    @Query("DELETE FROM records WHERE id=:id") suspend fun deleteRecord(id:String)
     @Insert(onConflict=OnConflictStrategy.ABORT) suspend fun enqueue(p:Pending)
-    @Query("UPDATE outbox SET error=:message WHERE id=:id") suspend fun error(id:String,message:String)
+    @Update suspend fun update(p:Pending)
+    @Query("UPDATE outbox SET error=:message,state=:state,attempts=attempts+1,updated=:now WHERE id=:id") suspend fun error(id:String,message:String,state:String="rejected",now:Long=System.currentTimeMillis())
+    @Query("UPDATE outbox SET error='',state='',updated=:now WHERE id=:id") suspend fun clearError(id:String,now:Long=System.currentTimeMillis())
     @Query("DELETE FROM outbox WHERE id=:id") suspend fun remove(id:String)
     @Query("DELETE FROM records") suspend fun clearRecords()
     @Query("DELETE FROM outbox") suspend fun clearOutbox()
+    @Insert(onConflict=OnConflictStrategy.REPLACE) fun importRecords(records:List<Record>)
+    @Insert(onConflict=OnConflictStrategy.IGNORE) fun importPending(items:List<Pending>)
 }
-@Database(entities=[Record::class,Pending::class],version=1,exportSchema=false)
+
+/**
+ * Schema strategy:
+ * - Version 1 (app 1.0) was a plaintext Room database. [LegacyImport] copies its cache and outbox into the
+ *   encrypted version-2 database on first start, then deletes the plaintext file.
+ * - From version 2 every change ships an explicit [Migration] in [CrmDatabase.MIGRATIONS]; schemas are
+ *   exported to app/schemas and destructive fallback is never enabled, so queued offline edits survive upgrades.
+ */
+@Database(entities=[Record::class,Pending::class],version=2,exportSchema=true)
 abstract class CrmDatabase:RoomDatabase() {
     abstract fun dao():CrmDao
     companion object {
+        const val NAME="priority-crm-secure.db"
+        const val LEGACY_NAME="priority-crm.db"
+        val MIGRATIONS:Array<androidx.room.migration.Migration> = emptyArray()
         @Volatile private var instance:CrmDatabase?=null
-        fun get(ctx:Context)=instance?:synchronized(this) {
-            instance?:Room.databaseBuilder(ctx.applicationContext,CrmDatabase::class.java,"priority-crm.db").build().also{instance=it}
+        fun get(ctx:Context):CrmDatabase=instance?:synchronized(this) {
+            instance?:open(ctx.applicationContext).also{instance=it}
         }
+        private fun open(ctx:Context):CrmDatabase {
+            System.loadLibrary("sqlcipher")
+            var key=DataKey.passphrase(ctx)
+            if(key==null){
+                // Keystore key lost (device restore/reset): the old encrypted file is unreadable; start clean.
+                ctx.deleteDatabase(NAME)
+                key=DataKey.create(ctx)
+            }
+            val db=Room.databaseBuilder(ctx,CrmDatabase::class.java,NAME)
+                .openHelperFactory(SupportOpenHelperFactory(key))
+                .addMigrations(*MIGRATIONS)
+                .build()
+            LegacyImport.run(ctx,db)
+            return db
+        }
+        /** Test hook: forget the singleton so a test can reopen from disk. */
+        fun resetForTest(){synchronized(this){instance?.close();instance=null}}
     }
 }
+
+/** Copies the plaintext v1 database (if any) into the encrypted database, preserving queued work. */
+object LegacyImport {
+    fun run(ctx:Context,db:CrmDatabase) {
+        val legacy=ctx.getDatabasePath(CrmDatabase.LEGACY_NAME)
+        if(!legacy.exists())return
+        val records=mutableListOf<Record>();val outbox=mutableListOf<Pending>()
+        try {
+            android.database.sqlite.SQLiteDatabase.openDatabase(legacy.path,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use{plain->
+                plain.rawQuery("SELECT id,kind,json FROM records",null).use{c->while(c.moveToNext())records+=Record(c.getString(0),c.getString(1),c.getString(2))}
+                plain.rawQuery("SELECT id,operation,payload,file,extension,error,created FROM outbox",null).use{c->
+                    while(c.moveToNext()){
+                        val payload=c.getString(2)
+                        val recordId=try{JSONObject(payload).optJSONObject("data")?.optString("id").orEmpty()}catch(_:Exception){""}
+                        outbox+=Pending(c.getString(0),c.getString(1),payload,c.getString(3),c.getString(4),c.getString(5),c.getLong(6),record=recordId,
+                            state=if(c.getString(5).isNullOrEmpty())"" else "rejected")
+                    }
+                }
+            }
+        } catch(_:Exception){ /* unreadable legacy cache: nothing recoverable */ }
+        val dao=db.dao()
+        db.runInTransaction { dao.importRecords(records); dao.importPending(outbox) }
+        // Older recordings were stored in plaintext; encrypt them in place.
+        outbox.filter{it.file.isNotEmpty()}.forEach{p->
+            val f=File(ctx.filesDir,"recordings/"+p.file)
+            if(f.isFile && !DataKey.isSealed(f)) DataKey.sealFile(ctx,f)
+        }
+        ctx.deleteDatabase(CrmDatabase.LEGACY_NAME)
+    }
+}
+
+/**
+ * 256-bit data key for the encrypted database, recordings and private preferences.
+ * Stored only wrapped by a non-exportable Android Keystore AES-GCM key.
+ */
+object DataKey {
+    private const val ALIAS="priority.crm.data"
+    private const val PREFS="private_data_key"
+    private val MAGIC=byteArrayOf(0x50,0x43,0x52,0x31) // "PCR1"
+    @Volatile private var cached:ByteArray?=null
+    private fun keystore():SecretKey {
+        val store=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
+        return (store.getKey(ALIAS,null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
+        }.generateKey()
+    }
+    private fun raw(ctx:Context):ByteArray? {
+        cached?.let{return it}
+        val stored=ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString("wrapped",null)?:return null
+        return try {
+            val b=Base64.decode(stored,Base64.NO_WRAP)
+            val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.DECRYPT_MODE,keystore(),GCMParameterSpec(128,b.copyOfRange(0,12)))}
+            c.doFinal(b.copyOfRange(12,b.size)).also{cached=it}
+        } catch(_:Exception){null}
+    }
+    fun create(ctx:Context):ByteArray {
+        val key=ByteArray(32).also{SecureRandom().nextBytes(it)}
+        val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.ENCRYPT_MODE,keystore())}
+        val wrapped=c.iv+c.doFinal(key)
+        check(ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString("wrapped",Base64.encodeToString(wrapped,Base64.NO_WRAP)).commit())
+        cached=key
+        return passphraseOf(key)
+    }
+    private fun passphraseOf(key:ByteArray)=key.joinToString(""){"%02x".format(it.toInt() and 255)}.toByteArray()
+    /** SQLCipher passphrase, or null when no usable key exists yet. */
+    fun passphrase(ctx:Context):ByteArray?=raw(ctx)?.let(::passphraseOf)
+    private fun spec(ctx:Context)=SecretKeySpec(raw(ctx)?:error("Data key unavailable"),"AES")
+    fun seal(ctx:Context,plain:ByteArray):ByteArray {
+        val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.ENCRYPT_MODE,spec(ctx))}
+        return MAGIC+c.iv+c.doFinal(plain)
+    }
+    fun open(ctx:Context,sealed:ByteArray):ByteArray {
+        require(sealed.size>16 && sealed.copyOfRange(0,4).contentEquals(MAGIC)){"Not sealed"}
+        val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.DECRYPT_MODE,spec(ctx),GCMParameterSpec(128,sealed.copyOfRange(4,16)))}
+        return c.doFinal(sealed.copyOfRange(16,sealed.size))
+    }
+    fun isSealed(f:File):Boolean=f.inputStream().use{val h=ByteArray(4);it.read(h)==4 && h.contentEquals(MAGIC)}
+    /** Encrypts a stream into [dest] (bounded by the caller; recordings are capped at 4 MB). */
+    fun sealStream(ctx:Context,input:InputStream,dest:File,limit:Long):Long {
+        val bytes=java.io.ByteArrayOutputStream()
+        var total=0L;val buf=ByteArray(8192)
+        while(true){val n=input.read(buf);if(n<0)break;total+=n;require(total<=limit){"Maximum recording size is 4 MB"};bytes.write(buf,0,n)}
+        dest.writeBytes(seal(ctx,bytes.toByteArray()))
+        return total
+    }
+    fun sealFile(ctx:Context,f:File){f.writeBytes(seal(ctx,f.readBytes()))}
+    /** Decrypts a sealed file to a temporary plaintext copy that the caller must delete. */
+    fun openToTemp(ctx:Context,f:File,ext:String):File {
+        val out=File.createTempFile("upload-",".$ext",ctx.cacheDir)
+        out.writeBytes(if(isSealed(f))open(ctx,f.readBytes()) else f.readBytes())
+        return out
+    }
+    fun copy(input:InputStream,out:OutputStream){input.copyTo(out)}
+    fun forgetForTest(){cached=null}
+}
+
+/** Small preference store whose values are encrypted with [DataKey]. Used for the cached employee profile. */
+class SecurePrefs(private val ctx:Context,name:String) {
+    private val prefs=ctx.getSharedPreferences(name,Context.MODE_PRIVATE)
+    fun put(key:String,value:String?){
+        if(value==null){prefs.edit().remove(key).apply();return}
+        prefs.edit().putString(key,Base64.encodeToString(DataKey.seal(ctx,value.toByteArray()),Base64.NO_WRAP)).apply()
+    }
+    fun get(key:String):String?=try{prefs.getString(key,null)?.let{String(DataKey.open(ctx,Base64.decode(it,Base64.NO_WRAP)))}}catch(_:Exception){null}
+    fun clear(){prefs.edit().clear().commit()}
+}
+
 data class Session(val origin:String,val cookie:String,val email:String,val identity:String,val expiry:Long)
 class Vault(private val ctx:Context) {
     private val prefs=ctx.getSharedPreferences("private_session",Context.MODE_PRIVATE)
@@ -53,7 +222,8 @@ class Vault(private val ctx:Context) {
         val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.ENCRYPT_MODE,key())}
         val json=JSONObject().put("origin",s.origin).put("cookie",s.cookie).put("email",s.email).put("identity",s.identity).put("expiry",s.expiry)
         val data=c.iv+c.doFinal(json.toString().toByteArray())
-        check(prefs.edit().putString("session",Base64.encodeToString(data,Base64.NO_WRAP)).commit())
+        check(prefs.edit().putString("session",Base64.encodeToString(data,Base64.NO_WRAP)).putString("last_identity",s.identity).putString("last_email",s.email).commit())
+        SessionStore.set(s)
     }
     fun load():Session? = try {
         val raw=prefs.getString("session",null)
@@ -64,5 +234,17 @@ class Vault(private val ctx:Context) {
             Session(j.getString("origin"),j.getString("cookie"),j.getString("email"),j.getString("identity"),j.getLong("expiry"))
         }
     } catch (_:Exception){null}
-    fun clear(){prefs.edit().clear().commit()}
+    /** Identity of the last signed-in employee; kept after sign-out so queued work is only replayed for them. */
+    fun lastIdentity():String?=prefs.getString("last_identity",null)
+    fun lastEmail():String?=prefs.getString("last_email",null)
+    /** Ends the session but keeps the identity marker (session expiry / revocation). */
+    fun clear(){prefs.edit().remove("session").commit();SessionStore.set(null)}
+    /** Forgets everything including the identity marker (explicit "clear local data"). */
+    fun forget(){prefs.edit().clear().commit();SessionStore.set(null)}
+}
+
+/** Process-wide session state shared by the UI and background workers. */
+object SessionStore {
+    val state=kotlinx.coroutines.flow.MutableStateFlow<Session?>(null)
+    fun set(s:Session?){state.value=s}
 }

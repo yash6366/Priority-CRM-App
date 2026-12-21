@@ -1,0 +1,191 @@
+package com.priority.crm
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Indexed view of the cached CRM records. Built off the main thread for every cache change. */
+class CrmData(val all:List<JSONObject>) {
+    val byId=all.associateBy{it.optString("id")}
+    private val byKind=all.groupBy{it.optString("kind")}
+    fun kind(k:String)=byKind[k].orEmpty()
+    val leads=kind("lead").sortedByDescending{it.optLong("created")}
+    val tasks=kind("task").sortedWith(compareBy<JSONObject>{it.optBoolean("done")}.thenBy{it.optLong("due")})
+    val calls=kind("call").sortedByDescending{it.optLong("created")}
+    val notes=kind("note").sortedByDescending{it.optLong("created")}
+    val messages=kind("msg").groupBy{it.optString("lead")}.mapValues{(_,v)->v.sortedByDescending{it.optLong("created")}}
+    val posts=kind("post").sortedByDescending{it.optLong("due").takeIf{d->d>0}?:it.optLong("created")}
+    val workflows=kind("workflow")
+    val workitems=kind("workitem")
+    val members=kind("member").sortedBy{it.optString("name")}
+    val profile=byId[BUSINESS_ID]?.optJSONObject("config")
+    val ownerName=profile?.optString("owner")?.takeIf{it.isNotBlank()}?:"Owner"
+    /** Assignable people: "me" is the business owner (same convention as the web app). */
+    val owners:List<Pair<String,String>> = listOf("me" to ownerName)+members.filter{it.optBoolean("enabled")}.map{it.optString("id") to it.optString("name")}
+    fun ownerLabel(id:String)=owners.firstOrNull{it.first==id}?.second?:members.firstOrNull{it.optString("id")==id}?.optString("name")?:"Unassigned"
+    fun leadName(id:String)=byId[id]?.optString("name")?.takeIf{it.isNotBlank()}
+    data class Thread(val lead:JSONObject,val last:JSONObject,val unread:Boolean)
+    val threads=leads.mapNotNull{l->messages[l.optString("id")]?.firstOrNull()?.let{m->Thread(l,m,m.optString("dir")=="in"&&m.optLong("created")>l.optLong("readAt"))}}.sortedByDescending{it.last.optLong("created")}
+    companion object { const val BUSINESS_ID="priority_business_profile"; val EMPTY=CrmData(emptyList()) }
+}
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class CrmViewModel(app:Application):AndroidViewModel(app) {
+    private val ctx:Context=app
+    val session=SessionStore.state
+    val ready=MutableStateFlow(false)
+    val busy=MutableStateFlow(false)
+    val message=MutableSharedFlow<String>(extraBufferCapacity=8)
+    val online=MutableStateFlow(true)
+    val status=MutableStateFlow<JSONObject?>(null)
+    val profile=Profile.user
+    val channels=Profile.channels
+    val sync=Sync.state
+    private val db=flow{emit(withContext(Dispatchers.IO){CrmDatabase.get(ctx)})}.shareIn(viewModelScope,SharingStarted.Eagerly,1)
+    val data:StateFlow<CrmData> = db.flatMapLatest{it.dao().observe()}
+        .map{rows->CrmData(rows.mapNotNull{try{JSONObject(it.json)}catch(_:Exception){null}})}
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope,SharingStarted.Eagerly,CrmData.EMPTY)
+    val loaded=MutableStateFlow(false)
+    val pending:StateFlow<List<Pending>> = db.flatMapLatest{it.dao().pendingFlow()}.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    val access:StateFlow<Access> = combine(profile,session){u,s->Access.from(u,s?.identity.orEmpty())}.stateIn(viewModelScope,SharingStarted.Eagerly,Access.from(null,""))
+
+    private val callback=object:ConnectivityManager.NetworkCallback(){
+        override fun onAvailable(network:Network){online.value=true;if(session.value!=null)Sync.schedule(ctx)}
+        override fun onLost(network:Network){online.value=isOnline()}
+        override fun onCapabilitiesChanged(network:Network,caps:NetworkCapabilities){online.value=caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)||isOnline()}
+    }
+    private fun isOnline():Boolean{
+        val cm=ctx.getSystemService(ConnectivityManager::class.java)
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)==true
+    }
+    init {
+        viewModelScope.launch(Dispatchers.IO){
+            CrmDatabase.get(ctx)
+            Sync.loadState(ctx)
+            val saved=Vault(ctx).load()
+            if(saved!=null && saved.expiry<=System.currentTimeMillis()) Sync.lockOut(ctx,"Your session expired. Sign in again to continue; unsynced changes are kept.")
+            else { SessionStore.set(saved); if(saved!=null) Profile.load(ctx) }
+            ready.value=true
+        }
+        viewModelScope.launch{ data.drop(1).first(); loaded.value=true }
+        online.value=isOnline()
+        ctx.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(callback)
+        viewModelScope.launch{
+            session.filterNotNull().collect{s->
+                Sync.schedule(ctx)
+                refreshStatus()
+            }
+        }
+        // Session expiry while the app is open.
+        viewModelScope.launch{
+            while(true){
+                kotlinx.coroutines.delay(30_000)
+                val s=session.value
+                if(s!=null && s.expiry<=System.currentTimeMillis()) withContext(Dispatchers.IO){Sync.lock.withLock{Sync.lockOut(ctx,"Your session expired. Sign in again to continue; unsynced changes are kept.")}}
+            }
+        }
+    }
+    override fun onCleared(){ctx.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback)}
+
+    fun api():Api{val s=session.value?:error("Sign in first");require(s.expiry>System.currentTimeMillis()){"Session expired. Sign in again."};return Api(s.origin,s.cookie)}
+    fun say(text:String){message.tryEmit(text)}
+    /** Runs a user action with a busy indicator and a readable error. */
+    fun run(block:suspend ()->Unit){
+        if(busy.value)return
+        busy.value=true
+        viewModelScope.launch{
+            try{block()}catch(e:Exception){say(e.message?:"Operation failed")}finally{busy.value=false}
+        }
+    }
+    suspend fun refreshStatus(){
+        try{
+            val st=withContext(Dispatchers.IO){api().auth("status")}
+            if(st.optJSONObject("user")==null){
+                withContext(Dispatchers.IO){Sync.lock.withLock{Sync.lockOut(ctx,"Your session ended or your access was changed. Sign in again; unsynced changes are kept on this phone.")}}
+            } else {
+                status.value=st
+                val owner=st.optJSONObject("user")?.optBoolean("owner")==true
+                ctx.getSharedPreferences(Reminders.PREF,Context.MODE_PRIVATE).edit().putString("owner_identity",if(owner)session.value?.identity.orEmpty() else "").apply()
+            }
+        }catch(_:Exception){ /* offline: cached profile stays */ }
+    }
+    fun login(email:String,password:String,onDone:()->Unit)=run{
+        val address=Rules.origin(BuildConfig.CRM_BACKEND_URL)
+        val next=withContext(Dispatchers.IO){Api(address).login(email.trim(),password)}
+        withContext(Dispatchers.IO){Sync.lock.withLock{
+            val vault=Vault(ctx)
+            val previous=vault.lastIdentity()
+            val dao=CrmDatabase.get(ctx).dao()
+            if(previous!=null && previous!=next.identity){
+                require(dao.pending().isEmpty()){"This phone holds unsynced changes from ${vault.lastEmail()?:"another employee"}. They must sign in to sync, or use Clear local data."}
+                Sync.purge(ctx)
+            } else if(previous==null) dao.clearRecords()
+            vault.save(next)
+            Sync.record(ctx,locked="")
+        }}
+        Sync.schedule(ctx);onDone()
+    }
+    fun signOut(clearAll:Boolean=true)=run{
+        withContext(Dispatchers.IO){Sync.lock.withLock{
+            try{Vault(ctx).load()?.let{Api(it.origin,it.cookie).auth("logout")}}catch(_:Exception){}
+            if(clearAll){Vault(ctx).forget();Sync.purge(ctx)} else Sync.lockOut(ctx,"")
+        }}
+        Playback.stop()
+        say("Signed out. Local data cleared.")
+    }
+    fun clearLocal()=run{
+        withContext(Dispatchers.IO){Sync.lock.withLock{Vault(ctx).forget();Sync.purge(ctx)}}
+        say("Local data cleared.")
+    }
+    private var lastForeground=0L
+    /** Pull fresh server changes when the app returns to the foreground (at most once a minute). */
+    fun onForeground(){
+        val now=System.currentTimeMillis()
+        if(session.value!=null && now-lastForeground>60_000){lastForeground=now;Sync.schedule(ctx)}
+    }
+    fun syncNow(){Sync.schedule(ctx);say(if(online.value)"Sync started" else "Offline. Sync will run when connected.")}
+    fun queue(row:JSONObject,op:String="save",done:String="Saved. Syncing in the background.",after:()->Unit={})=run{
+        Sync.enqueue(ctx,row,op);say(if(online.value)done else "Saved offline. Will sync when connected.");after()
+    }
+    fun remove(row:JSONObject,after:()->Unit={})=run{Sync.enqueueRemove(ctx,row);say("Deleted. Syncing in the background.");after()}
+    fun discard(p:Pending)=run{Sync.discard(ctx,p.id);say("Queued change discarded")}
+    fun retry(p:Pending)=run{Sync.retry(ctx,p.id);say("Retrying")}
+    fun resolve(p:Pending,data:JSONObject,after:()->Unit)=run{Sync.resolve(ctx,p.id,data);say("Your changes will be reapplied to the latest version");after()}
+    fun setCallerId(on:Boolean){ctx.getSharedPreferences("crm_caller_id",Context.MODE_PRIVATE).edit().putBoolean("enabled",on).apply()}
+    fun callerIdEnabled()=ctx.getSharedPreferences("crm_caller_id",Context.MODE_PRIVATE).getBoolean("enabled",false)
+    fun remindersEnabled()=ctx.getSharedPreferences(Reminders.PREF,Context.MODE_PRIVATE).getBoolean("enabled",false)
+    fun channelAccount(ch:String):String?{val a=channels.value;for(i in 0 until a.length()){val c=a.getJSONObject(i);if(c.optString("name")==ch)return c.optString("account")};return null}
+    fun refreshChannels()=run{
+        val snap=withContext(Dispatchers.IO){api().crm(JSONObject().put("op","load"))}
+        Profile.save(ctx,snap.optJSONObject("user"),snap.optJSONArray("channels")?:JSONArray())
+    }
+}
+
+/** Single active recording player; stopped when the activity stops. */
+object Playback {
+    private var player:android.media.MediaPlayer?=null
+    private var file:java.io.File?=null
+    val playing=MutableStateFlow(false)
+    fun play(f:java.io.File,onError:()->Unit){
+        stop();file=f
+        player=android.media.MediaPlayer().apply{
+            setDataSource(f.absolutePath)
+            setOnCompletionListener{stop()}
+            setOnErrorListener{_,_,_->stop();onError();true}
+            prepare();start()
+        }
+        playing.value=true
+    }
+    fun stop(){player?.release();player=null;file?.delete();file=null;playing.value=false}
+}

@@ -88,11 +88,13 @@ function Edit({ kind, row, extra }) {
     connections,
     company: { services },
   } = useCRM();
+  // Employees limited to their own or team records create records assigned to themselves.
+  const self = user?.owner ? "me" : user?.memberId || "me";
   const presets = {
-    lead: { ...newLead(), service: services[0] || "General enquiry" },
+    lead: { ...newLead(), owner: self, service: services[0] || "General enquiry" },
     task: {
       title: "",
-      owner: byId[extra?.lead]?.owner || "me",
+      owner: byId[extra?.lead]?.owner || self,
       lead: "",
       due: Math.floor(now / 60000) * 60000 + 3600000,
       done: false,
@@ -422,10 +424,15 @@ function Edit({ kind, row, extra }) {
               />
               Allow workspace access with this email
             </label>
+            <AccessEditor
+              value={r.access}
+              onChange={(access) => field("access")(access)}
+            />
             <small className="span">
               Create a sign-in code from Team after saving. No email will be
-              sent. All staff can see records and reply. Managers and social
-              staff can publish posts.
+              sent. Record access applies to the web CRM and the Android app
+              and is enforced by the server. Managers and social staff can
+              publish posts.
             </small>
           </>
         )}
@@ -1179,4 +1186,85 @@ export default function Forms() {
     );
   }
   return <Edit kind={type} row={item} extra={extra} />;
+}
+
+const modules = [
+  ["leads", "Leads & notes"],
+  ["tasks", "Follow-ups"],
+  ["calls", "Calls"],
+  ["inbox", "Inbox"],
+  ["social", "Social planner"],
+  ["workflows", "Workflow records"],
+];
+const verbs = ["create", "read", "edit", "delete", "export"];
+function AccessEditor({ value, onChange }) {
+  const a = {
+    scope: value?.scope || "all",
+    team: value?.team || "",
+    modules: value?.modules || {},
+  };
+  const flags = (m) => ({
+    ...Object.fromEntries(verbs.map((v) => [v, true])),
+    ...(a.modules[m] || {}),
+  });
+  const set = (next) => onChange({ ...a, ...next });
+  return (
+    <div className="span stack">
+      <Field name="Record access" full>
+        <select
+          value={a.scope}
+          onChange={(e) => set({ scope: e.target.value })}
+        >
+          <option value="own">Own records only</option>
+          <option value="team">Team records</option>
+          <option value="all">All business records</option>
+        </select>
+      </Field>
+      {a.scope === "team" && (
+        <Field name="Team name" full>
+          <input
+            value={a.team}
+            maxLength={60}
+            placeholder="e.g. North sales"
+            onChange={(e) => set({ team: e.target.value })}
+          />
+        </Field>
+      )}
+      <table className="permissions">
+        <thead>
+          <tr>
+            <th>Module</th>
+            {verbs.map((v) => (
+              <th key={v}>{v[0].toUpperCase() + v.slice(1)}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {modules.map(([m, label]) => (
+            <tr key={m}>
+              <td>{label}</td>
+              {verbs.map((v) => (
+                <td key={v}>
+                  <input
+                    type="checkbox"
+                    aria-label={label + " " + v}
+                    checked={flags(m)[v]}
+                    disabled={v !== "read" && !flags(m).read}
+                    onChange={(e) =>
+                      set({
+                        modules: {
+                          ...a.modules,
+                          [m]: { ...flags(m), [v]: e.target.checked },
+                        },
+                      })
+                    }
+                  />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }

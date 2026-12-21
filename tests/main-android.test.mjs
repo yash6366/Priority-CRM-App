@@ -53,6 +53,8 @@ test("native HTTPS API contract, PostgreSQL migrations, offline create and revis
   assert.equal(status.body.external,false);assert.equal(status.body.localAI,false);assert.equal(status.body.cloudAI,false);
   const initial=await crm({op:"load"});assert.equal(initial.code,200);assert.equal(initial.body.records[0].kind,"profile");
   const created=await crm({op:"save",data:lead});assert.equal(created.code,200,JSON.stringify(created.body));assert.equal(created.body.saved[0].rev,1);
+  const other=await crm({op:"save",data:{...lead,id:"android-lead-other",phone:"9876543211",name:"Second lead"}});assert.equal(other.code,200,JSON.stringify(other.body));
+  assert.equal((await crm({op:"save",data:{...other.body.saved[0],phone:lead.phone}})).code,400);
   assert.equal((await crm({op:"save",data:lead})).code,400);
   const updated=await crm({op:"save",data:{...created.body.saved[0],stage:"Qualified"}});assert.equal(updated.code,200);assert.equal(updated.body.saved[0].rev,2);
   assert.equal((await crm({op:"save",data:{...created.body.saved[0],stage:"Lost"}})).code,400);
@@ -114,10 +116,14 @@ test("native staff authentication and disabled account handling",async t=>{
   const invite=await request("/api/auth",{action:"issue",id:"android-staff"});assert.equal(invite.code,200);
   const activated=await request("/api/auth",{action:"activate",code:invite.body.code,email:"staff@example.invalid",password:"staff-password-12345"});assert.equal(activated.code,200,JSON.stringify(activated.body));
   const state=await crm({op:"load"});assert.equal(state.body.user.owner,false);
+  const staffCookie=(activated.headers["set-cookie"][0].split(";")[0]);
   assert.equal((await crm({op:"studio",data:{id:"not-owner",kind:"workflow"}})).code,400);
   const disabled=await request("/api/crm",{op:"save",data:{...staff.body.saved[0],enabled:false}},{cookie:ownerCookie});
   assert.equal(disabled.code,200,JSON.stringify(disabled.body));
   assert.equal((await crm({op:"load"})).code,401);
+  const reenabled=await request("/api/crm",{op:"save",data:{...disabled.body.saved[0],enabled:true}},{cookie:ownerCookie});
+  assert.equal(reenabled.code,200,JSON.stringify(reenabled.body));
+  assert.equal((await request("/api/crm",{op:"load"},{cookie:staffCookie})).code,401);
 });
 test("native social drafts work while integrations disabled and publishing is blocked",async t=>{
   const {crm}=await fixture(t);
