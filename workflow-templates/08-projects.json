@@ -1,0 +1,48 @@
+{
+  "format": "priority-workflow/1",
+  "name": "Projects",
+  "record": "Project",
+  "party": "Client",
+  "business": "",
+  "accent": "#3755bc",
+  "trackValue": true,
+  "days": 1,
+  "stages": [
+    "Brief",
+    "Proposal",
+    "Approved",
+    "In progress",
+    "Review",
+    "Delivered"
+  ],
+  "fields": [
+    {
+      "key": "f0",
+      "label": "Scope",
+      "type": "Notes",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f1",
+      "label": "Project lead",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f2",
+      "label": "Deadline",
+      "type": "Date",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f3",
+      "label": "Advance",
+      "type": "Amount",
+      "required": false,
+      "options": []
+    }
+  ]
+}

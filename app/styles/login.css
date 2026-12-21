@@ -1,0 +1,63 @@
+.access-screen {
+  min-height: 100dvh;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  padding: 34px 16px;
+  background: #f4f7f8;
+}
+.access-wrap {
+  width: min(100%, 475px);
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.access-wrap > small,
+.access-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.access-mark {
+  width: 100%;
+}
+.access-mark img {
+  width: min(340px, 100%);
+  height: auto;
+}
+.access-panel {
+  padding: 32px;
+  box-shadow: 0 8px 48px #15273308;
+}
+.access-panel p {
+  font-size: 0.91rem;
+}
+.access-panel textarea {
+  border: 1px solid #d8e0e6;
+  padding: 10px;
+  border-radius: 9px;
+  font-weight: 400;
+  resize: vertical;
+}
+.access-panel .primary {
+  padding: 12px;
+}
+.access-panel .warning {
+  margin: 0;
+}
+@media (max-width: 620px) {
+  .access-panel {
+    padding: 23px;
+  }
+  .access-panel .formgrid {
+    grid-template-columns: 1fr;
+  }
+  .teammates .line {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .teammates .person {
+    flex-basis: 64%;
+  }
+}

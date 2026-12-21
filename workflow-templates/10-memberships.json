@@ -1,0 +1,46 @@
+{
+  "format": "priority-workflow/1",
+  "name": "Memberships",
+  "record": "Membership",
+  "party": "Member",
+  "business": "",
+  "accent": "#ae5331",
+  "trackValue": true,
+  "days": 1,
+  "stages": [
+    "Trial",
+    "Active",
+    "Renewal due",
+    "Renewed"
+  ],
+  "fields": [
+    {
+      "key": "f0",
+      "label": "Plan",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f1",
+      "label": "Join date",
+      "type": "Date",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f2",
+      "label": "Expiry date",
+      "type": "Date",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f3",
+      "label": "Renewal fee",
+      "type": "Amount",
+      "required": false,
+      "options": []
+    }
+  ]
+}

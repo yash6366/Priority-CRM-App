@@ -1,0 +1,55 @@
+{
+  "format": "priority-workflow/1",
+  "name": "Repairs & service",
+  "record": "Job card",
+  "party": "Customer",
+  "business": "",
+  "accent": "#ae5331",
+  "trackValue": true,
+  "days": 1,
+  "stages": [
+    "Booked",
+    "Inspected",
+    "Estimate sent",
+    "In repair",
+    "Ready",
+    "Delivered"
+  ],
+  "fields": [
+    {
+      "key": "f0",
+      "label": "Item",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f1",
+      "label": "Issue",
+      "type": "Notes",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f2",
+      "label": "Technician",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f3",
+      "label": "Estimate",
+      "type": "Amount",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f4",
+      "label": "Warranty until",
+      "type": "Date",
+      "required": false,
+      "options": []
+    }
+  ]
+}

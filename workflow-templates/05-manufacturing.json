@@ -1,0 +1,48 @@
+{
+  "format": "priority-workflow/1",
+  "name": "Manufacturing",
+  "record": "Work order",
+  "party": "Buyer",
+  "business": "",
+  "accent": "#136782",
+  "trackValue": true,
+  "days": 1,
+  "stages": [
+    "RFQ",
+    "Estimate",
+    "Approved",
+    "Production",
+    "Quality check",
+    "Dispatched"
+  ],
+  "fields": [
+    {
+      "key": "f0",
+      "label": "PO number",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f1",
+      "label": "Product specification",
+      "type": "Notes",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f2",
+      "label": "Quantity",
+      "type": "Number",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f3",
+      "label": "Dispatch date",
+      "type": "Date",
+      "required": false,
+      "options": []
+    }
+  ]
+}

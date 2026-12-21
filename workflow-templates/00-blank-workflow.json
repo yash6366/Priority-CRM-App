@@ -1,0 +1,16 @@
+{
+  "format": "priority-workflow/1",
+  "name": "Blank workflow",
+  "record": "Record",
+  "party": "Contact",
+  "business": "",
+  "accent": "#057861",
+  "trackValue": true,
+  "days": 1,
+  "stages": [
+    "New",
+    "In progress",
+    "Complete"
+  ],
+  "fields": []
+}

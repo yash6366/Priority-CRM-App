@@ -1,0 +1,28 @@
+{
+  "name": "priority-crm-handover",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env dist/server.mjs",
+    "build": "node tools/build.mjs",
+    "recover": "node --env-file-if-exists=.env dist/server.mjs recover",
+    "dev": "node --env-file-if-exists=.env tools/dev.mjs",
+    "client": "node tools/client.mjs",
+    "test": "node --test tests/*.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "1.31.0",
+    "pg": "^8.23.1",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "esbuild": "^0.28.2"
+  }
+}

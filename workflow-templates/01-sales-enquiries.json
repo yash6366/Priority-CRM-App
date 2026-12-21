@@ -1,0 +1,48 @@
+{
+  "format": "priority-workflow/1",
+  "name": "Sales enquiries",
+  "record": "Opportunity",
+  "party": "Prospect",
+  "business": "",
+  "accent": "#057861",
+  "trackValue": true,
+  "days": 1,
+  "stages": [
+    "Enquiry",
+    "Contacted",
+    "Quote sent",
+    "Negotiating",
+    "Won"
+  ],
+  "fields": [
+    {
+      "key": "f0",
+      "label": "Requirement",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f1",
+      "label": "Lead source",
+      "type": "Choice",
+      "required": false,
+      "options": [
+        "WhatsApp",
+        "Phone",
+        "Walk-in",
+        "Website",
+        "IndiaMART",
+        "Referral",
+        "Other"
+      ]
+    },
+    {
+      "key": "f2",
+      "label": "Expected close",
+      "type": "Date",
+      "required": false,
+      "options": []
+    }
+  ]
+}

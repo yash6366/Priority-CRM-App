@@ -1,0 +1,299 @@
+import { useState } from "react";
+import { LogOut, KeyRound, Copy, ShieldCheck, ArrowRight } from "lucide-react";
+import { useCRM, Field, Modal } from "./components/ui";
+export async function auth(action, params = {}) {
+  const response = await fetch("/api/auth", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Priority": "1" },
+    body: JSON.stringify({ ...params, action }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw Error(data.error || "Please try again.");
+  return data;
+}
+export function Login({ ready, done, business, count }) {
+  const [view, V] = useState(ready ? "login" : "setup");
+  const [busy, B] = useState(false),
+    [message, M] = useState("");
+  const first = view === "setup",
+    normal = view === "login";
+  const field = (name, label, type, attrs = {}) => (
+    <Field name={label}>
+      <input
+        name={name}
+        type={type || "text"}
+        required
+        maxLength={220}
+        {...attrs}
+      />
+    </Field>
+  );
+  async function submit(e) {
+    e.preventDefault();
+    M("");
+    B(true);
+    try {
+      const data = Object.fromEntries(new FormData(e.currentTarget));
+      if (!normal && data.password !== data.again)
+        throw Error("The passwords must match.");
+      delete data.again;
+      if (first)
+        data.services = data.services
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      await auth(view, data);
+      await done();
+    } catch (e) {
+      M(e.message);
+    } finally {
+      B(false);
+    }
+  }
+  return (
+    <div className="access-screen">
+      <section className="access-wrap">
+        <div className="access-mark">
+          <img src="/logo.png" alt="Priority Ads Agency" />
+        </div>
+        <form key={view} className="panel stack access-panel" onSubmit={submit}>
+          <h1>
+            {first
+              ? "Set up your business"
+              : normal
+                ? "Welcome back"
+                : "Activate your account"}
+          </h1>
+          <p>
+            {first
+              ? "Create the first account for this workspace. It will become the business owner."
+              : normal
+                ? "Sign in to your private workspace."
+                : "Use your employee invitation or the owner recovery code from the server."}
+          </p>
+          {first && (
+            <>
+              <div className="formgrid">
+                {field("name", "Business name", "text", {
+                  maxLength: 72,
+                  autoComplete: "organization",
+                  defaultValue: business,
+                })}
+                {field("owner", "Owner name", "text", {
+                  maxLength: 55,
+                  autoComplete: "name",
+                })}
+              </div>
+              {count > 0 && (
+                <small>
+                  {count} custom workflow{count === 1 ? "" : "s"} will be
+                  installed in this workspace.
+                </small>
+              )}
+              <Field name="Products or services · one per line">
+                <textarea
+                  name="services"
+                  required
+                  rows={2}
+                  defaultValue={"General enquiry"}
+                />
+              </Field>
+            </>
+          )}
+          {!normal && !first &&
+            field("code", first ? "Setup code" : "One-time code", "password", {
+              autoComplete: "one-time-code",
+            })}
+          {field("email", "Email", "email", { autoComplete: "username" })}
+          {field(
+            "password",
+            normal ? "Password" : "Choose a password · 6+ characters",
+            "password",
+            {
+              maxLength: 160,
+              minLength: 6,
+              autoComplete: normal ? "current-password" : "new-password",
+            },
+          )}
+          {!normal &&
+            field("again", "Confirm password", "password", {
+              maxLength: 160,
+              minLength: 6,
+              autoComplete: "new-password",
+            })}
+          {message && (
+            <div className="warning" role="alert">
+              {message}
+            </div>
+          )}
+          <button disabled={busy} className="primary">
+            {busy
+              ? "Please wait…"
+              : first
+                ? "Create owner account"
+                : normal
+                  ? "Sign in"
+                  : "Set password"}
+            <ArrowRight />
+          </button>
+          {!first && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                V(normal ? "activate" : "login");
+                M("");
+              }}
+            >
+              {normal ? "Use invitation or recovery code" : "Back to sign in"}
+            </button>
+          )}
+        </form>
+        <small>
+          <ShieldCheck size={15} /> Private installation
+        </small>
+      </section>
+    </div>
+  );
+}
+export function AccessTools({ action, member }) {
+  const { run, notify, close, busy } = useCRM();
+  const [key, K] = useState("");
+  if (action === "invite")
+    return (
+      <Modal title="Employee access">
+        <div className="stack">
+          <p>
+            <b>{member.name}</b> · {member.email}
+          </p>
+          {!key ? (
+            <>
+              <p>
+                Create a single-use code to set or reset this employee’s
+                password. The code expires in 30 minutes. Redeeming it will sign
+                them out of earlier sessions.
+              </p>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  run(async () =>
+                    K((await auth("issue", { id: member.id })).code),
+                  )
+                }
+              >
+                <KeyRound />
+                Create sign-in code
+              </button>
+            </>
+          ) : (
+            <>
+              <Field name="Share this code privately">
+                <input
+                  readOnly
+                  value={key}
+                  onFocus={(e) => e.target.select()}
+                />
+              </Field>
+              <button
+                className="btn"
+                onClick={() =>
+                  run(async () => {
+                    await navigator.clipboard.writeText(key);
+                    notify("Copied");
+                  })
+                }
+              >
+                <Copy />
+                Copy code
+              </button>
+              <p>
+                Ask them to open the CRM sign-in page and choose{" "}
+                <b>Use invitation or recovery code</b>. No email was sent.
+              </p>
+              <button className="primary" onClick={close}>
+                Done
+              </button>
+            </>
+          )}
+        </div>
+      </Modal>
+    );
+  return (
+    <Modal title="Change password">
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const p = Object.fromEntries(new FormData(e.currentTarget));
+          run(async () => {
+            if (p.password !== p.again)
+              throw Error("New passwords must match.");
+            await auth("password", {
+              current: p.current,
+              password: p.password,
+            });
+            close();
+            notify("Password changed. Other sessions signed out.");
+          });
+        }}
+      >
+        <Field name="Current password">
+          <input
+            name="current"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+        </Field>
+        <Field name="New password · 6+ characters">
+          <input
+            name="password"
+            minLength={6}
+            maxLength={160}
+            type="password"
+            autoComplete="new-password"
+            required
+          />
+        </Field>
+        <Field name="Confirm password">
+          <input
+            name="again"
+            type="password"
+            minLength={6}
+            maxLength={160}
+            autoComplete="new-password"
+            required
+          />
+        </Field>
+        <button className="primary" disabled={busy}>
+          Update password
+        </button>
+      </form>
+    </Modal>
+  );
+}
+export function SessionButtons() {
+  const { run, open, busy } = useCRM();
+  return (
+    <div className="buttons">
+      <button className="btn" disabled={busy} onClick={() => open("password")}>
+        <KeyRound />
+        Change password
+      </button>
+      <button
+        className="btn"
+        disabled={busy}
+        onClick={() =>
+          run(async () => {
+            await auth("logout");
+            window.location.replace("/");
+          })
+        }
+      >
+        <LogOut />
+        Sign out
+      </button>
+    </div>
+  );
+}

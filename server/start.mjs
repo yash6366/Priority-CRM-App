@@ -1,0 +1,60 @@
+import { localConfig } from "./local-ai.mjs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { starterSettings } from "../app/client-setup.mjs";
+import { readFileSync } from "node:fs";
+import { openStorage } from "./storage.mjs";
+import { accounts } from "./accounts.mjs";
+import { webServer } from "./http.mjs";
+process.umask(0o077);
+const base = fileURLToPath(new URL("../", import.meta.url));
+const cmd = process.argv[2] || "start";
+const settings = starterSettings(
+  JSON.parse(readFileSync(join(base, "client.json"), "utf8")),
+);
+const storage = await openStorage(),
+  auth = accounts(storage, settings);
+if (cmd === "recover") {
+  console.log("Single-use owner recovery code (30 min) " + await auth.recover());
+  await storage.close();
+} else if (cmd === "start") {
+  const port = Number(process.env.PORT || 4310);
+  const host = process.env.CRM_BIND || "127.0.0.1";
+  const uri = new URL(process.env.CRM_ORIGIN || "http://127.0.0.1:" + port);
+  if (
+    uri.href !== uri.origin + "/" ||
+    !(
+      uri.protocol === "https:" ||
+      (uri.protocol === "http:" &&
+        ["localhost", "127.0.0.1"].includes(uri.hostname))
+    )
+  )
+    throw Error(
+      "Set CRM_ORIGIN to the exact HTTPS origin or local loopback address.",
+    );
+  const server = webServer({
+    storage,
+    auth,
+    origin: uri.origin,
+    external: process.env.CRM_EXTERNAL === "enabled",
+    aiKey: process.env.OPENAI_API_KEY,
+    localAI: localConfig(),
+  });
+  server.listen(port, host, () => {
+    console.log("Priority CRM " + uri.origin);
+    void (async () => {
+      if (!(await auth.host())) console.log("First account setup is available.");
+    })().catch((error) => console.error("Owner setup check failed", error.code || error.name));
+    console.log(
+      "External APIs " +
+        (process.env.CRM_EXTERNAL === "enabled" ? "enabled" : "disabled"),
+    );
+  });
+  for (const sig of ["SIGINT", "SIGTERM"])
+    process.once(sig, () =>
+      server.close(async () => {
+        await storage.close();
+        process.exit(0);
+      }),
+    );
+} else throw Error("Choose start or recover.");

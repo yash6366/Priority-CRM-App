@@ -1,0 +1,20 @@
+package com.priority.crm
+fun main() {
+    check(Rules.origin("https://crm.example.com/")=="https://crm.example.com")
+    check(runCatching{Rules.origin("http://crm.example.com")}.isFailure)
+    check(runCatching{Rules.origin("https://user@crm.example.com")}.isFailure)
+    check(runCatching{Rules.origin("https://crm.example.com/path")}.isFailure)
+    check(Rules.phone("+91 98765 43210")=="+919876543210")
+    check(runCatching{Rules.phone("*123#")}.isFailure)
+    check(Rules.matchIndian("+91 98765 43210","9876543210"))
+    check(!Rules.matchIndian("9876543210","9876543211"))
+    check(Rules.audioExtension("example.M4A")=="m4a")
+    check(runCatching{Rules.audioExtension("example.exe")}.isFailure)
+    check(Rules.MAX_AUDIO_BYTES == 4_000_000L)
+    val due=listOf(DueTask("mine","staff",100,false),DueTask("owner","me",100,false),DueTask("future","staff",1000,false),DueTask("done","staff",100,true),DueTask("other","another",100,false))
+    check(ReminderRules.due(due,"staff",false,500).map{it.id}==listOf("mine"))
+    check(ReminderRules.due(due,"owner",true,500).map{it.id}==listOf("owner"))
+    check(ReminderRules.due(due,"another",false,50).isEmpty())
+    check(ReminderRules.due(due+due,"staff",false,500).size==1)
+    println("15 native Kotlin validation/reminder assertions passed")
+}

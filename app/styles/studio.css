@@ -1,0 +1,237 @@
+.studio {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio .st-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
+  gap: 14px;
+}
+.st-card {
+  justify-content: flex-start;
+  padding: 21px 17px;
+  gap: 13px;
+  min-height: 97px;
+}
+.st-card:hover {
+  border-color: var(--green);
+  background: var(--hover);
+}
+.st-card b {
+  font-size: 0.94rem;
+}
+.st-card small,
+.st-line small {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.8rem;
+}
+.st-card > svg,
+.st-nav small {
+  color: var(--sub);
+}
+.st-symbol {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  height: 43px;
+  width: 43px;
+  border-radius: 12px;
+  color: var(--green);
+  background: var(--pale);
+}
+.st-card.blank {
+  border: 1px dashed #a2b4b5;
+  background: transparent;
+}
+.st-line {
+  flex-wrap: wrap;
+}
+.st-colours button {
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  color: #fff;
+}
+.st-colours button[aria-pressed="true"] {
+  outline: 1px solid var(--sub);
+  outline-offset: 3px;
+}
+.st-config {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(270px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.st-config input:not([type="checkbox"]),
+.st-field textarea {
+  background: white;
+  border: 1px solid #d8e0e6;
+  border-radius: 9px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink);
+  padding: 9px 11px;
+  min-width: 0;
+  width: 100%;
+}
+.st-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 9px;
+}
+.st-steps {
+  display: grid;
+  gap: 8px;
+}
+.st-steps small {
+  min-width: 20px;
+  text-align: center;
+}
+.st-steps .inline {
+  gap: 5px;
+}
+.st-steps .icon:disabled {
+  opacity: 0.24;
+}
+.st-preview {
+  position: sticky;
+  top: 90px;
+}
+.st-top {
+  background: var(--brand);
+  padding: 16px 22px;
+  color: white;
+  font-weight: 560;
+  font-size: 0.96rem;
+}
+.st-top small {
+  color: #ffffffdd;
+  font-weight: 400;
+}
+.st-pills span {
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 9%, white);
+  border-radius: 6px;
+  font-size: 0.76rem;
+  padding: 5px 8px;
+  font-weight: 570;
+}
+.st-placeholder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  color: #657381;
+  font-size: 0.875rem;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.st-preview .pad {
+  gap: 12px;
+}
+.studio .filters .select {
+  max-width: 100%;
+  min-width: 0;
+}
+.studio .select select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.st-board .lane > .between {
+  padding: 0 3px 10px;
+  min-height: 44px;
+}
+.st-board .lane:first-child {
+  border-top: 3px solid var(--green);
+}
+.st-board .lane:last-child {
+  background: #e7f4ed;
+}
+.st-open {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.st-open small {
+  display: block;
+}
+.st-open strong {
+  color: var(--green);
+  margin: 5px 0;
+}
+.st-open b:hover {
+  color: var(--green);
+}
+.st-open svg {
+  vertical-align: middle;
+}
+.st-empty {
+  display: block;
+  text-align: center;
+  padding: 24px 0;
+  border: 1px dashed #c5cfd8;
+  border-radius: 9px;
+}
+.st-board .select select {
+  width: 100%;
+}
+.studio .pageheading .primary,
+.st-config .field {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1160px) {
+  .st-field {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .st-field .icon {
+    justify-self: end;
+  }
+}
+@media (max-width: 900px) {
+  .st-config {
+    grid-template-columns: 1fr;
+  }
+  .st-preview {
+    position: static;
+  }
+  .st-nav small {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .st-config .pad {
+    padding: 16px;
+  }
+  .st-card {
+    min-height: 77px;
+    padding: 14px;
+  }
+  .st-steps .icon {
+    width: 28px;
+  }
+  .st-steps small {
+    min-width: 12px;
+  }
+  .st-steps .inline {
+    gap: 3px;
+  }
+  .st-grid .st-card small {
+    font-size: 0.78rem;
+  }
+  .st-config .formgrid {
+    grid-template-columns: 1fr;
+  }
+  .st-nav .tabs button {
+    font-size: 0.78rem;
+    padding: 6px 9px;
+  }
+  .st-board .lane {
+    flex-basis: min(85vw, 285px);
+  }
+}

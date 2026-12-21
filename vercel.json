@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/static",
+  "functions": {
+    "api/[...path].mjs": {
+      "includeFiles": "{client.json,drizzle/**}"
+    }
+  }
+}

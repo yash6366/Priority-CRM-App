@@ -1,0 +1,51 @@
+{
+  "format": "priority-workflow/1",
+  "name": "Support",
+  "record": "Ticket",
+  "party": "Customer",
+  "business": "",
+  "accent": "#a6386d",
+  "trackValue": false,
+  "days": 1,
+  "stages": [
+    "Open",
+    "Assigned",
+    "In progress",
+    "Resolved"
+  ],
+  "fields": [
+    {
+      "key": "f0",
+      "label": "Category",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f1",
+      "label": "Priority",
+      "type": "Choice",
+      "required": false,
+      "options": [
+        "Low",
+        "Normal",
+        "High",
+        "Urgent"
+      ]
+    },
+    {
+      "key": "f2",
+      "label": "Issue",
+      "type": "Notes",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f3",
+      "label": "Resolution",
+      "type": "Notes",
+      "required": false,
+      "options": []
+    }
+  ]
+}

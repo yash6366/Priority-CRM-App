@@ -1,0 +1,46 @@
+{
+  "format": "priority-workflow/1",
+  "name": "Stock requests",
+  "record": "Stock request",
+  "party": "Requester",
+  "business": "",
+  "accent": "#136782",
+  "trackValue": false,
+  "days": 1,
+  "stages": [
+    "Requested",
+    "Approved",
+    "Supplied",
+    "Closed"
+  ],
+  "fields": [
+    {
+      "key": "f0",
+      "label": "Item code",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f1",
+      "label": "Quantity",
+      "type": "Number",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f2",
+      "label": "Location",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f3",
+      "label": "Required by",
+      "type": "Date",
+      "required": false,
+      "options": []
+    }
+  ]
+}

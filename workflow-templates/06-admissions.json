@@ -1,0 +1,54 @@
+{
+  "format": "priority-workflow/1",
+  "name": "Admissions",
+  "record": "Application",
+  "party": "Student",
+  "business": "",
+  "accent": "#a6386d",
+  "trackValue": true,
+  "days": 1,
+  "stages": [
+    "Enquiry",
+    "Counselling",
+    "Demo",
+    "Documents",
+    "Enrolled"
+  ],
+  "fields": [
+    {
+      "key": "f0",
+      "label": "Course",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f1",
+      "label": "Batch",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f2",
+      "label": "Enquiry source",
+      "type": "Text",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f3",
+      "label": "Counselling date",
+      "type": "Date",
+      "required": false,
+      "options": []
+    },
+    {
+      "key": "f4",
+      "label": "Fee pending",
+      "type": "Amount",
+      "required": false,
+      "options": []
+    }
+  ]
+}

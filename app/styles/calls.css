@@ -1,0 +1,357 @@
+.voiceStats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 20px;
+  padding: 18px 0;
+}
+.voiceStats > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0 21px;
+  border-right: 1px solid var(--line);
+}
+.voiceStats > div:last-child {
+  border: none;
+}
+.voiceStats svg {
+  color: var(--green);
+  background: var(--pale);
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  border-radius: 12px;
+}
+.voiceStats > div:nth-child(2) svg {
+  color: #4474db;
+  background: #e9f2ff;
+}
+.voiceStats > div:nth-child(3) svg {
+  color: #bd7011;
+  background: #fff3dc;
+}
+.voiceStats > div:nth-child(4) svg {
+  color: #8453c1;
+  background: #f1e9ff;
+}
+.voiceStats b {
+  font-size: 1.03rem;
+}
+.callgrid {
+  display: grid;
+  grid-template-columns: minmax(295px, 32%) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.calllist .filters {
+  padding: 15px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.calllist input {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 0.9rem;
+  width: 100%;
+  padding: 11px 13px;
+  background: #f8fafb;
+}
+.callscroll {
+  max-height: max(470px, calc(100dvh - 362px));
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.callrow {
+  padding: 15px 17px;
+  border-bottom: 1px solid #edf1f4;
+  gap: 10px;
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 0.915rem;
+}
+.callrow b {
+  font-weight: 585;
+}
+.callrow > small {
+  font-size: 0.75rem;
+  text-align: right;
+  line-height: 1.7;
+}
+.callrow .grow small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 0.795rem;
+}
+.callrow:hover {
+  background: var(--hover);
+}
+.callrow.picked {
+  background: #effaf6;
+  box-shadow: inset 3px 0 var(--green);
+}
+.callrow .tag {
+  font-size: 0.74rem;
+  background: #eae3fe;
+  color: #754dc6;
+  padding: 1px 6px;
+}
+.calltitle {
+  padding: 15px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.calltitle .btn {
+  min-height: 33px;
+  padding: 6px 12px;
+}
+.review {
+  padding: 21px 23px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+.review .person b {
+  font-size: 1rem;
+}
+.review .person .avatar {
+  width: 40px;
+  height: 40px;
+}
+.review .tabs {
+  align-self: stretch;
+  background: #f0f3f6;
+}
+.review .tabs button {
+  flex: 1;
+}
+.review .link {
+  align-self: flex-start;
+}
+.review .field textarea {
+  padding: 12px;
+  border: 1px solid #d8e1e7;
+  line-height: 1.7;
+  font:
+    400 0.96rem/1.65 Inter,
+    system-ui,
+    sans-serif;
+  border-radius: 11px;
+  resize: vertical;
+  background: #fafcfd;
+}
+.summarybox,
+.audioBox,
+.agentaction,
+.nextstep {
+  border: 1px solid #d5eae2;
+  border-radius: 12px;
+  background: #effaf6;
+  padding: 17px 18px;
+}
+.summarybox b {
+  color: #006c57;
+  font-size: 0.94rem;
+}
+.review p {
+  font-size: 0.93rem;
+  line-height: 1.65;
+  color: #354455;
+  white-space: pre-wrap;
+}
+.summarybox p {
+  margin-top: 7px;
+}
+.audioBox,
+.agentaction {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  background: #f7fafc;
+  border-color: #e4e9ee;
+}
+.review audio {
+  width: 100%;
+}
+.insights {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px 22px;
+}
+.insights small,
+.nextstep small {
+  font-weight: 560;
+  color: #6b7786;
+  margin-bottom: 3px;
+}
+.insights p,
+.nextstep b {
+  font-size: 0.91rem;
+  line-height: 1.5;
+}
+.review blockquote {
+  padding: 3px 14px;
+  border-left: 3px solid #b8c9d5;
+  margin: 0;
+  color: #546577;
+  font-size: 0.93rem;
+}
+.nextstep {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  background: white;
+  border-color: var(--line);
+}
+.privacy {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--sub);
+}
+.review .removeReview {
+  color: #b44945;
+  font-size: 0.8rem;
+}
+.dropaudio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  text-align: center;
+  cursor: pointer;
+  border: 1px dashed #9ec9c0;
+  padding: 23px 12px;
+  border-radius: 12px;
+  font-size: 0.94rem;
+  background: #f7fcfb;
+}
+.dropaudio svg {
+  color: var(--green);
+}
+.dropaudio span {
+  font-size: 0.84rem;
+  color: var(--sub);
+}
+.dropaudio input {
+  font-size: 0.87rem;
+  width: 100%;
+  max-width: 305px;
+  margin-top: 7px;
+}
+.recording {
+  color: #bd3935;
+}
+.returncalls {
+  display: none;
+}
+.review .checkbox {
+  align-items: flex-start;
+  line-height: 1.55;
+}
+.review .checkbox input {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+@media (max-width: 1120px) {
+  .voiceStats > div {
+    gap: 7px;
+    padding: 0 14px;
+  }
+  .callgrid {
+    gap: 14px;
+  }
+  .review {
+    padding: 17px;
+  }
+  .insights {
+    gap: 13px;
+  }
+  .voiceStats b {
+    font-size: 0.94rem;
+  }
+}
+@media (max-width: 810px) {
+  .callgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .returncalls {
+    display: inline-flex;
+    align-self: center;
+  }
+  .callgrid:not(.detailopen) .reviewcard,
+  .detailopen .calllist {
+    display: none;
+  }
+  .voiceStats {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 16px;
+    margin-bottom: 14px;
+  }
+  .voiceStats > div:nth-child(2) {
+    border: none;
+  }
+  .callscroll {
+    max-height: 65dvh;
+  }
+  .calltitle {
+    padding: 13px 15px;
+  }
+  .review .tabs button {
+    font-size: 0.83rem;
+  }
+  .review .stack {
+    gap: 10px;
+  }
+}
+@media (max-width: 540px) {
+  .calltitle h2 {
+    display: none;
+  }
+  .insights {
+    grid-template-columns: 1fr;
+  }
+  .voiceStats > div {
+    padding: 0 12px;
+  }
+  .voiceStats svg {
+    width: 32px;
+    height: 32px;
+    padding: 7px;
+  }
+  .review .person .avatar {
+    display: none;
+  }
+  .voiceStats small {
+    font-size: 0.78rem;
+  }
+  .review {
+    padding: 15px;
+    gap: 14px;
+  }
+  .review .tabs button {
+    padding: 7px 5px;
+    font-size: 0.795rem;
+  }
+  .nextstep {
+    flex-wrap: wrap;
+  }
+  .nextstep .grow {
+    flex-basis: 100%;
+  }
+  .review .field textarea {
+    font-size: 1rem;
+  }
+  .reviewcard {
+    overflow: visible;
+  }
+  .summarybox,
+  .nextstep,
+  .agentaction {
+    padding: 14px;
+  }
+}

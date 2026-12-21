@@ -1,0 +1,222 @@
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { handle } from "./handler.mjs";
+import { check } from "./meta.mjs";
+import { MAX } from "./agent.mjs";
+const staticDir = fileURLToPath(new URL("../dist/static/", import.meta.url));
+const files = new Map(
+  Object.entries({
+    "/index.html": "text/html; charset=utf-8",
+    "/ui.js": "text/javascript; charset=utf-8",
+    "/ui.css": "text/css",
+    "/manifest.webmanifest": "application/manifest+json",
+    "/service-worker.js": "text/javascript; charset=utf-8",
+    "/Inter.woff2": "font/woff2",
+    "/Inter-OFL.txt": "text/plain",
+    "/app-192.png": "image/png",
+    "/app-512.png": "image/png",
+    "/logo.png": "image/png",
+    "/whatsapp-receiver.mjs": "text/plain",
+  }),
+);
+const localOps = [
+  "start",
+  "load",
+  "save",
+  "batch",
+  "studio",
+  "remove",
+  "disconnect",
+];
+const localCalls = [
+  "read",
+  "audio",
+  "erase",
+  "text",
+  "upload",
+  "approve",
+  "disconnect",
+];
+async function body(req, max) {
+  const chunks = [];
+  let n = 0;
+  for await (const chunk of req) {
+    n += chunk.length;
+    check(n <= max, "Upload is too large.");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+export function webServer({ storage, auth, origin, external = false, aiKey, localAI = null }) {
+  const secure = origin.startsWith("https://");
+  const cookie = secure ? "__Host-crm" : "crm";
+  const limits = new Map();
+  let working = 0;
+  function limit(source) {
+    const now = Date.now();
+    for (const [k, x] of limits) if (x.until < now) limits.delete(k);
+    const x = limits.get(source) ?? { count: 0, until: now + 60000 };
+    limits.set(source, x);
+    return ++x.count <= 25 && working < 4;
+  }
+  return http.createServer(
+    { requestTimeout: 90000, headersTimeout: 15000 },
+    async (req, res) => {
+      let path = "";
+      const headers = {
+        "Cache-Control": "no-store",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "X-Frame-Options": "DENY",
+        "Permissions-Policy": "microphone=(self),camera=(),geolocation=()",
+        "Content-Security-Policy":
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      };
+      const send = (code, data, type = "application/json; charset=utf-8") => {
+        if (res.destroyed || res.writableEnded) return;
+        res.writeHead(code, { ...headers, "Content-Type": type });
+        res.end(
+          type.startsWith("application/json") ? JSON.stringify(data) : data,
+        );
+      };
+      const fail = (code, error) => send(code, { error });
+      try {
+        if (req.headers.host !== new URL(origin).host)
+          return fail(403, "Use the configured CRM address.");
+        const { pathname, searchParams: q } = new URL(req.url, origin);
+        path = pathname;
+        const file = path === "/" ? "/index.html" : path;
+        if (["GET", "HEAD"].includes(req.method) && files.has(file)) {
+          if (file === "/whatsapp-receiver.mjs")
+            headers["Content-Disposition"] =
+              'attachment; filename="whatsapp-receiver.mjs"';
+          return send(
+            200,
+            await readFile(join(staticDir, file)),
+            files.get(file),
+          );
+        }
+        if (
+          req.method !== "POST" ||
+          !["/api/auth", "/api/crm", "/api/voice"].includes(path)
+        )
+          return fail(404, "Not found.");
+        if (req.headers.origin !== origin || req.headers["x-priority"] !== "1")
+          return fail(403, "Reload this CRM at its configured address.");
+        const token =
+          (req.headers.cookie || "")
+            .split(";")
+            .map((s) => s.trim())
+            .find((s) => s.startsWith(cookie + "="))
+            ?.slice(cookie.length + 1) || "";
+        const actor = await auth.principal(token);
+        if (!actor && path !== "/api/auth") return fail(401, "Sign in again.");
+        const upload =
+          path === "/api/voice" &&
+          req.headers["content-type"] === "application/octet-stream";
+        const limitSize = upload
+          ? MAX
+          : path === "/api/auth"
+            ? 16000
+            : 1000000;
+        if (Number(req.headers["content-length"]) > limitSize)
+          return fail(413, "Input exceeds the size limit.");
+        if (
+          !upload &&
+          !/^application\/json(;|$)/.test(req.headers["content-type"] || "")
+        )
+          return fail(415, "Expected JSON.");
+        const raw = await body(req, limitSize);
+        const x = upload
+          ? {
+              action: "upload",
+              id: q.get("call"),
+              version: Number(q.get("v")),
+              consent: req.headers["x-confirmed"] === "yes",
+              name: "recording." + q.get("ext"),
+              bytes: raw,
+            }
+          : JSON.parse(raw.toString("utf8"));
+        check(
+          x && typeof x === "object" && !Array.isArray(x),
+          "Invalid input.",
+        );
+        if (path === "/api/auth") {
+          const expensive = ["setup", "activate", "login", "password"].includes(
+            x.action,
+          );
+          const source =
+            req.headers["x-forwarded-for"]?.split(",")[0].trim() ||
+            req.headers["x-real-ip"] ||
+            req.socket?.remoteAddress ||
+            "unknown";
+          if (expensive && !limit(source))
+            return fail(429, "Please wait a minute before trying again.");
+          if (expensive) working++;
+          try {
+            const result = await auth.execute(x, token);
+            if ("token" in result) {
+              headers["Set-Cookie"] =
+                cookie +
+                "=" +
+                (result.token || "") +
+                "; HttpOnly; Path=/; SameSite=Strict; Max-Age=" +
+                (result.token ? 43200 : 0) +
+                (secure ? "; Secure" : "");
+              delete result.token;
+            }
+            return send(200, { ...result, external, localAI: !!localAI, cloudAI: external && !!aiKey, maxAudioBytes: MAX });
+          } finally {
+            if (expensive) working--;
+          }
+        }
+        if (!(await auth.principal(token))) return fail(401, "Sign in again.");
+        if (path === "/api/voice") x.op = "voice";
+        else check(x.op !== "voice", "Use call settings.");
+        check(
+          external ||
+            (x.op === "voice"
+              ? (localCalls.includes(x.action) || (localAI && ["localTranscribe", "localAnalyse"].includes(x.action)))
+              : localOps.includes(x.op)),
+          "External services are disabled on this installation.",
+        );
+        const result = await handle(
+          {
+            DB: storage.DB,
+            BUCKET: storage.BUCKET,
+            CRM_OWNER_EMAIL: (await auth.host())?.email,
+            CHANNEL_KEY: storage.CHANNEL_KEY,
+            OPENAI_API_KEY: external ? aiKey : undefined,
+            LOCAL_AI: localAI,
+          },
+          actor,
+          x,
+        );
+        if (result.stream) return send(200, result.stream, result.type);
+        send(200, result);
+      } catch (e) {
+        if (e.safe) return fail(400, e.message);
+        if (e.name === "ZodError") {
+          if (e.issues?.some((issue) => issue.path.includes("email")))
+            return fail(400, "Enter a valid email address.");
+          return fail(400, "Check the form fields and try again.");
+        }
+        if (e.name === "SyntaxError")
+          return fail(400, "Check the form fields and try again.");
+        console.error("Request error", {
+          code: e.code || "",
+          name: e.name || "Error",
+          message: e.message || "Unknown request error",
+          path,
+        });
+        fail(
+          500,
+          "Request interrupted. Refresh to check the result before retrying.",
+        );
+      }
+    },
+  );
+}

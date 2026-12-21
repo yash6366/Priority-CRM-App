@@ -1,0 +1,1182 @@
+import { AccessTools, SessionButtons } from "../auth";
+import { PhoneSetup, Dial } from "./voice";
+import { useState } from "react";
+import {
+  Archive,
+  Edit3,
+  MessageCircle,
+  Phone,
+  Plus,
+  Users,
+  CalendarDays,
+  Clock3,
+  NotebookPen,
+  LockKeyhole,
+  RefreshCw,
+  Copy,
+  Send,
+  Trash2,
+  Download,
+  Info,
+} from "lucide-react";
+import {
+  day,
+  uid,
+  date,
+  time,
+  dateTime,
+  parseDate,
+  readCSV,
+  newLead,
+  fresh,
+  digits,
+  channels,
+  stages,
+  money,
+  fmt,
+} from "../crm-utils.mjs";
+import {
+  Brand,
+  Avatar,
+  Stage,
+  Field,
+  Modal,
+  Select,
+  useCRM,
+  Empty,
+} from "./ui";
+import { ownerOptions, SearchBox } from "./pages";
+import { TaskRow } from "./dashboard";
+function Foot({ label = "Save", remove, children }) {
+  const { busy, close, open } = useCRM();
+  return (
+    <div className="footer span">
+      {remove && (
+        <button
+          type="button"
+          className="icon danger"
+          aria-label="Delete"
+          onClick={() => open("remove", remove)}
+        >
+          <Trash2 />
+        </button>
+      )}
+      <span className="grow" />
+      {children || (
+        <>
+          <button className="btn" type="button" disabled={busy} onClick={close}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? "Please wait…" : label}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+function Edit({ kind, row, extra }) {
+  const {
+    save,
+    open,
+    byId,
+    owners,
+    leads,
+    user,
+    now,
+    go,
+    connections,
+    company: { services },
+  } = useCRM();
+  const presets = {
+    lead: { ...newLead(), service: services[0] || "General enquiry" },
+    task: {
+      title: "",
+      owner: byId[extra?.lead]?.owner || "me",
+      lead: "",
+      due: Math.floor(now / 60000) * 60000 + 3600000,
+      done: false,
+    },
+    call: {
+      lead: "",
+      outcome: "Connected",
+      minutes: 0,
+      note: "",
+      direction: "Outgoing",
+    },
+    note: { body: "" },
+    snippet: { title: "", body: "" },
+    member: { name: "", email: "", role: "Sales", enabled: false },
+    post: { body: "", due: null, image: "", channel: "Facebook" },
+  };
+  const [r, set] = useState(() => ({
+    ...fresh(kind, presets[kind]),
+    ...extra,
+    ...row,
+  }));
+  const [query, Q] = useState("");
+  const field = (k) => (v) => set((old) => ({ ...old, [k]: v }));
+  const input = (key, name, attrs = {}, full = false) => (
+    <Field name={name} full={full}>
+      <input
+        value={r[key] ?? ""}
+        maxLength={220}
+        {...attrs}
+        onChange={(e) =>
+          field(key)(
+            attrs.type === "number"
+              ? e.target.value === ""
+                ? ""
+                : Number(e.target.value)
+              : e.target.value,
+          )
+        }
+      />
+    </Field>
+  );
+  const select = (key, name, options, props = {}, full = false) => (
+    <Field name={name} full={full}>
+      <Select
+        label={name}
+        value={r[key]}
+        options={options}
+        onChange={field(key)}
+        {...props}
+      />
+    </Field>
+  );
+  const area = (key, name, max = 2500) => (
+    <Field name={name} full>
+      <textarea
+        value={r[key]}
+        maxLength={max}
+        onChange={(e) => field(key)(e.target.value)}
+        required={key !== "note"}
+        rows={4}
+      />
+    </Field>
+  );
+  const pickLead = (
+    <Field name="Related lead" full>
+      <input
+        placeholder="Find by name or phone"
+        value={query}
+        onChange={(e) => {
+          Q(e.target.value);
+          field("lead")("");
+        }}
+      />
+      <Select
+        label="Choose lead"
+        value={r.lead}
+        onChange={field("lead")}
+        required={kind === "call"}
+        options={[
+          { value: "", label: kind === "call" ? "Choose a lead" : "No lead" },
+          ...leads
+            .filter(
+              (l) =>
+                l.id === r.lead ||
+                (l.name + " " + l.phone)
+                  .toLowerCase()
+                  .includes(query.toLowerCase()),
+            )
+            .map((l) => ({
+              label: l.name + (l.company ? " · " + l.company : ""),
+              value: l.id,
+            })),
+        ]}
+      />
+    </Field>
+  );
+  const names = {
+    lead: "lead",
+    task: "task",
+    note: "note",
+    post: "post",
+    member: "member",
+    call: "call",
+    snippet: "quick reply",
+  };
+  const title =
+    kind === "call"
+      ? "Call & log outcome"
+      : (row?.id ? "Edit " : kind === "post" ? "Create " : "Add ") +
+        names[kind];
+  const l = byId[r.lead];
+  const submit = (e) => {
+    e.preventDefault();
+    save(
+      r,
+      kind === "call"
+        ? "Call logged"
+        : kind === "note"
+          ? "Note added"
+          : kind === "post"
+            ? "Draft saved"
+            : "Saved",
+      (saved) => {
+        if (kind === "note") open("detail", byId[r.lead]);
+        if (kind === "call") go("Calls", { id: saved.id });
+        if (kind === "call" && r.outcome === "Callback")
+          open("task", null, { lead: r.lead, title: "Call back " + l.name });
+        if (kind === "lead" && row?.id) open("detail", saved);
+      },
+    );
+  };
+  return (
+    <Modal title={title} wide={kind === "lead"}>
+      <form onSubmit={submit} className="formgrid">
+        {kind === "lead" && (
+          <>
+            {input("name", "Full name", {
+              required: true,
+              placeholder: "Contact name",
+              autoFocus: true,
+            })}
+            {input("company", "Business", { placeholder: "Company or brand" })}
+            {input("phone", "Phone", {
+              type: "tel",
+              placeholder: "+91",
+              disabled: !!r.remote && r.channel === "WhatsApp",
+            })}
+            {input("email", "Email", { type: "email" })}
+            {select("channel", "Channel", channels, { disabled: !!r.remote })}
+            {select("stage", "Stage", stages)}
+            <Field name="Service">
+              <input
+                list="svcs"
+                required
+                maxLength={180}
+                value={r.service}
+                onChange={(e) => field("service")(e.target.value)}
+                onFocus={(e) => e.target.select()}
+              />
+              <datalist id="svcs">
+                {services.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </Field>
+            {input("value", "Deal value (₹)", {
+              type: "number",
+              min: 0,
+              max: 1000000000,
+              required: true,
+            })}
+            {select("owner", "Assigned to", ownerOptions(owners))}
+            {input("city", "City")}
+            {input("tags", "Tags", { placeholder: "e.g. priority, callback" })}
+            {select("permission", "Messaging permission", [
+              "Unknown",
+              "Opted in",
+              "Opted out",
+            ])}
+            {!row?.id && (
+              <Field name="Enquiry date · IST" full>
+                <input
+                  type="date"
+                  required
+                  value={dateTime(r.created).slice(0, 10)}
+                  max={dateTime(Date.now()).slice(0, 10)}
+                  onChange={(e) => {
+                    if (e.target.value)
+                      field("created")(parseDate(e.target.value + "T00:00"));
+                  }}
+                />
+              </Field>
+            )}
+            <small className="span">
+              Select “Opted in” only if the person agreed to your follow-up
+              messages. Keep a record in Notes.
+            </small>
+          </>
+        )}
+        {kind === "task" && (
+          <>
+            {input(
+              "title",
+              "Task",
+              { required: true, placeholder: "What needs to happen?" },
+              true,
+            )}
+            <Field name="Due · IST">
+              <input
+                type="datetime-local"
+                required
+                value={r.due ? dateTime(r.due) : ""}
+                onChange={(e) =>
+                  field("due")(
+                    e.target.value ? parseDate(e.target.value) : null,
+                  )
+                }
+              />
+            </Field>
+            {select("owner", "Assigned to", ownerOptions(owners))}
+            {pickLead}
+            <label className="checkbox span">
+              <input
+                type="checkbox"
+                checked={r.done}
+                onChange={(e) => field("done")(e.target.checked)}
+              />
+              Completed
+            </label>
+          </>
+        )}
+        {kind === "call" && (
+          <>
+            {pickLead}
+            {l && (
+              <div className="notice span">
+                {digits(l.phone) && l.permission !== "Opted out" ? (
+                  <a className="primary" href={"tel:+" + digits(l.phone)}>
+                    <Phone />
+                    Dial {l.phone}
+                  </a>
+                ) : l.permission === "Opted out" ? (
+                  "This lead opted out."
+                ) : (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => open("lead", l)}
+                  >
+                    Add a phone number
+                  </button>
+                )}
+              </div>
+            )}
+            {l && l.permission !== "Opted out" && (
+              <div className="span stack">
+                {connections.some((c) => c.name === "Exotel") &&
+                digits(l.phone) ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => open("dial", l)}
+                  >
+                    Recorded business call
+                  </button>
+                ) : (
+                  <button
+                    className="link"
+                    type="button"
+                    onClick={() => open("phoneSetup")}
+                  >
+                    Set up recorded business calls
+                  </button>
+                )}
+                <small>
+                  Regular calls use the phone dialer. Log the call to attach an
+                  existing recording, record an after-call note or paste a
+                  transcript.
+                </small>
+              </div>
+            )}
+            {select("direction", "Direction", ["Outgoing", "Incoming"])}
+            {select("outcome", "Outcome", [
+              "Connected",
+              "No answer",
+              "Callback",
+              "Busy",
+              "Missed",
+              "Not interested",
+              "Wrong number",
+            ])}
+            {input("minutes", "Duration (minutes)", {
+              min: 0,
+              max: 1440,
+              type: "number",
+              required: true,
+            })}
+            {area("note", "Shared call notes")}
+            <small className="span">
+              Everyone in your workspace can read these notes. Add a private
+              recording or transcript after saving the log.
+            </small>
+          </>
+        )}
+        {kind === "note" && area("body", "Internal note")}
+        {kind === "member" && (
+          <>
+            {input("name", "Full name", { required: true }, true)}
+            {input(
+              "email",
+              "Sign-in email",
+              { type: "email", required: r.enabled },
+              true,
+            )}
+            {select(
+              "role",
+              "Role",
+              ["Sales", "Social media", "Manager"],
+              {},
+              true,
+            )}
+            <label className="checkbox span">
+              <input
+                type="checkbox"
+                checked={r.enabled}
+                onChange={(e) => field("enabled")(e.target.checked)}
+              />
+              Allow workspace access with this email
+            </label>
+            <small className="span">
+              Create a sign-in code from Team after saving. No email will be
+              sent. All staff can see records and reply. Managers and social
+              staff can publish posts.
+            </small>
+          </>
+        )}
+        {kind === "post" && (
+          <>
+            {select("channel", "Publish to", ["Facebook", "Instagram"])}
+            <Field name="Reminder · IST (optional)">
+              <input
+                type="datetime-local"
+                value={r.due ? dateTime(r.due) : ""}
+                onChange={(e) =>
+                  field("due")(
+                    e.target.value ? parseDate(e.target.value) : null,
+                  )
+                }
+              />
+            </Field>
+            {area("body", "Caption", 2200)}
+            {input(
+              "image",
+              "Public image URL",
+              {
+                type: "url",
+                pattern: "https://.+",
+                placeholder: "https://…/photo.jpg",
+                maxLength: 2048,
+              },
+              true,
+            )}
+            <small className="span">
+              Instagram needs a public JPEG when publishing. Facebook also
+              supports text only. Reminders appear here in the app. Posts stay
+              private until you publish.
+            </small>
+          </>
+        )}
+        {kind === "snippet" && (
+          <>
+            {input("title", "Reply name", { required: true }, true)}
+            {area("body", "Message", 2000)}
+            <small className="span">
+              Use {"{name}"} and {"{service}"} to personalise replies.
+            </small>
+          </>
+        )}
+        <Foot
+          label={
+            kind === "call"
+              ? "Log call"
+              : kind === "post"
+                ? "Save draft"
+                : row?.id
+                  ? "Save changes"
+                  : "Save " + names[kind]
+          }
+          remove={
+            row?.id && ["member", "post", "snippet", "task"].includes(kind)
+              ? r
+              : null
+          }
+        />
+      </form>
+    </Modal>
+  );
+}
+function Detail({ l }) {
+  const { owners, tasks, calls, notes, open, go, save, messages } =
+    useCRM();
+  const related = [...calls, ...notes, ...(messages[l.id] || [])]
+    .filter((x) => x.lead === l.id)
+    .sort((a, b) => b.created - a.created);
+  return (
+    <Modal title="Lead details">
+      <div className="stack">
+        <div className="person">
+          <Avatar big name={l.name} channel={l.channel} />
+          <div className="grow">
+            <h2>{l.name}</h2>
+            <small>
+              {[l.company, l.city].filter(Boolean).join(" · ") || l.channel}
+            </small>
+          </div>
+          <button className="btn" onClick={() => open("lead", l)}>
+            <Edit3 />
+            Edit
+          </button>
+        </div>
+        <div className="buttons">
+          <Stage value={l.stage} />
+          <b>{l.service}</b>
+          <b>{money(l.value)}</b>
+        </div>
+        {l.permission !== "Opted out" &&
+          l.phone &&
+          !l.archived &&
+          l.channel === "WhatsApp" && (
+            <a
+              className="link"
+              target="_blank"
+              rel="noreferrer"
+              href={"https://wa.me/" + digits(l.phone)}
+            >
+              Open chat in WhatsApp
+            </a>
+          )}
+        <div className="notice">
+          <div>
+            {[l.phone, l.email].filter(Boolean).join(" · ") ||
+              "No phone or email saved"}
+          </div>
+          Owner · {owners[l.owner]}
+          <br />
+          Messaging · {l.permission}
+          {l.tags && <div>Tags · {l.tags}</div>}
+        </div>
+        {!l.archived && (
+          <div className="buttons">
+            {l.channel !== "Other" && (
+              <button
+                className="primary"
+                onClick={() => go("Inbox", { active: l.id })}
+              >
+                <MessageCircle />
+                Message
+              </button>
+            )}
+            <button
+              className="btn"
+              onClick={() => open("call", null, { lead: l.id })}
+            >
+              <Phone />
+              Call
+            </button>
+            <button
+              className="btn"
+              onClick={() => open("task", null, { lead: l.id })}
+            >
+              <CalendarDays />
+              Task
+            </button>
+            <button
+              className="btn"
+              onClick={() => open("note", null, { lead: l.id })}
+            >
+              <NotebookPen />
+              Note
+            </button>
+          </div>
+        )}
+        {tasks
+          .filter((t) => t.lead === l.id)
+          .map((t) => (
+            <TaskRow key={t.id} item={t} />
+          ))}
+        <h4>Activity</h4>
+        {related.slice(0, 20).map((r) => (
+          <div className="event" key={r.id}>
+            <small>
+              {r.kind === "msg"
+                ? r.dir === "in"
+                  ? "Received"
+                  : "Replied"
+                : r.kind === "note"
+                  ? "Internal note"
+                  : r.direction + " call · " + r.outcome}{" "}
+              · {date(r.created)} {time(r.created)}
+            </small>
+            <div>
+              {r.body || r.note}
+              {r.kind === "call" && (
+                <button
+                  className="link"
+                  onClick={() => go("Calls", { id: r.id })}
+                >
+                  Open call review
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        <small>
+          Lead added · {date(l.created)} {time(l.created)}
+        </small>
+        <button
+          className="link"
+          onClick={() =>
+            save(
+              { ...l, archived: !l.archived },
+              l.archived ? "Restored" : "Archived",
+            )
+          }
+        >
+          <Archive />
+          {l.archived ? "Restore lead" : "Archive lead"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+function Connect({ channel }) {
+  const { open, busy, connections, external } = useCRM(),
+    wa = channel === "WhatsApp";
+  const linked = connections.find((c) => c.name === channel);
+  const submit = (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target));
+    if (data.relay) data.relay = data.relay.trim().replace(/\/$/, "");
+    external(
+      { op: "connect", data: { channel, ...data } },
+      channel + " verified and connected",
+    );
+  };
+  return (
+    <Modal title={"Connect " + channel}>
+      <form className="stack" onSubmit={submit}>
+        {linked && (
+          <div className="notice">
+            Linked to {linked.label}. Reconnecting replaces the current
+            credentials.
+          </div>
+        )}
+        <div className="person">
+          <Brand size={32} name={channel} />
+          <b>
+            {wa ? "WhatsApp Cloud API" : "Facebook Login · Page access token"}
+          </b>
+        </div>
+        <p>
+          {wa
+            ? "In Meta for Developers, open WhatsApp → API Setup. Use your Phone Number ID, not your mobile number. For ongoing use, choose a business system user token with WhatsApp messaging and management permissions."
+            : channel === "Instagram"
+              ? "Link a professional Instagram account to your Facebook Page. Use that Page’s token with instagram_basic, instagram_manage_messages, instagram_manage_comments, instagram_content_publish and Page read access."
+              : "Use your Page ID and a Page token with pages_messaging, pages_manage_posts, pages_read_engagement, pages_read_user_content and pages_manage_engagement."}
+        </p>
+        <a
+          className="link"
+          href="https://developers.facebook.com/apps/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Open Meta for Developers
+        </a>
+        {wa && (
+          <button type="button" className="link" onClick={() => open("guide")}>
+            How to receive incoming messages
+          </button>
+        )}
+        <Field name={wa ? "Phone Number ID" : "Facebook Page ID"}>
+          <input
+            name="asset"
+            required
+            pattern="[0-9]{5,32}"
+            inputMode="numeric"
+          />
+        </Field>
+        <Field name={wa ? "Access token" : "Page access token"}>
+          <input
+            name="token"
+            required
+            type="password"
+            minLength={15}
+            autoComplete="new-password"
+          />
+        </Field>
+        {wa && (
+          <>
+            <Field name="Receiver URL (optional for outbound only)">
+              <input
+                name="relay"
+                type="url"
+                placeholder="https://receiver.yours.workers.dev"
+              />
+            </Field>
+            <Field name="Receiver read key">
+              <input
+                name="readKey"
+                type="password"
+                autoComplete="new-password"
+                minLength={32}
+              />
+            </Field>
+          </>
+        )}
+        <small>
+          Only enter credentials for this business. Verification checks the
+          asset with Meta. It sends no messages or posts.
+        </small>
+        <div className="buttons">
+          <button className="primary" disabled={busy}>
+            Verify & connect
+          </button>
+          {linked && (
+            <button
+              type="button"
+              className="btn danger"
+              onClick={() => open("disconnect", channel)}
+            >
+              Disconnect
+            </button>
+          )}
+        </div>
+      </form>
+    </Modal>
+  );
+}
+function Import() {
+  const { run, api, merge, close, notify, allLeads, setError, busy } =
+    useCRM();
+  const [raw, T] = useState("");
+  let rows = [],
+    fail = "";
+  try {
+    if (raw) rows = readCSV(raw);
+  } catch (e) {
+    fail = e.message;
+  }
+  const numbers = new Set(allLeads.map((l) => digits(l.phone)).filter(Boolean));
+  const unique = rows.filter((r) => {
+    let p = digits(r.phone);
+    if (p && numbers.has(p)) return false;
+    if (p) numbers.add(p);
+    return true;
+  });
+  const commit = () =>
+    run(async () => {
+      const saved = (await api({ op: "batch", rows: unique })).saved;
+      merge(saved);
+      close();
+      notify(saved.length + " leads imported");
+    });
+  return (
+    <Modal title="Import leads">
+      <div className="stack">
+        <p>
+          Upload a CSV or paste rows below. Use Name, Phone, Company, Service,
+          Channel, Email, City, Tags, Value and Date. Date is optional
+          (DD/MM/YYYY). Up to 200 at a time.
+        </p>
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (f) {
+              if (f.size > 800000) {
+                setError("Use a file under 800 KB.");
+                T("");
+              } else {
+                setError("");
+                T(await f.text());
+              }
+            }
+          }}
+        />
+        <textarea
+          rows={5}
+          placeholder={
+            "Name,Phone,Service,Channel,Date"
+          }
+          value={raw}
+          onChange={(e) => T(e.target.value)}
+        />
+        {fail ? (
+          <div className="warning">{fail}</div>
+        ) : (
+          <b>
+            {unique.length} new · {rows.length - unique.length} duplicate
+            numbers skipped
+          </b>
+        )}
+        <small>
+          Imported leads start with unknown messaging permission. Check consent
+          individually. Ten-digit numbers default to India (+91).
+        </small>
+        <button
+          className="primary"
+          disabled={!unique.length || busy}
+          onClick={commit}
+        >
+          Import {unique.length} leads
+        </button>
+      </div>
+    </Modal>
+  );
+}
+function Find() {
+  const { leads, tasks, posts, open, go, messages } = useCRM();
+  const [q, Q] = useState("");
+  const query = q.trim().toLowerCase();
+  const m = (s) => !!query && s?.toLowerCase().includes(query);
+  const matchingLeads = leads.filter(
+    (l) =>
+      m([l.name, l.company, l.phone, l.email, l.service].join(" ")) ||
+      messages[l.id]?.some((t) => m(t.body)),
+  );
+  const matchingTasks = tasks.filter((t) => m(t.title));
+  const matchingPosts = posts.filter((p) => m(p.body));
+  const matchCount = matchingLeads.length + matchingTasks.length + matchingPosts.length;
+  return (
+    <Modal title="Search workspace">
+      <div className="stack">
+        <SearchBox
+          value={q}
+          set={Q}
+          placeholder="Name, phone, message, task or post"
+          autoFocus
+        />
+        {matchingLeads
+          .slice(0, 7)
+          .map((l) => (
+            <button
+              key={l.id}
+              className="person"
+              onClick={() => open("detail", l)}
+            >
+              <Avatar name={l.name} channel={l.channel} />
+              <div>
+                <b>{l.name}</b>
+                <small>{l.company || l.service}</small>
+              </div>
+            </button>
+          ))}
+        {matchingTasks
+          .slice(0, 4)
+          .map((t) => (
+            <button key={t.id} className="link" onClick={() => open("task", t)}>
+              Task · {t.title}
+            </button>
+          ))}
+        {matchingPosts
+          .slice(0, 3)
+          .map((p) => (
+            <button
+              key={p.id}
+              className="link truncate"
+              onClick={() =>
+                p.published ? go("Social planner") : open("post", p)
+              }
+            >
+              Post · {p.body.slice(0, 50)}
+            </button>
+          ))}
+        {query && !matchingLeads.length && !matchingTasks.length && !matchingPosts.length && (
+          <small>No matches. Try a name, phone number or keyword.</small>
+        )}
+        <small>
+          {query
+            ? matchCount
+              ? `Showing top matches: ${Math.min(7, matchingLeads.length)} leads, ${Math.min(4, matchingTasks.length)} tasks, ${Math.min(3, matchingPosts.length)} posts.`
+              : "No results found."
+            : "Type to search leads, messages, tasks and posts."}
+        </small>
+      </div>
+    </Modal>
+  );
+}
+function Approved({ lead }) {
+  const { busy, external, connections, go, open } = useCRM();
+  const [nonce, N] = useState(uid);
+  return (
+    <Modal title="WhatsApp template">
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const v = Object.fromEntries(new FormData(e.target));
+          if (
+            !(await external(
+              {
+                op: "send",
+                id: lead.id,
+                rev: lead.rev,
+                nonce,
+                channel: "WhatsApp",
+                data: {
+                  body: "",
+                  template: v.template,
+                  language: v.lang,
+                  parameters: v.params
+                    ? v.params.split("|").map((s) => s.trim())
+                    : [],
+                },
+              },
+              "Template accepted by Meta",
+            ))
+          )
+            N(uid());
+        }}
+      >
+        <p>
+          To {lead.name} · {lead.phone}
+        </p>
+        <p>
+          Use the exact name and language approved in WhatsApp Manager. Supports
+          text templates with optional numbered body fields. Meta charges may
+          apply.
+        </p>
+        {!connections.some((c) => c.name === "WhatsApp") ? (
+          <button type="button" className="btn" onClick={() => go("Channels")}>
+            Connect WhatsApp
+          </button>
+        ) : lead.permission !== "Opted in" ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => open("lead", lead)}
+          >
+            Review opt-in status
+          </button>
+        ) : (
+          <>
+            <Field name="Approved template name">
+              <input
+                required
+                name="template"
+                placeholder="enquiry_follow_up"
+                pattern="[a-z0-9_]+"
+              />
+            </Field>
+            <Field name="Language code">
+              <input required name="lang" placeholder="en_US or kn" />
+            </Field>
+            <Field name="Values in order, separated by |">
+              <input name="params" placeholder="Name | Service" />
+            </Field>
+            <button className="primary" disabled={busy}>
+              Send approved template
+            </button>
+          </>
+        )}
+      </form>
+    </Modal>
+  );
+}
+export default function Forms() {
+  const {
+    modal: { type, item, extra },
+    company,
+    user,
+    byId,
+    open,
+    go,
+    close,
+    busy,
+    connections,
+    external,
+    remove,
+    now,
+    today,
+    tasks,
+    posts,
+    run,
+    load,
+    notify,
+  } = useCRM();
+  if (["invite", "password"].includes(type))
+    return <AccessTools action={type} member={item} />;
+  if (type === "phoneSetup") return <PhoneSetup />;
+  if (type === "dial") return <Dial lead={item} />;
+  if (type === "workspace")
+    return (
+      <Modal title={company.name}>
+        <div className="stack">
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await load();
+                close();
+                notify("Refreshed");
+              })
+            }
+          >
+            <RefreshCw />
+            Refresh workspace
+          </button>
+          <button className="link" onClick={() => go("Channels")}>
+            Manage channels
+          </button>
+          <button className="link" onClick={() => go("Team")}>
+            Team & permissions
+          </button>
+          <SessionButtons />
+          <small>All dates and reminders use India Standard Time.</small>
+        </div>
+      </Modal>
+    );
+  if (type === "alerts") {
+    const pending = tasks.filter((t) => !t.done && t.due < today + day),
+      planned = posts.filter((p) => !p.published && p.due && p.due <= now);
+    return (
+      <Modal title="Reminders">
+        <div className="stack">
+          {pending.map((t) => (
+            <TaskRow item={t} key={t.id} />
+          ))}
+          {planned.map((p) => (
+            <button
+              className="line"
+              key={p.id}
+              onClick={() => open("publish", p)}
+            >
+              <Brand name={p.channel} />
+              Post due · {date(p.due)}
+            </button>
+          ))}
+          {!pending.length && !planned.length && (
+            <Empty title="You’re up to date" />
+          )}
+          <button className="btn" onClick={() => go("Tasks")}>
+            All tasks
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+  if (type === "detail") return <Detail l={byId[item.id]} />;
+  if (type === "search") return <Find />;
+  if (type === "template") return <Approved lead={item} />;
+  if (type === "import") return <Import />;
+  if (type === "connect") return <Connect channel={item} />;
+  if (type === "guide")
+    return (
+      <Modal title="WhatsApp receiver setup">
+        <div className="stack">
+          <p>
+            Meta needs a public HTTPS webhook. Deploy this small receiver
+            separately so your CRM stays private. It queues new WhatsApp text
+            and media descriptions, not your phone’s chat history.
+          </p>
+          <a
+            href="/whatsapp-receiver.mjs"
+            download="whatsapp-receiver.mjs"
+            className="btn"
+          >
+            <Download />
+            Download receiver code
+          </a>
+          <ol>
+            <li>
+              Create a Cloudflare Worker, paste the downloaded module and bind a
+              new D1 database as <b>DB</b>.
+            </li>
+            <li>
+              Add <b>PHONE_ID</b> (Phone Number ID) and secrets{" "}
+              <b>APP_SECRET</b> (from your Meta app), <b>VERIFY_TOKEN</b> and{" "}
+              <b>READ_KEY</b>. Generate separate random keys of at least 32
+              characters for the last two.
+            </li>
+            <li>
+              Deploy. In Meta’s WhatsApp webhook settings, enter the Worker URL
+              ending with <b>/webhook</b> and your verify token. Subscribe to{" "}
+              <b>messages</b> and link your WhatsApp Business account.
+            </li>
+            <li>
+              In the CRM enter the base Worker URL without /webhook, plus
+              READ_KEY and WhatsApp credentials. Use Sync inbox regularly. Up to
+              100 queued events are read per sync. Old uncollected events expire
+              after 7 days on the next request.
+            </li>
+          </ol>
+          <button
+            className="primary"
+            onClick={() => open("connect", "WhatsApp")}
+          >
+            WhatsApp settings
+          </button>
+        </div>
+      </Modal>
+    );
+  if (type === "disconnect" || type === "remove")
+    return (
+      <Modal
+        title={
+          type === "remove"
+            ? "Remove " + item.kind + "?"
+            : "Disconnect " + item + "?"
+        }
+      >
+        <div className="stack">
+          <p>
+            {type === "remove"
+              ? "This removes the selected record from the workspace."
+              : "Stored credentials will be removed. Your saved leads and conversations will remain. Revoke Meta access and stop any external receiver separately."}
+          </p>
+          <button
+            disabled={busy}
+            className="btn danger"
+            onClick={() =>
+              type === "remove"
+                ? remove(item)
+                : external({ op: "disconnect", channel: item }, "Disconnected")
+            }
+          >
+            {type === "remove" ? "Remove" : "Disconnect"}
+          </button>
+        </div>
+      </Modal>
+    );
+  if (type === "publish") {
+    const c = connections.find((c) => c.name === item.channel);
+    return (
+      <Modal title="Review post">
+        <div className="stack">
+          <div className="inline">
+            <Brand name={item.channel} />
+            <b>{c?.label || item.channel}</b>
+          </div>
+          <p className="prose">{item.body}</p>
+          {item.image && (
+            <a
+              href={item.image}
+              className="link"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Check attached image
+            </a>
+          )}
+          {!user.canPublish ? (
+            <p>Ask your manager to publish this draft.</p>
+          ) : !c ? (
+            <button className="btn" onClick={() => go("Channels")}>
+              Connect {item.channel}
+            </button>
+          ) : (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                external(
+                  {
+                    op: "publish",
+                    channel: item.channel,
+                    id: item.id,
+                    rev: item.rev,
+                  },
+                  "Published to " + item.channel,
+                )
+              }
+            >
+              Publish now on {item.channel}
+            </button>
+          )}
+          <button className="btn" onClick={() => open("post", item)}>
+            Edit draft
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+  return <Edit kind={type} row={item} extra={extra} />;
+}

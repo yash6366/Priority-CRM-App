@@ -1,0 +1,10 @@
+.env
+.env.*
+.dev-data/
+data/
+backups/
+deliveries/
+node_modules/
+
+android/
+tests/

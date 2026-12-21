@@ -1,0 +1,69 @@
+package com.priority.crm
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.io.IOException
+import java.io.File
+
+class ApiError(val status:Int,message:String):IOException(message)
+class Api(private val origin:String,private val cookie:String="") {
+    data class Response(val json:JSONObject,val cookie:String?)
+    private fun request(path:String, json:JSONObject?, file:File?=null):Response {
+        val c=(URL(origin+path).openConnection() as HttpURLConnection).apply{
+            requestMethod="POST"; connectTimeout=15000; readTimeout=if(json?.optString("action") in setOf("localAnalyse","localTranscribe","analyse","transcribe"))270000 else 30000
+            instanceFollowRedirects=false; doOutput=true
+            setRequestProperty("Origin",origin);setRequestProperty("X-Priority","1")
+            if(cookie.isNotEmpty()) setRequestProperty("Cookie",cookie)
+            setRequestProperty("Content-Type",if(file==null)"application/json" else "application/octet-stream")
+            if(file!=null){setRequestProperty("X-Confirmed","yes");setFixedLengthStreamingMode(file.length())}
+        }
+        try {
+            c.outputStream.use{out->if(file!=null)file.inputStream().use{it.copyTo(out)} else out.write(json.toString().toByteArray())}
+            val status=c.responseCode
+            val stream=if(status in 200..299)c.inputStream else c.errorStream
+            val raw=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
+            val data=try{JSONObject(raw)}catch(_:Exception){JSONObject()}
+            if(status !in 200..299)throw ApiError(status,data.optString("error","Request failed ($status)"))
+            return Response(data,c.getHeaderField("Set-Cookie")?.substringBefore(';'))
+        } finally { c.disconnect() }
+    }
+    fun login(email:String,password:String):Session {
+        val res=request("/api/auth",JSONObject().put("action","login").put("email",email).put("password",password))
+        val token=res.cookie?.takeIf{it.startsWith("__Host-crm=")}?:throw IOException("HTTPS session missing")
+        val who=Api(origin,token).auth("status").getJSONObject("user")
+        return Session(origin,token,who.getString("email"),who.getString("userId"),System.currentTimeMillis()+12*3600000)
+    }
+    fun auth(action:String)=request("/api/auth",JSONObject().put("action",action)).json
+    fun crm(payload:JSONObject)=request("/api/crm",payload).json
+    fun voice(payload:JSONObject)=request("/api/voice",payload).json
+    fun upload(id:String,version:Int,ext:String,file:File)=request("/api/voice?call=$id&v=$version&ext=$ext",null,file).json
+    fun downloadAudio(id:String,version:Int,destination:File) {
+        val c=(URL(origin+"/api/voice").openConnection() as HttpURLConnection).apply {
+            requestMethod="POST";connectTimeout=15000;readTimeout=30000;instanceFollowRedirects=false;doOutput=true
+            setRequestProperty("Origin",origin);setRequestProperty("X-Priority","1");setRequestProperty("Cookie",cookie);setRequestProperty("Content-Type","application/json")
+        }
+        try {
+            c.outputStream.use{it.write(JSONObject().put("action","audio").put("id",id).put("version",version).toString().toByteArray())}
+            if(c.responseCode!=200)throw ApiError(c.responseCode,"Recording not available to this account")
+            require(c.contentType?.startsWith("audio/")==true){"Invalid audio response"}
+            c.inputStream.use{input->destination.outputStream().use{out->
+                var size=0L;val buf=ByteArray(8192)
+                while(true){val n=input.read(buf);if(n<0)break;size+=n;require(size<=Rules.MAX_AUDIO_BYTES){"Recording exceeds limit"};out.write(buf,0,n)}
+            }}
+        }catch(e:Exception){destination.delete();throw e}finally{c.disconnect()}
+    }
+    fun records():List<Record> {
+        val all=mutableListOf<Record>();var after=""
+        do {
+            val data=crm(JSONObject().put("op","load").put("after",after))
+            val rows=data.getJSONArray("records")
+            for(i in 0 until rows.length()){
+                val r=rows.getJSONObject(i);all+=Record(r.getString("id"),r.getString("kind"),r.toString())
+            }
+            val next=if(data.isNull("next"))"" else data.optString("next")
+            if(next.isNotEmpty() && next<=after)throw IOException("Invalid pagination")
+            after=next
+        }while(after.isNotEmpty())
+        return all
+    }
+}
