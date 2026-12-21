@@ -81,7 +81,7 @@ export function PhoneSetup() {
           {user.localAI
             ? "Local Whisper & Ollama enabled · audio is processed on your CRM server."
             : user.aiAvailable
-            ? "Configured · Review a transcript or transcribe audio after confirming permission."
+            ? "Cloud AI is configured · review transcripts through the available AI provider after confirming permission."
             : "Live AI is off. The server administrator can enable it after testing. You can use local text highlights meanwhile."}
         </div>
         <h4 className="inline">
@@ -432,37 +432,65 @@ function Review({ call, lead }) {
       }
     });
   }
-  const aiControls = (action) => (
-    <div className="agentaction">
-      {(user.localAI || user.aiAvailable) ? (
-        <>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={allowAI}
-              onChange={(e) => A(e.target.checked)}
-            />
-            I have permission to send this{" "}
-            {action === "transcribe" ? "recording" : "transcript"} to {user.localAI ? "the local AI server" : "OpenAI (API charges may apply)"} for processing.
-          </label>
-          <button
-            className="primary"
-            disabled={busy || !allowAI}
-            onClick={() => act(user.localAI ? (action === "transcribe" ? "localTranscribe" : "localAnalyse") : action, { consent: true })}
-          >
-            <Sparkles />
-            {(working === action || working === (action === "transcribe" ? "localTranscribe" : "localAnalyse"))
-              ? "Processing…"
-              : action === "transcribe"
-                ? "Transcribe recording"
-                : "Generate AI review"}
-          </button>
-        </>
-      ) : (
-        <small>AI is off. Paste a transcript to find local highlights.</small>
-      )}
-    </div>
-  );
+  const aiControls = (action) => {
+    const available =
+      user.localAI ||
+      (action === "transcribe"
+        ? user.aiTranscribeAvailable
+        : user.aiAvailable);
+    const provider = user.localAI
+      ? "the local AI server"
+      : action === "analyse" && user.aiGateway
+        ? "Neon AI Gateway"
+        : "OpenAI";
+    return (
+      <div className="agentaction">
+        {available ? (
+          <>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={allowAI}
+                onChange={(e) => A(e.target.checked)}
+              />
+              I have permission to send this{" "}
+              {action === "transcribe" ? "recording" : "transcript"} to{" "}
+              {provider} (charges may apply) for processing.
+            </label>
+            <button
+              className="primary"
+              disabled={busy || !allowAI}
+              onClick={() =>
+                act(
+                  user.localAI
+                    ? action === "transcribe"
+                      ? "localTranscribe"
+                      : "localAnalyse"
+                    : action,
+                  { consent: true },
+                )
+              }
+            >
+              <Sparkles />
+              {working === action ||
+              working ===
+                (action === "transcribe" ? "localTranscribe" : "localAnalyse")
+                ? "Processing…"
+                : action === "transcribe"
+                  ? "Transcribe recording"
+                  : "Generate AI review"}
+            </button>
+          </>
+        ) : (
+          <small>
+            {action === "transcribe"
+              ? "Cloud transcription is unavailable. Paste a transcript or use local Whisper."
+              : "AI review is off. Paste a transcript to find local highlights."}
+          </small>
+        )}
+      </div>
+    );
+  };
   const labels = {
     need: "Customer request",
     budget: "Budget",

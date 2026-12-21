@@ -58,6 +58,7 @@ import {
 import Studio, { WorkflowDesk } from "./components/studio";
 import Forms from "./components/forms";
 import { clearInstallPrompt, subscribeInstallPrompt } from "./pwa.mjs";
+import { createRealtimeClient } from "@neon/realtime/client";
 const menu = [
   [
     "Workspace",
@@ -197,6 +198,79 @@ export default function App({ signedIn, externalEnabled }) {
     tick(Date.now());
     run(load);
   }, []);
+  useEffect(() => {
+    if (!live?.user?.userId) return;
+    let active = true;
+    let client;
+    let subscription;
+    let renewalTimer;
+    let retryDelay = 1000;
+    let realtimeUrl = "";
+    const scheduleRenewal = (expiresAt) => {
+      clearTimeout(renewalTimer);
+      renewalTimer = setTimeout(
+        renew,
+        Math.max(0, expiresAt - Date.now() - 10000),
+      );
+    };
+    const renew = async () => {
+      try {
+        const next = await api({ op: "live" });
+        if (next.url !== realtimeUrl)
+          throw Error("Realtime endpoint changed; reload the workspace.");
+        const { url, ...sealedQuery } = next;
+        await subscription.renew(sealedQuery);
+        retryDelay = 1000;
+        setError("");
+        scheduleRenewal(next.expiresAt);
+      } catch (e) {
+        if (!active) return;
+        setError("Live updates need to reconnect: " + e.message);
+        renewalTimer = setTimeout(renew, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 30000);
+      }
+    };
+    async function connect() {
+      try {
+        const first = await api({ op: "live" });
+        if (!active) return;
+        realtimeUrl = first.url;
+        const { url, ...sealedQuery } = first;
+        client = createRealtimeClient({ url });
+        subscription = client.subscribe(sealedQuery);
+        subscription.onChange((snapshot) => {
+          if (snapshot.status === "error")
+            setError("Live updates stopped; periodic sync remains available.");
+          if (!Array.isArray(snapshot.data)) return;
+          try {
+            setData(
+              snapshot.data.map((row) => ({
+                ...JSON.parse(row.data),
+                id: row.id,
+                kind: row.kind,
+                rev: row.rev,
+              })),
+            );
+            setLastSynced(Date.now());
+          } catch (e) {
+            setError("Live update data could not be read: " + e.message);
+          }
+        });
+        scheduleRenewal(first.expiresAt);
+      } catch (e) {
+        if (active)
+          setError("Live updates unavailable; periodic sync remains active.");
+        console.error("Neon Realtime connection failed", e);
+      }
+    }
+    connect();
+    return () => {
+      active = false;
+      clearTimeout(renewalTimer);
+      subscription?.unsubscribe();
+      client?.close();
+    };
+  }, [live?.user?.userId]);
   useEffect(() => {
     const t = setInterval(() => tick(Date.now()), 30000);
     function key(e) {

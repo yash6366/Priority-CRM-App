@@ -84,6 +84,8 @@ class MainActivity:ComponentActivity() {
         var localAvailable by remember{mutableStateOf(false)}
         var external by remember{mutableStateOf(false)}
         var cloudAvailable by remember{mutableStateOf(false)}
+        var cloudTranscribeAvailable by remember{mutableStateOf(false)}
+        var aiGatewayAvailable by remember{mutableStateOf(false)}
         var cloudConsent by remember{mutableStateOf(false)}
         var remindersEnabled by remember{mutableStateOf(ctx.getSharedPreferences(Reminders.PREF,MODE_PRIVATE).getBoolean("enabled",false))}
         var callerIdEnabled by remember{mutableStateOf(ctx.getSharedPreferences("crm_caller_id",MODE_PRIVATE).getBoolean("enabled",false))}
@@ -166,7 +168,7 @@ class MainActivity:ComponentActivity() {
                     if(status.optJSONObject("user")==null){
                         withContext(Dispatchers.IO){Sync.lock.withLock{Vault(ctx).clear();Sync.purge(ctx)}}
                         session=null
-                    }else {localAvailable=status.optBoolean("localAI");external=status.optBoolean("external");cloudAvailable=status.optBoolean("cloudAI");isOwner=status.optJSONObject("user")?.optBoolean("owner")==true;ctx.getSharedPreferences(Reminders.PREF,MODE_PRIVATE).edit().putString("owner_identity",if(isOwner)session!!.identity else "").apply()}
+                    }else {localAvailable=status.optBoolean("localAI");external=status.optBoolean("external");cloudAvailable=status.optBoolean("cloudAI");cloudTranscribeAvailable=status.optBoolean("cloudTranscribe");aiGatewayAvailable=status.optBoolean("aiGateway");isOwner=status.optJSONObject("user")?.optBoolean("owner")==true;ctx.getSharedPreferences(Reminders.PREF,MODE_PRIVATE).edit().putString("owner_identity",if(isOwner)session!!.identity else "").apply()}
                 }catch(_:Exception){}
             }
         }
@@ -351,16 +353,16 @@ class MainActivity:ComponentActivity() {
                                         }}){Text("Play recording")}
                                         TextButton(onClick={stopPlayback()}){Text("Stop")}
                                     }
-                                    if(cloudAvailable && !localAvailable)Row{Checkbox(cloudConsent,{cloudConsent=it});Text("I also have permission for OpenAI cloud processing. API charges may apply.",Modifier.padding(top=10.dp))}
+                                    if(cloudAvailable && !localAvailable)Row{Checkbox(cloudConsent,{cloudConsent=it});Text("I have permission for cloud AI processing. Charges may apply.",Modifier.padding(top=10.dp))}
                                     if(r.optJSONObject("audio")!=null && r.optString("transcript").isBlank()) {
                                         if(localAvailable)Button(enabled=consent&&!busy,onClick={runReview("localTranscribe")}){Text("Transcribe with Whisper")}
-                                        else if(cloudAvailable)Button(enabled=consent&&cloudConsent&&!busy,onClick={runReview("transcribe")}){Text("Transcribe with OpenAI")}
+                                        else if(cloudTranscribeAvailable)Button(enabled=consent&&cloudConsent&&!busy,onClick={runReview("transcribe")}){Text("Transcribe with OpenAI")}
                                     }
                                     if(r.optString("transcript").isNotBlank())Text(r.optString("transcript"))
                                     OutlinedTextField(note,{note=it},label={Text("Paste or correct transcript")},modifier=Modifier.fillMaxWidth())
                                     OutlinedButton(enabled=consent&&note.isNotBlank()&&!busy,onClick={runReview("text")}){Text("Save transcript")}
                                     if(localAvailable)Button(enabled=consent&&r.optString("transcript").isNotBlank()&&!busy,onClick={runReview("localAnalyse")}){Text("Summarise with Ollama")}
-                                    else if(cloudAvailable)Button(enabled=consent&&cloudConsent&&r.optString("transcript").isNotBlank()&&!busy,onClick={runReview("analyse")}){Text("Summarise with OpenAI")}
+                                    else if(cloudAvailable)Button(enabled=consent&&cloudConsent&&r.optString("transcript").isNotBlank()&&!busy,onClick={runReview("analyse")}){Text(if(aiGatewayAvailable)"Summarise with Neon AI Gateway" else "Summarise with OpenAI")}
                                     r.optJSONObject("brief")?.let{b->
                                         Text("AI draft — verify against the call",style=MaterialTheme.typography.titleMedium)
                                         b.keys().forEach{k->Text(k.replaceFirstChar{it.uppercase()}+": "+b.optString(k))}

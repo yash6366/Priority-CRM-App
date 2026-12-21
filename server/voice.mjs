@@ -269,7 +269,9 @@ export async function voice({
     return save({ ...d, reviewed: true }, "Reviewed AI notes");
   }
   check(
-    (["transcribe", "analyse"].includes(action) && env.OPENAI_API_KEY) ||
+    (action === "transcribe" && env.OPENAI_API_KEY) ||
+      (action === "analyse" &&
+        (env.NEON_AI_GATEWAY_TOKEN || env.OPENAI_API_KEY)) ||
       (["localTranscribe", "localAnalyse"].includes(action) && env.LOCAL_AI),
     "AI is not configured. Save a transcript or use the offline outline.",
   );
