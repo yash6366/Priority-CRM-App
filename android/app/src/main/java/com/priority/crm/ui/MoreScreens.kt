@@ -76,6 +76,9 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
     val pending by vm.pending.collectAsStateWithLifecycle()
     var reminders by remember{mutableStateOf(vm.remindersEnabled())}
     var callerId by remember{mutableStateOf(vm.callerIdEnabled())}
+    var autoCallLog by remember{mutableStateOf(AutoCallCapture.logEnabled(ctx)&&ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)==android.content.pm.PackageManager.PERMISSION_GRANTED)}
+    val audioPermissionName=if(Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    var autoRecordingImport by remember{mutableStateOf(AutoCallCapture.audioEnabled(ctx)&&AutoCallCapture.logEnabled(ctx)&&ctx.checkSelfPermission(audioPermissionName)==android.content.pm.PackageManager.PERMISSION_GRANTED)}
     var confirmOut by remember{mutableStateOf(false)}
     val notify=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ok->
         if(ok){Reminders.optIn(ctx,true);reminders=true}else vm.say("Notification permission denied. Follow-ups remain visible in the app.")
@@ -84,6 +87,16 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
         val granted=Build.VERSION.SDK_INT>=29&&ctx.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
         callerId=granted;vm.setCallerId(granted)
         vm.say(if(granted)"Caller identification enabled. Calls are never blocked." else "Caller identification not enabled.")
+    }
+    val callLogPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+        autoCallLog=granted
+        AutoCallCapture.setLogEnabled(ctx,granted)
+        vm.say(if(granted)"Automatic call history is on for matching CRM leads." else "Call history permission was denied.")
+    }
+    val recordingPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+        autoRecordingImport=granted&&autoCallLog
+        AutoCallCapture.setAudioEnabled(ctx,granted&&autoCallLog)
+        vm.say(if(granted&&autoCallLog)"Dialer recording import is on when a matching recording is shared with Android." else "Audio access was denied or automatic call history is off.")
     }
     ScreenFrame(vm,nav,"Profile & settings",back=true){
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).widthIn(max=720.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -125,6 +138,32 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
                             else role.launch(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
                         }
                     })
+                }
+            }
+            if(BuildConfig.CALL_LOG_ENABLED)CrmCard{
+                Text("Call capture",style=MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text("Automatically log calls")
+                        Text("Only calls matching a CRM lead are added. Requires call history access.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                    }
+                    Switch(autoCallLog,{on->
+                        if(!on){autoCallLog=false;autoRecordingImport=false;AutoCallCapture.setLogEnabled(ctx,false);AutoCallCapture.setAudioEnabled(ctx,false)}
+                        else if(ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)==android.content.pm.PackageManager.PERMISSION_GRANTED){autoCallLog=true;AutoCallCapture.setLogEnabled(ctx,true)}
+                        else callLogPermission.launch(Manifest.permission.READ_CALL_LOG)
+                    },modifier=Modifier.testTag("auto-call-log-switch"))
+                }
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text("Import dialer recordings")
+                        Text("Only after recording consent, and only when the phone exposes a matching audio file. Requires automatic call logging.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                    }
+                    Switch(autoRecordingImport,{on->
+                        if(!on){autoRecordingImport=false;AutoCallCapture.setAudioEnabled(ctx,false)}
+                        else if(!autoCallLog)vm.say("Turn on automatic call logging first.")
+                        else if(ctx.checkSelfPermission(audioPermissionName)==android.content.pm.PackageManager.PERMISSION_GRANTED){autoRecordingImport=true;AutoCallCapture.setAudioEnabled(ctx,true)}
+                        else recordingPermission.launch(audioPermissionName)
+                    },modifier=Modifier.testTag("auto-recording-import-switch"))
                 }
             }
             CrmCard{

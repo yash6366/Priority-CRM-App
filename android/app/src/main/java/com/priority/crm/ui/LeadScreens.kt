@@ -129,6 +129,7 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
     val external=status?.optBoolean("external")==true
     var dialog by remember(id){mutableStateOf("")}
     var authorized by remember(id,l.optInt("rev")){mutableStateOf(false)}
+    var recordingConsent by remember(id,l.optInt("rev")){mutableStateOf(false)}
     var history by remember(id){mutableStateOf<List<HistoryCall>>(emptyList())}
     var confirmArchive by remember(id){mutableStateOf(false)}
     val allowed=l.optString("permission")!="Opted out"&&!l.optBoolean("archived")
@@ -171,8 +172,9 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
         if(l.optString("phone").isNotBlank())CrmCard{
             Text("Call customer",style=MaterialTheme.typography.titleSmall)
             CheckRow(authorized,{authorized=it},"I am authorised to contact this customer.")
+            if(BuildConfig.CALL_LOG_ENABLED&&AutoCallCapture.audioEnabled(ctx))CheckRow(recordingConsent,{recordingConsent=it},"Customer agreed to call recording and CRM import.")
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Button(enabled=allowed&&authorized,onClick={try{Phone.dial(ctx,l.optString("phone"))}catch(e:Exception){vm.say(e.message?:"Dialer unavailable")}}){Icon(Icons.Filled.Call,null);Spacer(Modifier.width(6.dp));Text("SIM dialer")}
+                Button(enabled=allowed&&authorized,onClick={try{if(recordingConsent)AutoCallCapture.consent(ctx,l.optString("phone"));Phone.dial(ctx,l.optString("phone"))}catch(e:Exception){vm.say(e.message?:"Dialer unavailable")}}){Icon(Icons.Filled.Call,null);Spacer(Modifier.width(6.dp));Text("SIM dialer")}
                 if(BuildConfig.CALL_LOG_ENABLED)OutlinedButton(onClick={
                     if(ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)==PackageManager.PERMISSION_GRANTED)vm.run{history=withContext(Dispatchers.IO){Phone.history(ctx,l.optString("phone"))};if(history.isEmpty())vm.say("No calls with this number in the last 30 days")}
                     else permission.launch(Manifest.permission.READ_CALL_LOG)

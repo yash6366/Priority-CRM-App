@@ -5,11 +5,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CallLog
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
-data class HistoryCall(val date:Long,val duration:Long,val direction:String,val outcome:String)
+data class HistoryCall(val date:Long,val duration:Long,val direction:String,val outcome:String,val number:String="")
+data class DialerRecording(val uri:Uri,val name:String,val date:Long,val duration:Long,val size:Long)
 object Phone {
     fun dial(ctx:Context,number:String) {
         ctx.startActivity(Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",Rules.phone(number),null)))
@@ -17,18 +19,42 @@ object Phone {
     // Only a user-requested scan, on the internal build, restricted to the selected lead.
     fun history(ctx:Context,number:String):List<HistoryCall> {
         if(!BuildConfig.CALL_LOG_ENABLED || ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)!=PackageManager.PERMISSION_GRANTED)return emptyList()
+        return historySince(ctx,System.currentTimeMillis()-30L*86400000).filter{Rules.matchIndian(it.number,number)}.takeLast(30)
+    }
+    fun historySince(ctx:Context,since:Long):List<HistoryCall> {
+        if(!BuildConfig.CALL_LOG_ENABLED || ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)!=PackageManager.PERMISSION_GRANTED)return emptyList()
         val rows=mutableListOf<HistoryCall>()
         val cols=arrayOf(CallLog.Calls.NUMBER,CallLog.Calls.DATE,CallLog.Calls.DURATION,CallLog.Calls.TYPE)
-        val since=System.currentTimeMillis()-30L*86400000
         ctx.contentResolver.query(CallLog.Calls.CONTENT_URI,cols,"${CallLog.Calls.DATE} >= ?",arrayOf(since.toString()),"${CallLog.Calls.DATE} DESC")?.use { c ->
-            while(c.moveToNext() && rows.size<30){
-                if(!Rules.matchIndian(c.getString(0).orEmpty(),number))continue
+            while(c.moveToNext() && rows.size<100){
+                val number=c.getString(0).orEmpty()
                 val type=c.getInt(3)
                 if(type !in listOf(CallLog.Calls.INCOMING_TYPE,CallLog.Calls.OUTGOING_TYPE,CallLog.Calls.MISSED_TYPE))continue
-                rows+=HistoryCall(c.getLong(1),c.getLong(2),if(type==CallLog.Calls.OUTGOING_TYPE)"Outgoing" else "Incoming",if(type==CallLog.Calls.MISSED_TYPE)"Missed" else if(c.getLong(2)>0)"Connected" else "Not answered")
+                rows+=HistoryCall(c.getLong(1),c.getLong(2),if(type==CallLog.Calls.OUTGOING_TYPE)"Outgoing" else "Incoming",if(type==CallLog.Calls.MISSED_TYPE)"Missed" else if(c.getLong(2)>0)"Connected" else "Not answered",number)
             }
         }
-        return rows
+        return rows.asReversed()
+    }
+    /** Returns only short, recent audio whose filename or directory identifies it as a call recording. */
+    fun dialerRecordings(ctx:Context,since:Long):List<DialerRecording>{
+        if(!BuildConfig.CALL_LOG_ENABLED)return emptyList()
+        val columns=mutableListOf(MediaStore.MediaColumns._ID,MediaStore.MediaColumns.DISPLAY_NAME,MediaStore.Audio.AudioColumns.DATE_ADDED,MediaStore.Audio.AudioColumns.DURATION,MediaStore.MediaColumns.SIZE)
+        if(android.os.Build.VERSION.SDK_INT>=29)columns+=MediaStore.MediaColumns.RELATIVE_PATH
+        val found=mutableListOf<DialerRecording>()
+        ctx.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,columns.toTypedArray(),"${MediaStore.Audio.AudioColumns.DATE_ADDED} >= ?",arrayOf((since/1000).toString()),"${MediaStore.Audio.AudioColumns.DATE_ADDED} DESC")?.use{c->
+            val idCol=c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID);val nameCol=c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+            val dateCol=c.getColumnIndexOrThrow(MediaStore.Audio.AudioColumns.DATE_ADDED);val durationCol=c.getColumnIndexOrThrow(MediaStore.Audio.AudioColumns.DURATION);val sizeCol=c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+            val pathCol=if(android.os.Build.VERSION.SDK_INT>=29)c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH) else -1
+            while(c.moveToNext()&&found.size<100){
+                val name=c.getString(nameCol).orEmpty();val path=if(pathCol>=0)c.getString(pathCol).orEmpty() else ""
+                val ext=name.substringAfterLast('.',"").lowercase();val date=c.getLong(dateCol)*1000L;val duration=c.getLong(durationCol);val size=c.getLong(sizeCol)
+                if(ext !in setOf("m4a","mp3","wav","ogg","flac","webm","mp4")||size !in 32..Rules.MAX_AUDIO_BYTES||duration<=0)continue
+                if(!Regex("call|record",RegexOption.IGNORE_CASE).containsMatchIn(name+" "+path))continue
+                val uri=android.content.ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,c.getLong(idCol))
+                found+=DialerRecording(uri,name,date,duration,size)
+            }
+        }
+        return found
     }
     fun importRecording(ctx:Context,uri:Uri,call:String,version:Int):Pending {
         val resolver=ctx.contentResolver

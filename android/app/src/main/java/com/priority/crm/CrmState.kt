@@ -46,6 +46,7 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     val session=SessionStore.state
     val ready=MutableStateFlow(false)
     val busy=MutableStateFlow(false)
+    val loginError=MutableStateFlow("")
     val message=MutableSharedFlow<String>(extraBufferCapacity=8)
     val online=MutableStateFlow(true)
     val status=MutableStateFlow<JSONObject?>(null)
@@ -120,21 +121,30 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
             }
         }catch(_:Exception){ /* offline: cached profile stays */ }
     }
-    fun login(email:String,password:String,onDone:()->Unit)=run{
-        val address=Rules.origin(BuildConfig.CRM_BACKEND_URL)
-        val next=withContext(Dispatchers.IO){Api(address).login(email.trim(),password)}
-        withContext(Dispatchers.IO){Sync.lock.withLock{
-            val vault=Vault(ctx)
-            val previous=vault.lastIdentity()
-            val dao=CrmDatabase.get(ctx).dao()
-            if(previous!=null && previous!=next.identity){
-                require(dao.pending().isEmpty()){"This phone holds unsynced changes from ${vault.lastEmail()?:"another employee"}. They must sign in to sync, or use Clear local data."}
-                Sync.purge(ctx)
-            } else if(previous==null) dao.clearRecords()
-            vault.save(next)
-            Sync.record(ctx,locked="")
-        }}
-        Sync.schedule(ctx);onDone()
+    fun clearLoginError(){loginError.value=""}
+    fun login(email:String,password:String,onDone:()->Unit){
+        loginError.value=""
+        run{
+            try{
+                val address=Rules.origin(BuildConfig.CRM_BACKEND_URL)
+                val next=withContext(Dispatchers.IO){Api(address).login(email.trim(),password)}
+                withContext(Dispatchers.IO){Sync.lock.withLock{
+                    val vault=Vault(ctx)
+                    val previous=vault.lastIdentity()
+                    val dao=CrmDatabase.get(ctx).dao()
+                    if(previous!=null && previous!=next.identity){
+                        require(dao.pending().isEmpty()){"This phone holds unsynced changes from ${vault.lastEmail()?:"another employee"}. They must sign in to sync, or use Clear local data."}
+                        Sync.purge(ctx)
+                    } else if(previous==null) dao.clearRecords()
+                    vault.save(next)
+                    Sync.record(ctx,locked="")
+                }}
+                Sync.schedule(ctx);onDone()
+            }catch(e:Exception){
+                loginError.value=e.message?:"Sign-in failed. Check your connection and try again."
+                throw e
+            }
+        }
     }
     fun signOut(clearAll:Boolean=true)=run{
         withContext(Dispatchers.IO){Sync.lock.withLock{
@@ -153,6 +163,12 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     fun onForeground(){
         val now=System.currentTimeMillis()
         if(session.value!=null && now-lastForeground>60_000){lastForeground=now;Sync.schedule(ctx)}
+        if(session.value!=null&&BuildConfig.CALL_LOG_ENABLED)viewModelScope.launch(Dispatchers.IO){
+            try{
+                if(!loaded.value)withContext(Dispatchers.Default){loaded.first{it}}
+                AutoCallCapture.lock.withLock{AutoCallCapture.process(ctx,data.value,session.value?.identity.orEmpty(),access.value.can("calls","create"),online.value)}
+            }catch(_:Exception){/* Device permissions or a temporarily unavailable call log must not interrupt CRM use. */}
+        }
     }
     fun syncNow(){Sync.schedule(ctx);say(if(online.value)"Sync started" else "Offline. Sync will run when connected.")}
     fun queue(row:JSONObject,op:String="save",done:String="Saved. Syncing in the background.",after:()->Unit={})=run{

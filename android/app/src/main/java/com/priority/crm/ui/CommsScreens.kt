@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,16 +41,22 @@ import java.util.UUID
 
 @Composable
 fun CallsScreen(vm:CrmViewModel,nav:NavHostController){
+    val ctx=LocalContext.current
     val data by vm.data.collectAsStateWithLifecycle()
     val access by vm.access.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
     var filter by rememberSaveable{mutableStateOf("all")}
     var query by rememberSaveable{mutableStateOf("")}
+    var dialpad by rememberSaveable{mutableStateOf(false)}
     val list=data.calls.filter{c->
         when(filter){"out"->c.optString("direction")=="Outgoing";"in"->c.optString("direction")=="Incoming";"mine"->c.optString("loggedBy")==session?.identity;"missed"->c.optString("outcome").contains("answer",true)||c.optString("outcome").contains("missed",true);else->true} &&
         (query.isBlank()||(data.leadName(c.optString("lead")).orEmpty()+c.optString("outcome")+c.optString("note")+c.optString("agent")).contains(query,true))
     }
-    ScreenFrame(vm,nav,"Calls",subtitle="${data.calls.size} logged"){
+    ScreenFrame(vm,nav,"Calls",subtitle="${data.calls.size} logged",actions={
+        if(access.can("calls","read"))IconButton(onClick={dialpad=true},modifier=Modifier.testTag("open-dialpad")){
+            Icon(Icons.Filled.Dialpad,"Open dialpad")
+        }
+    }){
         Column(Modifier.padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             SearchField(query,{query=it},"Search customer, outcome, notes")
             FilterRow(listOf("all" to "All","mine" to "Logged by me","out" to "Outgoing","in" to "Incoming","missed" to "Not answered"),filter,{filter=it})
@@ -66,7 +73,65 @@ fun CallsScreen(vm:CrmViewModel,nav:NavHostController){
                     trailing={Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)}){nav.navigate(Routes.call(c.optString("id")))}
             }
         }
+        if(dialpad)DialpadDialog(onDismiss={dialpad=false},onCall={number->
+            try{Phone.dial(ctx,number);dialpad=false}
+            catch(e:Exception){vm.say(e.message?:"Phone dialer unavailable")}
+        })
     }
+}
+
+@Composable
+private fun DialpadDialog(onDismiss:()->Unit,onCall:(String)->Unit){
+    val ctx=LocalContext.current
+    var number by rememberSaveable{mutableStateOf("")}
+    var recordingConsent by rememberSaveable{mutableStateOf(false)}
+    val keys=listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
+    AlertDialog(
+        onDismissRequest=onDismiss,
+        title={Text("Dial a number")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                OutlinedTextField(
+                    value=number,
+                    onValueChange={},
+                    readOnly=true,
+                    singleLine=true,
+                    placeholder={Text("Enter phone number")},
+                    trailingIcon={
+                        if(number.isNotEmpty())Row{
+                            IconButton(onClick={number=""},modifier=Modifier.testTag("dialpad-clear")){Icon(Icons.Filled.Close,"Clear number")}
+                            IconButton(onClick={number=number.dropLast(1)},modifier=Modifier.testTag("dialpad-delete")){Icon(Icons.AutoMirrored.Filled.Backspace,"Delete last digit")}
+                        }
+                    },
+                    modifier=Modifier.fillMaxWidth().testTag("dialpad-number")
+                )
+                keys.chunked(3).forEach{row->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        row.forEach{(digit,letters)->
+                            OutlinedButton(
+                                onClick={if(number.length<24)number+=digit},
+                                modifier=Modifier.weight(1f).height(56.dp).testTag("dialpad-key-$digit"),
+                                contentPadding=PaddingValues(2.dp)
+                            ){
+                                Column(horizontalAlignment=Alignment.CenterHorizontally){
+                                    Text(digit,style=MaterialTheme.typography.titleLarge)
+                                    if(letters.isNotEmpty())Text(letters,style=MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+                if(BuildConfig.CALL_LOG_ENABLED&&AutoCallCapture.audioEnabled(ctx))CheckRow(recordingConsent,{recordingConsent=it},"Customer agreed to call recording and CRM import.")
+                Text("Your phone's dialer opens so you can review and place the call.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+            }
+        },
+        confirmButton={
+            Button(enabled=number.count(Char::isDigit)>=8,onClick={if(recordingConsent)AutoCallCapture.consent(ctx,number);onCall(number)},modifier=Modifier.testTag("dialpad-call")){
+                Icon(Icons.Filled.Call,null);Spacer(Modifier.width(6.dp));Text("Call")
+            }
+        },
+        dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}}
+    )
 }
 private fun minutes(m:Double)=if(m<1)"${(m*60).toInt()}s" else "${"%.1f".format(m)} min"
 

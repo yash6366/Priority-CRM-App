@@ -43,6 +43,7 @@ fun LoginScreen(vm:CrmViewModel){
     var show by remember{mutableStateOf(false)}
     var confirmClear by remember{mutableStateOf(false)}
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val loginError by vm.loginError.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val online by vm.online.collectAsStateWithLifecycle()
@@ -54,16 +55,26 @@ fun LoginScreen(vm:CrmViewModel){
             Text("Use the same employee email and password as the web CRM.",color=Brand.Sub)
             if(!online)Pill("No connection — sign-in needs internet",Brand.Warn,Brand.WarnBg)
             if(sync.lockedReason.isNotBlank())CrmCard{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Filled.Lock,null,tint=Brand.Warn);Text(sync.lockedReason,style=MaterialTheme.typography.bodyMedium)}}
+            if(loginError.isNotBlank())CrmCard(modifier=Modifier.testTag("login-error")){
+                Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Icon(Icons.Filled.ErrorOutline,null,tint=Brand.Danger)
+                    Column(Modifier.weight(1f)){
+                        Text(loginError,color=Brand.Danger,style=MaterialTheme.typography.bodyMedium)
+                        Text("Check the email, password and connection, then try again.",color=Brand.Sub,style=MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             if(pending.isNotEmpty())Text("${pending.size} unsynced change(s) are stored encrypted on this phone and will sync after ${Vault(ctx).lastEmail()?:"the same employee"} signs in.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
-            OutlinedTextField(email,{email=it},label={Text("Employee email")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("login-email"),
+            OutlinedTextField(email,{email=it;vm.clearLoginError()},label={Text("Employee email")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("login-email"),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email,imeAction=ImeAction.Next),leadingIcon={Icon(Icons.Filled.Email,null)},shape=RoundedCornerShape(12.dp))
-            OutlinedTextField(password,{password=it},label={Text("Password")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("login-password"),
+            OutlinedTextField(password,{password=it;vm.clearLoginError()},label={Text("Password")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("login-password"),
                 visualTransformation=if(show)VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),leadingIcon={Icon(Icons.Filled.Lock,null)},
                 trailingIcon={IconButton(onClick={show=!show}){Icon(if(show)Icons.Filled.VisibilityOff else Icons.Filled.Visibility,if(show)"Hide password" else "Show password")}},shape=RoundedCornerShape(12.dp))
             Button(enabled=!busy&&email.isNotBlank()&&password.isNotEmpty(),onClick={vm.login(email,password){password=""}},modifier=Modifier.fillMaxWidth().height(50.dp).testTag("login-submit"),shape=RoundedCornerShape(12.dp)){
                 if(busy)CircularProgressIndicator(Modifier.size(20.dp),color=MaterialTheme.colorScheme.onPrimary,strokeWidth=2.dp) else Text("Sign in")
             }
+            if(email.isBlank()||password.isEmpty())Text("Enter your email and password to enable sign in.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             TextButton(onClick={confirmClear=true}){Text("Clear local data on this phone")}
             Text("Owner setup, invitations and password resets are completed on the web CRM.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             Text("Server: "+BuildConfig.CRM_BACKEND_URL,style=MaterialTheme.typography.labelSmall,color=Brand.Sub)
@@ -114,7 +125,14 @@ fun HomeScreen(vm:CrmViewModel,nav:NavHostController){
                 }
             }
             item(span={GridItemSpan(maxLineSpan)}){
-                SectionTitle("Today's follow-ups"){TextButton(onClick={nav.navigate(Routes.TASKS)}){Text("All")}}
+                SectionTitle("Today's follow-ups"){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        if(access.can("tasks","create"))TextButton(onClick={nav.navigate(Routes.taskEdit())}){
+                            Icon(Icons.Filled.Add,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text("Add")
+                        }
+                        TextButton(onClick={nav.navigate(Routes.TASKS)}){Text("All")}
+                    }
+                }
             }
             if(dueToday.isEmpty()&&overdue==0)item(span={GridItemSpan(maxLineSpan)}){CrmCard{Text("Nothing due today.",color=Brand.Sub)}}
             items(openTasks.filter{it.optLong("due")<tomorrow}.take(6),span={GridItemSpan(maxLineSpan)},key={"t"+it.optString("id")}){t->
