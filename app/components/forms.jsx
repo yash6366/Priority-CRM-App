@@ -86,8 +86,15 @@ function Edit({ kind, row, extra }) {
     now,
     go,
     connections,
+    studioConfig,
     company: { services },
   } = useCRM();
+  const pipelineStages = studioConfig?.pipelines?.[0]?.stages?.map((s) => s.name) || stages;
+  const leadFields = studioConfig?.leadFields || [];
+  const roleChoices = (studioConfig?.roles || [])
+    .map((ro) => ro.name)
+    .filter((n) => n !== "Owner");
+  const selectRoleList = roleChoices.length ? roleChoices : ["Sales", "Social media", "Manager"];
   // Employees limited to their own or team records create records assigned to themselves.
   const self = user?.owner ? "me" : user?.memberId || "me";
   const presets = {
@@ -244,7 +251,7 @@ function Edit({ kind, row, extra }) {
             })}
             {input("email", "Email", { type: "email" })}
             {select("channel", "Channel", channels, { disabled: !!r.remote })}
-            {select("stage", "Stage", stages)}
+            {select("stage", "Stage", pipelineStages)}
             <Field name="Service">
               <input
                 list="svcs"
@@ -288,6 +295,55 @@ function Edit({ kind, row, extra }) {
                 />
               </Field>
             )}
+            {leadFields.map((cf) => {
+              const cur = r.custom?.[cf.key];
+              const setCf = (val) => set({ ...r, custom: { ...(r.custom || {}), [cf.key]: val } });
+              if (cf.type === "Checkbox") {
+                return (
+                  <Field key={cf.key} name={cf.label}>
+                    <label className="row gap">
+                      <input type="checkbox" checked={cur === true || cur === "true"} onChange={(e) => setCf(e.target.checked)} />
+                      <span>{cf.label}</span>
+                    </label>
+                  </Field>
+                );
+              }
+              if (cf.type === "Dropdown") {
+                return (
+                  <Field key={cf.key} name={cf.label}>
+                    <select required={cf.required} value={cur || ""} onChange={(e) => setCf(e.target.value)}>
+                      <option value="">Select…</option>
+                      {(cf.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                    </select>
+                  </Field>
+                );
+              }
+              if (cf.type === "Notes") {
+                return (
+                  <Field key={cf.key} name={cf.label} full>
+                    <textarea required={cf.required} rows={2} value={cur || ""} onChange={(e) => setCf(e.target.value)} />
+                  </Field>
+                );
+              }
+              const inputType =
+                cf.type === "Number" || cf.type === "Currency" ? "number"
+                  : cf.type === "Email" ? "email"
+                  : cf.type === "Phone" ? "tel"
+                  : cf.type === "Date" ? "date"
+                  : cf.type === "DateTime" ? "datetime-local"
+                  : "text";
+              return (
+                <Field key={cf.key} name={cf.label}>
+                  <input
+                    type={inputType}
+                    required={cf.required}
+                    placeholder={cf.placeholder || ""}
+                    value={Array.isArray(cur) ? cur.join(", ") : (cur ?? "")}
+                    onChange={(e) => setCf(e.target.value)}
+                  />
+                </Field>
+              );
+            })}
             <small className="span">
               Select “Opted in” only if the person agreed to your follow-up
               messages. Keep a record in Notes.
@@ -412,7 +468,7 @@ function Edit({ kind, row, extra }) {
             {select(
               "role",
               "Role",
-              ["Sales", "Social media", "Manager"],
+              selectRoleList,
               {},
               true,
             )}
@@ -499,11 +555,28 @@ function Edit({ kind, row, extra }) {
   );
 }
 function Detail({ l }) {
-  const { owners, tasks, calls, notes, open, go, save, messages } =
+  const { owners, tasks, calls, notes, open, go, save, messages, api, studioConfig, notify } =
     useCRM();
+  const [aiSummary, setAiSummary] = useState(null);
+  const [aiFollowup, setAiFollowup] = useState(null);
+  const [aiBusy, setAiBusy] = useState(false);
   const related = [...calls, ...notes, ...(messages[l.id] || [])]
     .filter((x) => x.lead === l.id)
     .sort((a, b) => b.created - a.created);
+  const customFields = studioConfig?.leadFields || [];
+  const aiEnabled = studioConfig?.modules?.ai?.enabled !== false;
+  async function runAi(action) {
+    setAiBusy(true);
+    try {
+      const res = await api({ op: "ai", action, leadId: l.id });
+      if (action === "summarize_lead") setAiSummary({ ...res.summary, _source: res.source });
+      if (action === "suggest_followup") setAiFollowup({ ...res.suggestion, _source: res.source });
+    } catch (e) {
+      notify(e.message || "AI request failed");
+    } finally {
+      setAiBusy(false);
+    }
+  }
   return (
     <Modal title="Lead details">
       <div className="stack">
@@ -547,7 +620,70 @@ function Detail({ l }) {
           <br />
           Messaging · {l.permission}
           {l.tags && <div>Tags · {l.tags}</div>}
+          {customFields.map((cf) => {
+            const val = l.custom?.[cf.key];
+            if (val === undefined || val === "" || (Array.isArray(val) && !val.length)) return null;
+            return (
+              <div key={cf.key}>
+                {cf.label} · {Array.isArray(val) ? val.join(", ") : String(val)}
+              </div>
+            );
+          })}
         </div>
+        {aiEnabled && (
+          <div className="panel stack" style={{ padding: 12 }}>
+            <div className="buttons">
+              <button className="btn" disabled={aiBusy} onClick={() => runAi("summarize_lead")}>
+                AI Conversation Summary
+              </button>
+              <button className="btn" disabled={aiBusy} onClick={() => runAi("suggest_followup")}>
+                AI Follow-up Suggestion
+              </button>
+            </div>
+            {aiSummary && (
+              <div className="notice stack" style={{ fontSize: 13 }}>
+                <small className="muted">
+                  {aiSummary._source === "ai"
+                    ? "AI-generated summary"
+                    : "Context fallback (AI provider not configured)"}
+                </small>
+                <div><b>Requirements:</b> {aiSummary.requirements}</div>
+                <div><b>History:</b> {aiSummary.history}</div>
+                <div><b>Objections:</b> {aiSummary.objections}</div>
+                <div><b>Discussion:</b> {aiSummary.discussionPoints}</div>
+                <div><b>Pending:</b> {aiSummary.pendingActions}</div>
+                <div><b>Next steps:</b> {aiSummary.nextSteps}</div>
+              </div>
+            )}
+            {aiFollowup && (
+              <div className="notice stack" style={{ fontSize: 13 }}>
+                <small className="muted">
+                  {aiFollowup._source === "ai"
+                    ? "AI-generated suggestion"
+                    : "Template fallback (AI provider not configured)"}
+                </small>
+                <div><b>Suggested timing:</b> {aiFollowup.suggestedTiming}</div>
+                <div><b>Next action:</b> {aiFollowup.nextAction}</div>
+                <textarea
+                  rows={3}
+                  value={aiFollowup.message}
+                  onChange={(e) => setAiFollowup({ ...aiFollowup, message: e.target.value })}
+                />
+                <small className="muted">Review and edit before sending in Inbox or WhatsApp.</small>
+              </div>
+            )}
+          </div>
+        )}
+        {Array.isArray(l.stageHistory) && l.stageHistory.length > 0 && (
+          <div className="notice" style={{ fontSize: 12 }}>
+            <b>Stage history</b>
+            {l.stageHistory.slice(-5).map((h, idx) => (
+              <div key={idx}>
+                {(h.from ? h.from + " → " : "") + h.to} · {h.byName || "User"} · {date(h.at)}
+              </div>
+            ))}
+          </div>
+        )}
         {!l.archived && (
           <div className="buttons">
             {l.channel !== "Other" && (
@@ -984,6 +1120,9 @@ export default function Forms() {
     today,
     tasks,
     posts,
+    notifications = [],
+    api,
+    merge,
     run,
     load,
     notify,
@@ -1024,9 +1163,48 @@ export default function Forms() {
   if (type === "alerts") {
     const pending = tasks.filter((t) => !t.done && t.due < today + day),
       planned = posts.filter((p) => !p.published && p.due && p.due <= now);
+    const unreadNotifs = notifications.filter((n) => !n.read);
     return (
-      <Modal title="Reminders">
+      <Modal title="Notifications & Reminders">
         <div className="stack">
+          {unreadNotifs.length > 0 && (
+            <div className="between">
+              <b>Workspace notifications ({unreadNotifs.length} unread)</b>
+              <button
+                className="link"
+                onClick={() =>
+                  run(async () => {
+                    await api({ op: "notifications", action: "markAllRead" });
+                    await load();
+                    notify("All notifications marked read");
+                  })
+                }
+              >
+                Mark all read
+              </button>
+            </div>
+          )}
+          {notifications.slice(0, 10).map((n) => (
+            <div key={n.id} className="line" style={{ opacity: n.read ? 0.65 : 1 }}>
+              <div className="grow">
+                <b>{n.title}</b>
+                <div style={{ fontSize: 13 }}>{n.body}</div>
+              </div>
+              {!n.read && (
+                <button
+                  className="btn"
+                  onClick={() =>
+                    run(async () => {
+                      const res = await api({ op: "notifications", action: "markRead", id: n.id });
+                      if (res.saved) merge(res.saved);
+                    })
+                  }
+                >
+                  Read
+                </button>
+              )}
+            </div>
+          ))}
           {pending.map((t) => (
             <TaskRow item={t} key={t.id} />
           ))}
@@ -1040,7 +1218,7 @@ export default function Forms() {
               Post due · {date(p.due)}
             </button>
           ))}
-          {!pending.length && !planned.length && (
+          {!pending.length && !planned.length && !notifications.length && (
             <Empty title="You’re up to date" />
           )}
           <button className="btn" onClick={() => go("Tasks")}>

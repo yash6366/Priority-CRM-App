@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
-private val LEAD_FIELDS=listOf("id","kind","rev","name","company","phone","email","city","service","channel","stage","value","owner","permission","archived","tags")
+private val LEAD_FIELDS=listOf("id","kind","rev","name","company","phone","email","city","service","channel","stage","value","owner","permission","archived","tags","custom")
 private val TASK_FIELDS=listOf("id","kind","rev","title","due","done","lead","owner")
 /** Copies only the fields the server accepts so retries compare deterministically. */
 fun pick(src:JSONObject,keys:List<String>)=JSONObject().also{o->keys.forEach{k->if(src.has(k))o.put(k,src.get(k))}}
@@ -78,7 +78,7 @@ fun LeadsScreen(vm:CrmViewModel,nav:NavHostController){
             Column(Modifier.weight(1f).fillMaxHeight()){
                 Column(Modifier.padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     SearchField(query,{query=it},"Search name, phone, company")
-                    FilterRow(listOf("All" to "All stages")+Brand.stages.map{it to it},stage,{stage=it})
+                    FilterRow(listOf("All" to "All stages")+data.studioStages.map{it to it},stage,{stage=it})
                     FilterRow(listOf("all" to "Everyone's","mine" to "Assigned to me","archived" to "Archived"),if(archived)"archived" else owner,{
                         if(it=="archived"){archived=!archived}else{archived=false;owner=it}
                     })
@@ -201,7 +201,38 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
         }
         if(canEdit&&!l.optBoolean("archived")){
             Text("Stage",style=MaterialTheme.typography.titleSmall)
-            FilterRow(Brand.stages.map{it to it},l.optString("stage"),{s->if(s!=l.optString("stage"))vm.queue(leadEdit(l).put("stage",s),done="Moved to $s")})
+            FilterRow(data.studioStages.map{it to it},l.optString("stage"),{s->if(s!=l.optString("stage"))vm.queue(leadEdit(l).put("stage",s),done="Moved to $s")})
+        }
+        val customObj=l.optJSONObject("custom")
+        if(data.leadCustomFields.isNotEmpty()&&customObj!=null){
+            val shown=data.leadCustomFields.mapNotNull{f->
+                val k=f.optString("key"); val lbl=f.optString("label")
+                val v=customObj.opt(k)
+                val str=when(v){
+                    is org.json.JSONArray->(0 until v.length()).map{v.optString(it)}.filter{it.isNotBlank()}.joinToString(", ")
+                    null,JSONObject.NULL->""
+                    else->v.toString()
+                }
+                if(str.isBlank()||str=="false") null else "$lbl: $str"
+            }
+            if(shown.isNotEmpty())CrmCard{
+                Text("Custom fields",style=MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+                shown.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
+            }
+        }
+        val hist=l.optJSONArray("stageHistory")
+        if(hist!=null&&hist.length()>0)CrmCard{
+            Text("Stage history",style=MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            val startIdx=(hist.length()-5).coerceAtLeast(0)
+            (startIdx until hist.length()).forEach{i->
+                val h=hist.optJSONObject(i)
+                if(h!=null){
+                    val from=h.optString("from"); val to=h.optString("to"); val by=h.optString("byName","User")
+                    Text((if(from.isNotBlank())"$from → " else "")+"$to · $by",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                }
+            }
         }
         val tasks=data.tasks.filter{it.optString("lead")==id}
         SectionTitle("Follow-ups (${tasks.count{!it.optBoolean("done")}} open)"){if(access.can("tasks","create"))TextButton(onClick={nav.navigate(Routes.taskEdit(lead=id))}){Text("Add")}}
@@ -280,6 +311,20 @@ fun LeadEditScreen(vm:CrmViewModel,nav:NavHostController,id:String?){
     var owner by remember(key){mutableStateOf(record.optString("owner",defaultOwner))}
     var confirmOptIn by remember(key){mutableStateOf(false)}
     var error by remember(key){mutableStateOf<String?>(null)}
+    val customState=remember(key){
+        val obj=record.optJSONObject("custom")
+        mutableStateMapOf<String,String>().also{m->
+            data.leadCustomFields.forEach{f->
+                val k=f.optString("key")
+                val v=obj?.opt(k)
+                m[k]=when(v){
+                    is org.json.JSONArray->(0 until v.length()).map{v.optString(it)}.joinToString(", ")
+                    null,JSONObject.NULL->""
+                    else->v.toString()
+                }
+            }
+        }
+    }
     val creating=!record.has("id")
     val synced=record.has("remote")
     // A new lead may only be created inside the employee's own scope (server enforces the same rule).
@@ -294,7 +339,7 @@ fun LeadEditScreen(vm:CrmViewModel,nav:NavHostController,id:String?){
             FormSection("Opportunity"){
                 Field(service,{service=it},"Service *")
                 Field(value,{value=it.filter{c->c.isDigit()||c=='.'}},"Value",number=true)
-                Text("Stage",style=MaterialTheme.typography.labelMedium,color=Brand.Sub);FilterRow(Brand.stages.map{it to it},stage,{stage=it})
+                Text("Stage",style=MaterialTheme.typography.labelMedium,color=Brand.Sub);FilterRow(data.studioStages.map{it to it},stage,{stage=it})
                 OwnerPicker(ownerChoices,owner,{owner=it})
                 Field(tags,{tags=it},"Tags")
             }
@@ -302,6 +347,25 @@ fun LeadEditScreen(vm:CrmViewModel,nav:NavHostController,id:String?){
                 FilterRow(listOf("Other","WhatsApp","Facebook","Instagram").map{it to it},channel,{if(!synced)channel=it})
                 FilterRow(listOf("Unknown","Opted in","Opted out").map{it to it},permission,{permission=it;confirmOptIn=false})
                 if(permission=="Opted in"&&record.optString("permission")!="Opted in")CheckRow(confirmOptIn,{confirmOptIn=it},"Customer explicitly agreed to receive messages.")
+            }
+            if(data.leadCustomFields.isNotEmpty())FormSection("Custom fields"){
+                data.leadCustomFields.forEach{f->
+                    val k=f.optString("key"); val lbl=f.optString("label")+(if(f.optBoolean("required"))" *" else "")
+                    val fType=f.optString("type","Text"); val cur=customState[k].orEmpty()
+                    when(fType){
+                        "Checkbox"->CheckRow(cur=="true",{customState[k]=it.toString()},lbl)
+                        "Dropdown"->{
+                            val optsArr=f.optJSONArray("options")
+                            val opts=if(optsArr!=null)(0 until optsArr.length()).map{optsArr.optString(it)} else emptyList()
+                            Text(lbl,style=MaterialTheme.typography.labelMedium,color=Brand.Sub)
+                            FilterRow(opts.map{it to it},cur,{customState[k]=it})
+                        }
+                        "Notes"->Field(cur,{customState[k]=it},lbl,lines=3)
+                        "Number","Currency"->Field(cur,{customState[k]=it.filter{c->c.isDigit()||c=='.'||c=='-'}},lbl,number=true)
+                        "Phone"->Field(cur,{customState[k]=it},lbl,phone=true)
+                        else->Field(cur,{customState[k]=it},lbl)
+                    }
+                }
             }
             if(error!=null)Text(error!!,color=Brand.Danger)
             Button(enabled=name.isNotBlank()&&service.isNotBlank()&&(permission!="Opted in"||record.optString("permission")=="Opted in"||confirmOptIn),modifier=Modifier.fillMaxWidth().height(48.dp).testTag("lead-save"),onClick={
@@ -311,9 +375,37 @@ fun LeadEditScreen(vm:CrmViewModel,nav:NavHostController,id:String?){
                     if(email.isNotBlank())require(android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()){"Enter a valid email address"}
                     val amount=if(value.isBlank())0.0 else value.toDoubleOrNull()?:throw IllegalArgumentException("Check value")
                     require(amount.isFinite()&&amount in 0.0..1e9){"Check value"}
+                    val customOut=JSONObject()
+                    data.leadCustomFields.forEach{f->
+                        val k=f.optString("key"); val lbl=f.optString("label"); val fType=f.optString("type","Text")
+                        val raw=customState[k].orEmpty().trim()
+                        if(f.optBoolean("required")){
+                            if(fType=="Checkbox") require(raw=="true"){"$lbl must be checked."}
+                            else require(raw.isNotEmpty()){"$lbl is required."}
+                        }
+                        when(fType){
+                            "Checkbox"->customOut.put(k,raw=="true")
+                            "MultiSelect"->customOut.put(k,org.json.JSONArray(raw.split(",").map{it.trim()}.filter{it.isNotEmpty()}))
+                            else->{
+                                if(raw.isNotEmpty()&&(fType=="Number"||fType=="Currency")) require(raw.toDoubleOrNull()!=null){"$lbl must be a valid number."}
+                                if(raw.isNotEmpty()&&fType=="Email") require(android.util.Patterns.EMAIL_ADDRESS.matcher(raw).matches()){"$lbl must be a valid email."}
+                                customOut.put(k,raw)
+                            }
+                        }
+                    }
+                    val stageObj=data.studioConfig?.optJSONArray("pipelines")?.optJSONObject(0)?.optJSONArray("stages")?.let{arr->
+                        (0 until arr.length()).mapNotNull{arr.optJSONObject(it)}.firstOrNull{it.optString("name")==stage}
+                    }
+                    stageObj?.optJSONArray("requiredFields")?.let{reqArr->
+                        (0 until reqArr.length()).forEach{idx->
+                            val fk=reqArr.optString(idx)
+                            if(fk.isNotBlank()) require(customState[fk].orEmpty().isNotBlank()){"$fk is required for stage $stage."}
+                        }
+                    }
                     val out=(if(creating)JSONObject().put("id",UUID.randomUUID().toString()).put("kind","lead") else leadEdit(record))
                         .put("name",name.trim()).put("phone",n).put("company",company.trim()).put("email",email.trim()).put("city",city.trim()).put("service",service.trim())
                         .put("value",amount).put("channel",channel).put("stage",stage).put("permission",permission).put("owner",owner).put("tags",tags.trim()).put("archived",record.optBoolean("archived"))
+                        .put("custom",customOut)
                     vm.queue(out,done=if(creating)"Lead created" else "Lead updated"){nav.popBackStack();if(creating)nav.navigate(Routes.lead(out.getString("id")))}
                 }catch(e:Exception){error=e.message?:"Check the form"}
             }){Text(if(creating)"Create lead" else "Save changes")}
@@ -427,7 +519,7 @@ fun PipelineScreen(vm:CrmViewModel,nav:NavHostController){
     val access by vm.access.collectAsStateWithLifecycle()
     ScreenFrame(vm,nav,"Pipeline",subtitle=access.scopeLabel,back=true){
         LazyRow(contentPadding=PaddingValues(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.fillMaxSize()){
-            items(Brand.stages){stage->
+            items(data.studioStages){stage->
                 val group=data.leads.filter{!it.optBoolean("archived")&&it.optString("stage")==stage}
                 Column(Modifier.width(280.dp).fillMaxHeight().background(androidx.compose.ui.graphics.Color(0xffedf1f5),RoundedCornerShape(14.dp)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){StageBadge(stage);Spacer(Modifier.width(8.dp));Text("${group.size} · "+money(group.sumOf{it.optDouble("value",0.0)}),style=MaterialTheme.typography.labelMedium,color=Brand.Sub)}

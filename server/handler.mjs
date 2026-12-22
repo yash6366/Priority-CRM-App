@@ -1,6 +1,14 @@
 import { businessId } from "../app/workflows.mjs";
+import {
+  STUDIO_CONFIG_ID,
+  defaultStudioConfig,
+  normalizeStudioConfig,
+  validateCustomFields,
+} from "../app/config-studio.mjs";
 import { studio } from "./studio.mjs";
 import { voice } from "./voice.mjs";
+import { runAutomations } from "./automations.mjs";
+import { handleAi } from "./ai-features.mjs";
 import { accessSchema, describe, load as accessFor, moduleOf, deny } from "./access.mjs";
 import { z } from "zod";
 import {
@@ -28,13 +36,14 @@ const schemas = {
     city: str.default(""),
     service: required,
     channel: z.enum([...networks, "Other"]),
-    stage: z.enum(["New", "Contacted", "Qualified", "Proposal", "Won", "Lost"]),
+    stage: required,
     value: z.number().min(0).max(1000000000),
     owner: str,
     permission: z.enum(["Unknown", "Opted in", "Opted out"]),
     archived: z.boolean().default(false),
     tags: str.default(""),
     readAt: time.optional(),
+    custom: z.record(z.string(), z.any()).optional(),
   }),
   task: z.object({
     title: required,
@@ -54,7 +63,7 @@ const schemas = {
   member: z.object({
     name: required,
     email: z.union([z.literal(""), str.email()]),
-    role: z.enum(["Sales", "Manager", "Social media"]),
+    role: required.max(40),
     enabled: z.boolean(),
     access: accessSchema.optional(),
   }),
@@ -183,14 +192,88 @@ export async function handle(env, user, x) {
   );
   const canPublish =
     owner || ["Manager", "Social media"].includes(member?.role);
+  const studioRow = await find(STUDIO_CONFIG_ID);
+  const studioConfig =
+    studioRow?.kind === "studio_config"
+      ? normalizeStudioConfig(studioRow.config)
+      : defaultStudioConfig();
   // Record scope and module permissions; enforced for every read and write below.
-  const gate = await accessFor({ all, owner, member, userId: user.userId });
+  const gate = await accessFor({ all, owner, member, userId: user.userId, studioConfig });
   if (x.op === "access")
     return { memberId: gate.access.memberId, access: describe(gate.access) };
   const audit = (what, state = "saved", k = crypto.randomUUID()) =>
     stmt("INSERT INTO actions VALUES(?,?,?,?,?)", k, email, what, now, state);
+  if (x.op === "notifications") {
+    if (x.action === "markRead" && x.id) {
+      const n = await find(x.id);
+      check(n?.kind === "notification" && gate.inScope(n), "Notification not found.");
+      const updated = { ...n, read: true };
+      await update(updated).run();
+      return { saved: [{ ...updated, rev: (n.rev || 1) + 1 }] };
+    }
+    if (x.action === "markAllRead") {
+      const rows = (await all("SELECT * FROM records WHERE kind='notification' ORDER BY updated DESC LIMIT 100"))
+        .map(unpack)
+        .filter((n) => gate.inScope(n) && !n.read);
+      for (const n of rows) await update({ ...n, read: true }).run();
+      return { count: rows.length };
+    }
+    const list = (await all("SELECT * FROM records WHERE kind='notification' ORDER BY updated DESC LIMIT 100"))
+      .map(unpack)
+      .filter(gate.inScope);
+    return { notifications: list };
+  }
+  if (x.op === "config_export") {
+    check(owner, "Only the owner can export installation configuration.");
+    const profile = await find(businessId);
+    const workflows = (await all("SELECT * FROM records WHERE kind IN ('workflow','blueprint')")).map(unpack);
+    await audit("Exported installation configuration").run();
+    return {
+      format: "priority-crm-install-v1",
+      exportedAt: now,
+      profile: profile?.config || null,
+      studioConfig,
+      workflows: workflows.map((w) => ({ id: w.id, kind: w.kind, config: w.config })),
+    };
+  }
+  if (x.op === "config_import") {
+    check(owner, "Only the owner can import installation configuration.");
+    check(x.bundle && x.bundle.format === "priority-crm-install-v1", "Invalid configuration bundle.");
+    const nextCfg = normalizeStudioConfig(x.bundle.studioConfig);
+    const oldCfg = await find(STUDIO_CONFIG_ID);
+    const cfgRec = {
+      id: STUDIO_CONFIG_ID,
+      kind: "studio_config",
+      created: oldCfg?.created || now,
+      updated: now,
+      ...(oldCfg ? { rev: oldCfg.rev } : {}),
+      config: nextCfg,
+    };
+    await db.batch([oldCfg ? update(cfgRec) : insert(cfgRec), audit("Imported installation configuration")]);
+    return { ok: true, studioConfig: nextCfg };
+  }
+  if (x.op === "import_history") {
+    check(owner, "Only the owner can view import history.");
+    return {
+      jobs: await all("SELECT * FROM import_jobs ORDER BY created_at DESC LIMIT 50"),
+    };
+  }
+  if (x.op === "automation_history") {
+    check(owner, "Only the owner can view automation history.");
+    return {
+      runs: await all("SELECT * FROM automation_runs ORDER BY executed_at DESC LIMIT 50"),
+    };
+  }
+  if (x.op === "backup") {
+    check(owner, "Only the owner can create a workspace backup.");
+    const records = (await all("SELECT * FROM records ORDER BY id LIMIT 20000")).map(unpack);
+    await audit("Created workspace backup").run();
+    return { format: "priority-crm-backup-v1", exportedAt: now, records };
+  }
   if (x.op === "studio")
     return studio({ x, db, owner, find, insert, update, audit, now, gate });
+  if (x.op === "ai")
+    return handleAi({ x, env, all, find, gate, audit, now, owner });
   const ownerName = async () => {
     const p = await find(businessId);
     return p?.kind === "profile" ? p.config.owner : "Owner";
@@ -229,9 +312,11 @@ export async function handle(env, user, x) {
       next: more ? rows[399].id : null,
       channels,
       user: {
+        userId: user.userId,
         owner,
         email,
         canPublish,
+        realtimeAvailable: Boolean(env.REALTIME_AVAILABLE),
         aiAvailable: !!(
           (env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN) ||
           env.OPENAI_API_KEY
@@ -317,6 +402,11 @@ export async function handle(env, user, x) {
         data.agent = owner ? await ownerName() : member.name;
       }
       if (kind === "member") {
+        const validRoles = (studioConfig.roles || []).map((ro) => ro.name).filter((n) => n !== "Owner");
+        check(
+          validRoles.includes(data.role) || ["Sales", "Manager", "Social media"].includes(data.role),
+          "Choose a valid team role.",
+        );
         check(
           !data.enabled || data.email,
           "Enter a team email to grant access.",
@@ -365,6 +455,38 @@ export async function handle(env, user, x) {
           );
         if (data.stage === "Won") data.wonAt = old?.wonAt || now;
         else data.wonAt = null;
+        if (studioConfig.leadFields?.length) {
+          try {
+            data.custom = validateCustomFields(r.custom ?? old?.custom ?? {}, studioConfig.leadFields);
+          } catch (e) {
+            throw new Problem(e.message);
+          }
+        } else if (r.custom) {
+          data.custom = r.custom;
+        }
+        const activeStages = studioConfig.pipelines?.[0]?.stages || [];
+        const targetStage = activeStages.find((s) => s.name === data.stage);
+        if (targetStage?.requiredFields?.length) {
+          for (const fk of targetStage.requiredFields) {
+            const val = data.custom?.[fk] ?? data[fk];
+            check(val !== undefined && val !== null && String(val).trim() !== "", `Field "${fk}" is required for stage ${data.stage}.`);
+          }
+        }
+        const prevHistory = Array.isArray(old?.stageHistory) ? old.stageHistory : [];
+        if (!old || old.stage !== data.stage) {
+          data.stageHistory = [
+            ...prevHistory.slice(-49),
+            {
+              from: old?.stage || null,
+              to: data.stage,
+              at: now,
+              by: user.userId,
+              byName: owner ? await ownerName() : member.name,
+            },
+          ];
+        } else {
+          data.stageHistory = prevHistory;
+        }
       }
       if (data.lead)
         check(
@@ -394,6 +516,22 @@ export async function handle(env, user, x) {
       }
       saved.push({ ...row, rev: (old?.rev || 0) + 1 });
     }
+    if (x.op === "batch") {
+      changes.push(
+        stmt(
+          "INSERT INTO import_jobs(id,actor,kind,filename,total_rows,imported_rows,skipped_rows,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+          "imp_" + crypto.randomUUID(),
+          email,
+          "leads",
+          String(x.filename || "csv-import").slice(0, 120),
+          rows.length,
+          saved.length,
+          rows.length - saved.length,
+          "completed",
+          now,
+        ),
+      );
+    }
     changes.push(
       audit(
         x.op === "batch"
@@ -406,6 +544,17 @@ export async function handle(env, user, x) {
       results.every((r) => r.meta.changes),
       "The record changed. Refresh and retry.",
     );
+    if (x.op === "save" && saved.length === 1) {
+      const rec = saved[0];
+      if (rec.kind === "lead") {
+        const trigger = rows[0].rev ? "stage_changed" : "lead_created";
+        const autoRes = await runAutomations({ trigger, record: rec, previous: null, actorEmail: email, now, find, insert, update, stmt });
+        if (autoRes?.createdRecords?.length) saved.push(...autoRes.createdRecords);
+      } else if (rec.kind === "call") {
+        const autoRes = await runAutomations({ trigger: "call_logged", record: rec, previous: null, actorEmail: email, now, find, insert, update, stmt });
+        if (autoRes?.createdRecords?.length) saved.push(...autoRes.createdRecords);
+      }
+    }
     return { saved };
   }
   if (x.op === "remove") {

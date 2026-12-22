@@ -5,6 +5,10 @@ import {
   businessProfile,
   businessId,
 } from "../app/workflows.mjs";
+import {
+  STUDIO_CONFIG_ID,
+  normalizeStudioConfig,
+} from "../app/config-studio.mjs";
 const valid = (fn, ...args) => {
   try {
     return fn(...args);
@@ -25,7 +29,7 @@ export async function studio({
 }) {
   const r = x.data;
   check(
-    r && ["blueprint", "workflow", "workitem", "profile"].includes(r.kind),
+    r && ["blueprint", "workflow", "workitem", "profile", "studio_config"].includes(r.kind),
     "Choose a workflow or record.",
   );
   const design = r.kind !== "workitem";
@@ -33,6 +37,10 @@ export async function studio({
   check(
     (r.kind === "profile") === (r.id === businessId),
     "Invalid workspace profile.",
+  );
+  check(
+    (r.kind === "studio_config") === (r.id === STUDIO_CONFIG_ID),
+    "Invalid configuration studio record.",
   );
   const old = await find(r.id);
   check(
@@ -54,6 +62,8 @@ export async function studio({
   if (old) row.rev = old.rev;
   if (r.kind === "profile") {
     row.config = valid(businessProfile, r.config);
+  } else if (r.kind === "studio_config") {
+    row.config = normalizeStudioConfig(r.config);
   } else if (design) {
     check(
       !old || r.kind === "blueprint",

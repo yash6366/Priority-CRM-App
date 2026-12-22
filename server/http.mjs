@@ -33,6 +33,13 @@ const localOps = [
   "disconnect",
   "export",
   "access",
+  "notifications",
+  "config_export",
+  "config_import",
+  "import_history",
+  "automation_history",
+  "backup",
+  "ai",
 ];
 const localCalls = [
   "read",
@@ -136,6 +143,20 @@ export function webServer({
             await readFile(join(staticDir, file)),
             files.get(file),
           );
+        }
+        if (req.method === "GET" && path === "/api/branding") {
+          const row = await storage.DB.prepare("SELECT data FROM records WHERE id='priority_studio_config'").first();
+          const b = row ? JSON.parse(row.data)?.config?.branding : null;
+          return send(200, {
+            companyName: b?.companyName || "Priority Ads Agency",
+            appName: b?.appName || "Priority CRM",
+            accent: b?.accent || "#057861",
+            secondaryColor: b?.secondaryColor || "#3755bc",
+            logoUrl: b?.logoUrl || "",
+            faviconUrl: b?.faviconUrl || "",
+            loginTagline: b?.loginTagline || "Customer relationships, calls, and workflows in one workspace.",
+            themeDefault: b?.themeDefault === "dark" ? "dark" : "light",
+          });
         }
         if (
           req.method !== "POST" ||
@@ -273,6 +294,7 @@ export function webServer({
               : undefined,
             NEON_AI_GATEWAY_MODEL: process.env.NEON_AI_GATEWAY_MODEL,
             LOCAL_AI: localAI,
+            REALTIME_AVAILABLE: !!realtime,
           },
           actor,
           x,

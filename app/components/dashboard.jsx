@@ -291,7 +291,23 @@ export default function Dashboard({ reports }) {
     owners,
     members,
     exportLeads,
+    api,
+    user,
+    notify,
+    studioConfig,
   } = useCRM();
+  const [insights, setInsights] = useState(null);
+  const [insBusy, setInsBusy] = useState(false);
+  const loadInsights = async () => {
+    setInsBusy(true);
+    try {
+      setInsights(await api({ op: "ai", action: "employee_insights" }));
+    } catch (e) {
+      notify(e.message || "Could not load employee insights");
+    } finally {
+      setInsBusy(false);
+    }
+  };
   const start = today - (days - 1) * day;
   const slice = (s, d) =>
     leads.filter((l) => l.created >= s && l.created < s + d * day);
@@ -314,7 +330,15 @@ export default function Dashboard({ reports }) {
   );
   const todayTasks = tasks.filter((t) => startOfDay(t.due) === today);
   const hour = new Date(now + 19800000).getUTCHours();
-  const { user } = useCRM();
+  const widgets = studioConfig?.dashboard?.widgets || [];
+  const widgetEnabled = (id) => {
+    const w = widgets.find((x) => x.id === id);
+    return w ? w.enabled !== false : true;
+  };
+  const widgetOrder = (id) => {
+    const w = widgets.find((x) => x.id === id);
+    return w ? w.order : 99;
+  };
   return (
     <>
       <Page
@@ -347,6 +371,7 @@ export default function Dashboard({ reports }) {
           <Add label="Add lead" click={() => open("lead")} />
         )}
       </Page>
+      {(widgetEnabled("sales_performance") || widgetEnabled("lead_conversion")) && (
       <section className="metrics">
         {[UsersRound, BriefcaseBusiness, Target, IndianRupee].map((Icon, i) => {
           const diff = last[i]
@@ -402,13 +427,22 @@ export default function Dashboard({ reports }) {
           );
         })}
       </section>
+      )}
       <section className="dashgrid">
+        {widgetEnabled("pipeline_summary") && (
+        <div style={{ order: widgetOrder("pipeline_summary") }}>
         <Plot
           counts={daily.map((a) => a.length)}
           qualified={daily.map((a) => a.filter(qualified).length)}
           start={start}
         />
+        </div>
+        )}
+        {widgetEnabled("lead_conversion") && (
+        <div style={{ order: widgetOrder("lead_conversion") }}>
         <Sources items={curr} />
+        </div>
+        )}
         {reports ? (
           <>
             <div className="panel">
@@ -461,7 +495,8 @@ export default function Dashboard({ reports }) {
           </>
         ) : (
           <>
-            <div className="panel">
+            {widgetEnabled("followup_metrics") && (
+            <div className="panel" style={{ order: widgetOrder("followup_metrics") }}>
               <div className="panelhead">
                 <h2>Recent conversations</h2>
                 <button className="link" onClick={() => go("Inbox")}>
@@ -500,7 +535,9 @@ export default function Dashboard({ reports }) {
                 />
               )}
             </div>
-            <div className="panel">
+            )}
+            {widgetEnabled("task_completion") && (
+            <div className="panel" style={{ order: widgetOrder("task_completion") }}>
               <div className="panelhead">
                 <h2>
                   Today’s tasks{" "}
@@ -523,9 +560,41 @@ export default function Dashboard({ reports }) {
                 Add task
               </button>
             </div>
+            )}
           </>
         )}
       </section>
+      {reports && (user?.owner || user?.access?.scope === "all") && studioConfig?.modules?.ai?.enabled !== false && (
+        <section className="panel stack" style={{ marginTop: 16 }}>
+          <div className="panelhead">
+            <div>
+              <h2>Employee Performance Insights</h2>
+              <small className="muted">Advisory coaching metrics only — never used for automated employment decisions.</small>
+            </div>
+            <button className="btn primary" disabled={insBusy} onClick={loadInsights}>
+              {insBusy ? "Loading…" : insights ? "Refresh insights" : "Load insights"}
+            </button>
+          </div>
+          {insights && (
+            <>
+              <div className="notice" style={{ fontSize: 13 }}>
+                <b>Advisory coaching:</b> {insights.coaching}
+              </div>
+              <div className="grid3">
+                {(insights.metrics || []).map((m) => (
+                  <div key={m.memberId} className="card">
+                    <strong>{m.name}</strong> <span className="pill">{m.role}</span>
+                    <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>
+                      Leads: {m.leadsCount} · Won: {m.wonCount} ({m.conversionRate}%)<br />
+                      Calls: {m.callsCompleted} · Tasks: {m.tasksCompleted}/{m.tasksTotal} ({m.taskCompletionRate}%)
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
     </>
   );
 }

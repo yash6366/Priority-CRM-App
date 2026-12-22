@@ -49,6 +49,7 @@ import {
   businessId,
 } from "../workflows.mjs";
 import { useCRM, Add, Page, Field, Select, Empty, Modal } from "./ui";
+import ConfigStudioPanel from "./config-studio-panel";
 import {
   fresh,
   uid,
@@ -263,14 +264,14 @@ export default function Studio() {
       <div className="stack studio">
         <div className="between st-nav">
           <div className="tabs">
-            {["Templates", "Saved designs", "Installed"].map((x) => (
+            {["Configuration", "Templates", "Saved designs", "Installed"].map((x) => (
               <button
                 className={tab === x ? "active" : ""}
                 key={x}
                 onClick={() => T(x)}
               >
                 {x}
-                {x !== "Templates"
+                {["Saved designs", "Installed"].includes(x)
                   ? " · " + (x === "Installed" ? boards : designs).length
                   : ""}
               </button>
@@ -281,7 +282,9 @@ export default function Studio() {
             Owner access
           </small>
         </div>
-        {tab === "Templates" ? (
+        {tab === "Configuration" ? (
+          <ConfigStudioPanel />
+        ) : tab === "Templates" ? (
           <div className="st-grid">
             {presets.slice(1).map((v, i) => {
               const Icon = symbols[i + 1];

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { LogOut, KeyRound, Copy, ShieldCheck, ArrowRight } from "lucide-react";
 import { useCRM, Field, Modal } from "./components/ui";
 export async function auth(action, params = {}) {
@@ -15,6 +15,18 @@ export function Login({ ready, done, business, count }) {
   const [view, V] = useState(ready ? "login" : "setup");
   const [busy, B] = useState(false),
     [message, M] = useState("");
+  const [branding, setBranding] = useState(null);
+  useEffect(() => {
+    fetch("/api/branding")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => {
+        if (b) {
+          setBranding(b);
+          if (b.companyName) document.title = b.companyName + " · " + (b.appName || "Priority CRM");
+        }
+      })
+      .catch(() => {});
+  }, []);
   const first = view === "setup",
     normal = view === "login";
   const field = (name, label, type, attrs = {}) => (
@@ -51,24 +63,31 @@ export function Login({ ready, done, business, count }) {
     }
   }
   return (
-    <div className="access-screen">
+    <div
+      className="access-screen"
+      data-theme={branding?.themeDefault || "light"}
+      style={branding?.accent ? { "--green": branding.accent } : undefined}
+    >
       <section className="access-wrap">
         <div className="access-mark">
-          <img src="/logo.png" alt="Priority Ads Agency" />
+          <img
+            src={branding?.logoUrl || "/logo.png"}
+            alt={branding?.companyName || "Priority Ads Agency"}
+          />
         </div>
         <form key={view} className="panel stack access-panel" onSubmit={submit}>
           <h1>
             {first
               ? "Set up your business"
               : normal
-                ? "Welcome back"
+                ? (branding?.companyName ? `Sign in to ${branding.companyName}` : "Welcome back")
                 : "Activate your account"}
           </h1>
           <p>
             {first
               ? "Create the first account for this workspace. It will become the business owner."
               : normal
-                ? "Sign in to your private workspace."
+                ? (branding?.loginTagline || "Sign in to your private workspace.")
                 : "Use your employee invitation or the owner recovery code from the server."}
           </p>
           {first && (

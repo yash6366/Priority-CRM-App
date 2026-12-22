@@ -8,16 +8,20 @@ const get = async (c, id) => (await c.crm({ op: "load" })).body.records.find((r)
 const task = (id, owner, leadId = "") => ({ id, kind: "task", title: "Call back " + id, due: Date.now() + 3600000, done: false, lead: leadId, owner });
 const deny = (flags) => Object.fromEntries(Object.entries(flags).map(([m, v]) => [m, { create: true, read: true, edit: true, delete: true, export: true, ...v }]));
 
-test("legacy members keep full access until the owner restricts them", async (t) => {
+test("unconfigured sales members default to least-privilege own scope while managers keep full access", async (t) => {
   const { owner, staff } = await backend(t);
-  const a = await staff("staff-a"), b = await staff("staff-b");
+  const a = await staff("staff-a");
+  const b = await staff("staff-b");
+  const mgr = await staff("mgr-1", { role: "Manager" });
   await owner.crm({ op: "save", data: lead("lead-a", "staff-a", "9876500001") });
-  assert.ok((await ids(b)).includes("lead-a"));
+  assert.ok(!(await ids(b)).includes("lead-a"), "unconfigured Sales member must not see another rep's lead");
+  assert.ok((await ids(mgr)).includes("lead-a"), "Manager preserves full access");
   const user = (await b.crm({ op: "load" })).body.user;
   assert.equal(user.memberId, "staff-b");
-  assert.equal(user.access.scope, "all");
-  assert.equal(user.access.modules.leads.export, true);
-  assert.equal((await b.crm({ op: "export", kind: "leads" })).code, 200);
+  assert.equal(user.access.scope, "own");
+  assert.equal(user.access.modules.leads.export, false);
+  assert.equal((await b.crm({ op: "export", kind: "leads" })).code, 400);
+  assert.equal((await mgr.crm({ op: "export", kind: "leads" })).code, 200);
   assert.ok(a);
 });
 

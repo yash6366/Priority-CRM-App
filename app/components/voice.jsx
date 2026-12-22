@@ -350,11 +350,13 @@ function Audio({ blob }) {
   ) : null;
 }
 function Review({ call, lead }) {
-  const { user, run, busy, load, open, go, setError, notify } = useCRM();
+  const { user, run, busy, load, open, go, setError, notify, api } = useCRM();
   const [d, D] = useState(null),
     [fail, F] = useState(""),
     [tab, T] = useState("Recording"),
     [text, E] = useState("");
+  const [translation, setTranslation] = useState(null),
+    [targetLang, setTargetLang] = useState("English");
   const [consent, C] = useState(false),
     [allowAI, A] = useState(false),
     [file, B] = useState(null),
@@ -681,6 +683,40 @@ function Review({ call, lead }) {
             </button>
           )}
           {d.transcript && text === d.transcript && aiControls("analyse")}
+          {d.transcript && text === d.transcript && user.aiAvailable && (
+            <div className="panel stack" style={{ padding: 10, marginTop: 8 }}>
+              <div className="row gap">
+                <select value={targetLang} onChange={(e) => setTargetLang(e.target.value)} style={{ maxWidth: 140 }}>
+                  <option value="English">English</option>
+                  <option value="Hindi">Hindi</option>
+                  <option value="Kannada">Kannada</option>
+                </select>
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const res = await api({
+                        op: "ai",
+                        action: "translate_transcript",
+                        transcript: d.transcript,
+                        targetLanguage: targetLang,
+                      });
+                      setTranslation(res);
+                    })
+                  }
+                >
+                  Translate (keeps original)
+                </button>
+              </div>
+              {translation && (
+                <div className="notice" style={{ fontSize: 13 }}>
+                  <b>Translation ({translation.targetLanguage}):</b>
+                  <div>{translation.translation}</div>
+                </div>
+              )}
+            </div>
+          )}
           <small>
             Local highlights use simple keywords and excerpts in this browser.
             No data is sent for that step.

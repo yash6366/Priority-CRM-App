@@ -71,7 +71,7 @@ fun CrmApp(vm:CrmViewModel){
     val ready by vm.ready.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
     val data by vm.data.collectAsStateWithLifecycle()
-    val accent=data.profile?.optString("accent")?.let{try{Color(android.graphics.Color.parseColor(it))}catch(_:Exception){null}}
+    val accent=(data.studioConfig?.optJSONObject("branding")?.optString("accent")?.takeIf{it.isNotBlank()}?:data.profile?.optString("accent"))?.let{try{Color(android.graphics.Color.parseColor(it))}catch(_:Exception){null}}
     val snackbar=remember{SnackbarHostState()}
     LaunchedEffect(Unit){vm.message.collect{snackbar.currentSnackbarData?.dismiss();snackbar.showSnackbar(it)}}
     CrmTheme(accent){
@@ -93,6 +93,14 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
     val data by vm.data.collectAsStateWithLifecycle()
     val unread=data.threads.count{it.unread}
     val wide=isWide()
+    val visibleTabs=remember(data){
+        Tab.entries.filter{t->when(t){
+            Tab.Leads->data.isModuleEnabled("leads")
+            Tab.Inbox->data.isModuleEnabled("inbox")
+            Tab.Calls->data.isModuleEnabled("calls")
+            else->true
+        }}
+    }
     fun go(tab:Tab){
         // Re-selecting the current tab returns to that tab's first screen (standard bottom-navigation behaviour).
         if(tab==current&&entry?.destination?.route!=tab.route){
@@ -106,7 +114,7 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
         Row(Modifier.fillMaxSize()){
             NavigationRail(containerColor=Color.White,modifier=Modifier.testTag("nav-rail")){
                 Spacer(Modifier.height(12.dp))
-                Tab.entries.forEach{tab->
+                visibleTabs.forEach{tab->
                     NavigationRailItem(selected=current==tab,onClick={go(tab)},label={Text(tab.label)},
                         icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,tab.label)}},
                         modifier=Modifier.testTag("tab-"+tab.route),
@@ -121,7 +129,7 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
             containerColor=Brand.Bg,
             bottomBar={
                 NavigationBar(containerColor=Color.White,tonalElevation=0.dp,modifier=Modifier.testTag("bottom-nav")){
-                    Tab.entries.forEach{tab->
+                    visibleTabs.forEach{tab->
                         NavigationBarItem(selected=current==tab,onClick={go(tab)},label={Text(tab.label)},
                             icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,tab.label)}},
                             modifier=Modifier.testTag("tab-"+tab.route),

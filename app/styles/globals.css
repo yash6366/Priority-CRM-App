@@ -30,6 +30,31 @@
   --radius: 15px;
   --sh: 0 1px 3px #14273806;
 }
+[data-theme="dark"] {
+  --ink: #e8eef4;
+  --sub: #9aa7b6;
+  --line: #27323f;
+  --bg: #0f151c;
+  --hover: #19222c;
+  --pale: #0f2c26;
+  color-scheme: dark;
+}
+[data-theme="dark"] .panel,
+[data-theme="dark"] .card,
+[data-theme="dark"] aside,
+[data-theme="dark"] header,
+[data-theme="dark"] dialog {
+  background: #151d26;
+  color: var(--ink);
+  border-color: var(--line);
+}
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background: #0f151c;
+  color: var(--ink);
+  border-color: var(--line);
+}
 * {
   box-sizing: border-box;
 }

@@ -26,6 +26,28 @@ android {
         create("standard") { dimension = "distribution"; buildConfigField("boolean", "CALL_LOG_ENABLED", "false") }
         create("internal") { dimension = "distribution"; buildConfigField("boolean", "CALL_LOG_ENABLED", "true") }
     }
+    signingConfigs {
+        create("release") {
+            val keystorePath = providers.gradleProperty("crmKeystorePath").orNull ?: System.getenv("CRM_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = providers.gradleProperty("crmKeystorePassword").orNull ?: System.getenv("CRM_KEYSTORE_PASSWORD")
+                keyAlias = providers.gradleProperty("crmKeyAlias").orNull ?: System.getenv("CRM_KEY_ALIAS")
+                keyPassword = providers.gradleProperty("crmKeyPassword").orNull ?: System.getenv("CRM_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
+        }
+    }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

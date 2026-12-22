@@ -44,6 +44,7 @@ import {
   uid,
   fresh,
 } from "./crm-utils.mjs";
+import { normalizeStudioConfig } from "./config-studio.mjs";
 import Dashboard from "./components/dashboard";
 import {
   Leads,
@@ -131,15 +132,34 @@ export default function App({ signedIn, externalEnabled }) {
   const today = startOfDay(now);
   const identity = live?.user || signedIn;
   const profile = data.find((r) => r.kind === "profile");
+  const studioRecord = data.find((r) => r.kind === "studio_config");
+  const studioConfig = useMemo(
+    () => normalizeStudioConfig(studioRecord?.config),
+    [studioRecord],
+  );
+  const notifications = useMemo(
+    () => data.filter((r) => r.kind === "notification").sort((a, b) => b.created - a.created),
+    [data],
+  );
+  const [theme, setTheme] = useState(() => localStorage.getItem("crm_theme") || "light");
   const company = profile?.config || {
-    name: "Your business",
+    name: studioConfig.branding.companyName || "Your business",
     owner: identity.name || "Owner",
     services,
-    accent: "#057861",
+    accent: studioConfig.branding.accent || "#057861",
   };
   useEffect(() => {
-    document.title = company.name + " · Priority CRM";
-  }, [company.name]);
+    document.title = (studioConfig.branding.companyName || company.name) + " · " + (studioConfig.branding.appName || "Priority CRM");
+    if (studioConfig.branding.faviconUrl) {
+      let link = document.querySelector("link[rel='icon']");
+      if (!link) {
+        link = document.createElement("link");
+        link.rel = "icon";
+        document.head.appendChild(link);
+      }
+      link.href = studioConfig.branding.faviconUrl;
+    }
+  }, [company.name, studioConfig.branding.companyName, studioConfig.branding.appName, studioConfig.branding.faviconUrl]);
   const user = identity.owner ? { ...identity, name: company.owner } : identity;
   const connections = live?.channels || [];
   function notify(s) {
@@ -199,7 +219,12 @@ export default function App({ signedIn, externalEnabled }) {
     run(load);
   }, []);
   useEffect(() => {
-    if (!live?.user?.userId) return;
+    const canRealtime =
+      live?.user?.userId &&
+      live?.user?.realtimeAvailable &&
+      live?.user?.access?.scope === "all" &&
+      Object.values(live?.user?.access?.modules || {}).every((m) => m.read);
+    if (!canRealtime) return;
     let active = true;
     let client;
     let subscription;
@@ -270,7 +295,7 @@ export default function App({ signedIn, externalEnabled }) {
       subscription?.unsubscribe();
       client?.close();
     };
-  }, [live?.user?.userId]);
+  }, [live?.user?.userId, live?.user?.realtimeAvailable, live?.user?.access]);
   useEffect(() => {
     const t = setInterval(() => tick(Date.now()), 30000);
     function key(e) {
@@ -486,6 +511,15 @@ export default function App({ signedIn, externalEnabled }) {
     ...groups,
     externalEnabled,
     profile,
+    studioRecord,
+    studioConfig,
+    notifications,
+    theme,
+    toggleTheme: () => {
+      const next = theme === "dark" ? "light" : "dark";
+      setTheme(next);
+      localStorage.setItem("crm_theme", next);
+    },
     company,
     byId,
     now,
@@ -518,14 +552,14 @@ export default function App({ signedIn, externalEnabled }) {
   return (
     <Context.Provider value={ctx}>
       <div
+        data-theme={theme}
         className={
           "app " + (mobile ? "shown " : "") + (compact ? "compact" : "")
         }
-        style={
-          profile
-            ? { "--green": company.accent, "--pale": company.accent + "12" }
-            : undefined
-        }
+        style={{
+          "--green": studioConfig.branding.accent || company.accent,
+          "--pale": (studioConfig.branding.accent || company.accent) + "12",
+        }}
       >
         <a className="skiplink" href="#main-content">Skip to content</a>
         {mobile && (
@@ -538,7 +572,10 @@ export default function App({ signedIn, externalEnabled }) {
         <aside>
           <div className="logo">
             <button onClick={() => go("Dashboard")}>
-              <img alt="Priority Ads Agency" src="/logo.png" />
+              <img
+                alt={studioConfig.branding.companyName || company.name}
+                src={studioConfig.branding.logoUrl || "/logo.png"}
+              />
             </button>
             <button
               className="icon mobileonly"
@@ -559,27 +596,47 @@ export default function App({ signedIn, externalEnabled }) {
             <ChevronsUpDown size={15} />
           </button>
           <nav aria-label="Main navigation">
-            {menu.map(([label, links]) => (
-              <div key={label} className="navgroup">
-                <h3>{label}</h3>
-                {links
-                  .filter(([n]) => n !== "CRM Studio" || user.owner)
-                  .map(([n, Icon]) => (
-                    <button
-                      key={n}
-                      className={n === page ? "current" : ""}
-                      aria-current={n === page ? "page" : undefined}
-                      onClick={() => go(n)}
-                    >
-                      <Icon size={19} />
-                      {n}
-                      {n === "Inbox" && unread > 0 && (
-                        <span className="badge">{unread}</span>
-                      )}
-                    </button>
-                  ))}
-              </div>
-            ))}
+            {menu.map(([label, links]) => {
+              const modKey = {
+                Leads: "leads",
+                Pipeline: "pipeline",
+                Workflows: "workflows",
+                Tasks: "tasks",
+                Calls: "calls",
+                Inbox: "inbox",
+                "Social planner": "social",
+                Reports: "reports",
+              };
+              const visibleLinks = links.filter(([n]) => {
+                if (n === "CRM Studio") return user.owner;
+                const k = modKey[n];
+                return !k || studioConfig.modules?.[k]?.enabled !== false;
+              });
+              if (!visibleLinks.length) return null;
+              return (
+                <div key={label} className="navgroup">
+                  <h3>{label}</h3>
+                  {visibleLinks.map(([n, Icon]) => {
+                    const k = modKey[n];
+                    const display = (k && studioConfig.modules?.[k]?.label) || n;
+                    return (
+                      <button
+                        key={n}
+                        className={n === page ? "current" : ""}
+                        aria-current={n === page ? "page" : undefined}
+                        onClick={() => go(n)}
+                      >
+                        <Icon size={19} />
+                        {display}
+                        {n === "Inbox" && unread > 0 && (
+                          <span className="badge">{unread}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
           </nav>
           <button className="account" onClick={() => open("workspace")}>
             <Avatar name={user.name} />
@@ -619,12 +676,20 @@ export default function App({ signedIn, externalEnabled }) {
               <kbd>Ctrl K</kbd>
             </button>
             <button
+              className="icon"
+              aria-label="Toggle theme"
+              title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              onClick={ctx.toggleTheme}
+            >
+              {theme === "dark" ? "☀️" : "🌙"}
+            </button>
+            <button
               className="icon bell"
               aria-label="Notifications"
               onClick={() => open("alerts")}
             >
               <Bell size={20} />
-              {alerts > 0 && <i />}
+              {(alerts > 0 || notifications.some((n) => !n.read)) && <i />}
             </button>
             <span className="vline" />
             <button

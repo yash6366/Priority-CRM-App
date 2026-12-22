@@ -30,6 +30,21 @@ class CrmData(val all:List<JSONObject>) {
     val workitems=kind("workitem")
     val members=kind("member").sortedBy{it.optString("name")}
     val profile=byId[BUSINESS_ID]?.optJSONObject("config")
+    val studioConfig=byId[STUDIO_CONFIG_ID]?.optJSONObject("config")
+    val notifications=kind("notification").sortedByDescending{it.optLong("created")}
+    val studioStages:List<String> = run{
+        val arr=studioConfig?.optJSONArray("pipelines")?.optJSONObject(0)?.optJSONArray("stages")
+        if(arr!=null && arr.length()>0) (0 until arr.length()).mapNotNull{arr.optJSONObject(it)?.optString("name")?.takeIf{s->s.isNotBlank()}}
+        else listOf("New","Contacted","Qualified","Proposal","Won","Lost")
+    }
+    val leadCustomFields:List<JSONObject> = run{
+        val arr=studioConfig?.optJSONArray("leadFields")
+        if(arr!=null) (0 until arr.length()).mapNotNull{arr.optJSONObject(it)} else emptyList()
+    }
+    fun isModuleEnabled(key:String):Boolean{
+        val m=studioConfig?.optJSONObject("modules")?.optJSONObject(key)?:return true
+        return m.optBoolean("enabled",true)
+    }
     val ownerName=profile?.optString("owner")?.takeIf{it.isNotBlank()}?:"Owner"
     /** Assignable people: "me" is the business owner (same convention as the web app). */
     val owners:List<Pair<String,String>> = listOf("me" to ownerName)+members.filter{it.optBoolean("enabled")}.map{it.optString("id") to it.optString("name")}
@@ -37,7 +52,7 @@ class CrmData(val all:List<JSONObject>) {
     fun leadName(id:String)=byId[id]?.optString("name")?.takeIf{it.isNotBlank()}
     data class Thread(val lead:JSONObject,val last:JSONObject,val unread:Boolean)
     val threads=leads.mapNotNull{l->messages[l.optString("id")]?.firstOrNull()?.let{m->Thread(l,m,m.optString("dir")=="in"&&m.optLong("created")>l.optLong("readAt"))}}.sortedByDescending{it.last.optLong("created")}
-    companion object { const val BUSINESS_ID="priority_business_profile"; val EMPTY=CrmData(emptyList()) }
+    companion object { const val BUSINESS_ID="priority_business_profile"; const val STUDIO_CONFIG_ID="priority_studio_config"; val EMPTY=CrmData(emptyList()) }
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

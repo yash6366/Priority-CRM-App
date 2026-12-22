@@ -20840,6 +20840,389 @@ import { readFile as readFile3 } from "node:fs/promises";
 import { join as join3 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
+// app/config-studio.mjs
+var STUDIO_CONFIG_ID = "priority_studio_config";
+var CUSTOM_FIELD_TYPES = [
+  "Text",
+  "Number",
+  "Currency",
+  "Email",
+  "Phone",
+  "Date",
+  "DateTime",
+  "Dropdown",
+  "MultiSelect",
+  "Checkbox",
+  "File",
+  "Notes"
+];
+var MODULE_CATALOG = [
+  { key: "leads", label: "Leads", order: 1, dependsOn: [] },
+  { key: "pipeline", label: "Pipeline", order: 2, dependsOn: ["leads"] },
+  { key: "workflows", label: "Workflows", order: 3, dependsOn: [] },
+  { key: "tasks", label: "Tasks", order: 4, dependsOn: [] },
+  { key: "calls", label: "Calls", order: 5, dependsOn: [] },
+  { key: "inbox", label: "Inbox", order: 6, dependsOn: ["leads"] },
+  { key: "social", label: "Social planner", order: 7, dependsOn: [] },
+  { key: "reports", label: "Reports", order: 8, dependsOn: [] },
+  { key: "ai", label: "AI assistant", order: 9, dependsOn: [] }
+];
+var DASHBOARD_WIDGETS = [
+  { id: "sales_performance", title: "Sales performance" },
+  { id: "lead_conversion", title: "Lead conversion" },
+  { id: "employee_activity", title: "Employee activity" },
+  { id: "followup_metrics", title: "Follow-up metrics" },
+  { id: "task_completion", title: "Task completion" },
+  { id: "pipeline_summary", title: "Pipeline summary" }
+];
+var DEFAULT_PIPELINE_STAGES = [
+  { id: "new", name: "New", color: "#3755bc", order: 1, requiredFields: [], allowedRoles: [] },
+  { id: "contacted", name: "Contacted", color: "#136782", order: 2, requiredFields: [], allowedRoles: [] },
+  { id: "qualified", name: "Qualified", color: "#8248ba", order: 3, requiredFields: [], allowedRoles: [] },
+  { id: "proposal", name: "Proposal", color: "#ae5331", order: 4, requiredFields: [], allowedRoles: [] },
+  { id: "won", name: "Won", color: "#057861", order: 5, requiredFields: [], allowedRoles: [] },
+  { id: "lost", name: "Lost", color: "#6b7280", order: 6, requiredFields: [], allowedRoles: [] }
+];
+var fullModFlags = () => ({ create: true, read: true, edit: true, delete: true, export: true });
+var allowModFlags = (...allowed) => ({
+  create: allowed.includes("create"),
+  read: allowed.includes("read"),
+  edit: allowed.includes("edit"),
+  delete: allowed.includes("delete"),
+  export: allowed.includes("export")
+});
+var defaultRoleModules = (scopeOrRole = "Sales") => {
+  if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || scopeOrRole === "all") {
+    return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullModFlags(), inbox: fullModFlags(), social: fullModFlags(), workflows: fullModFlags() };
+  }
+  if (scopeOrRole === "Social media") {
+    return {
+      leads: allowModFlags("read"),
+      tasks: allowModFlags("create", "read", "edit"),
+      calls: allowModFlags("read"),
+      inbox: allowModFlags("create", "read", "edit"),
+      social: allowModFlags("create", "read", "edit"),
+      workflows: allowModFlags("read")
+    };
+  }
+  return {
+    leads: allowModFlags("create", "read", "edit"),
+    tasks: allowModFlags("create", "read", "edit"),
+    calls: allowModFlags("create", "read", "edit"),
+    inbox: allowModFlags("create", "read", "edit"),
+    social: allowModFlags("read"),
+    workflows: allowModFlags("create", "read", "edit")
+  };
+};
+function defaultStudioConfig() {
+  return {
+    version: 1,
+    industry: "digital-marketing",
+    branding: {
+      companyName: "Priority Ads Agency",
+      appName: "Priority CRM",
+      accent: "#057861",
+      secondaryColor: "#3755bc",
+      logoUrl: "",
+      faviconUrl: "",
+      loginTagline: "Customer relationships, calls, and workflows in one workspace.",
+      contactEmail: "",
+      contactPhone: "",
+      contactAddress: "",
+      customDomain: "",
+      themeDefault: "light"
+    },
+    modules: Object.fromEntries(
+      MODULE_CATALOG.map((m) => [
+        m.key,
+        { enabled: true, label: m.label, order: m.order, dependsOn: [...m.dependsOn] }
+      ])
+    ),
+    leadFields: [
+      {
+        key: "cf_source_detail",
+        label: "Campaign / Source Detail",
+        type: "Text",
+        required: false,
+        order: 1,
+        section: "Qualification",
+        options: [],
+        placeholder: "e.g. Meta Lead Form - Q4"
+      },
+      {
+        key: "cf_monthly_budget",
+        label: "Monthly Budget",
+        type: "Currency",
+        required: false,
+        order: 2,
+        section: "Qualification",
+        options: [],
+        placeholder: "50000"
+      }
+    ],
+    pipelines: [
+      {
+        id: "default",
+        name: "Primary Sales Pipeline",
+        stages: DEFAULT_PIPELINE_STAGES.map((s) => ({ ...s }))
+      }
+    ],
+    roles: [
+      { id: "role_owner", name: "Owner", scope: "all", system: true, modules: defaultRoleModules("Owner") },
+      { id: "role_manager", name: "Manager", scope: "all", system: true, modules: defaultRoleModules("Manager") },
+      { id: "role_sales", name: "Sales", scope: "own", system: true, modules: defaultRoleModules("Sales") },
+      { id: "role_social", name: "Social media", scope: "own", system: true, modules: defaultRoleModules("Social media") }
+    ],
+    dashboard: {
+      defaultPeriod: "30d",
+      widgets: DASHBOARD_WIDGETS.map((w, idx) => ({
+        id: w.id,
+        title: w.title,
+        enabled: true,
+        order: idx + 1,
+        roles: []
+      }))
+    },
+    automations: [
+      {
+        id: "auto_welcome_task",
+        name: "Create follow-up task on new lead",
+        enabled: false,
+        trigger: "lead_created",
+        conditionStage: "",
+        conditionService: "",
+        action: "create_task",
+        actionTarget: "",
+        actionText: "Initial discovery call",
+        delayMinutes: 60
+      }
+    ],
+    notifications: {
+      leadAssigned: true,
+      followupDue: true,
+      taskAssigned: true,
+      stageChanged: true
+    },
+    security: {
+      retentionDays: 365,
+      requireRecordingConsent: true
+    }
+  };
+}
+function resolveModules(rawModules = {}) {
+  const base2 = defaultStudioConfig().modules;
+  const out = {};
+  for (const m of MODULE_CATALOG) {
+    const incoming = rawModules[m.key] || {};
+    out[m.key] = {
+      enabled: incoming.enabled !== false,
+      label: typeof incoming.label === "string" && incoming.label.trim() ? incoming.label.trim().slice(0, 40) : m.label,
+      order: Number.isFinite(Number(incoming.order)) ? Number(incoming.order) : m.order,
+      dependsOn: [...m.dependsOn]
+    };
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const m of MODULE_CATALOG) {
+      if (out[m.key].enabled && m.dependsOn.some((dep) => !out[dep]?.enabled)) {
+        out[m.key].enabled = false;
+        changed = true;
+      }
+    }
+  }
+  return out;
+}
+var cleanStr = (v, max = 160) => typeof v === "string" ? v.trim().slice(0, max) : "";
+var safeColor = (v, fallback) => /^#[0-9a-fA-F]{6}$/.test(String(v || "")) ? String(v) : fallback;
+function normalizeStudioConfig(raw) {
+  const def = defaultStudioConfig();
+  if (!raw || typeof raw !== "object") return def;
+  const b = raw.branding && typeof raw.branding === "object" ? raw.branding : {};
+  const branding = {
+    companyName: cleanStr(b.companyName, 80) || def.branding.companyName,
+    appName: cleanStr(b.appName, 40) || def.branding.appName,
+    accent: safeColor(b.accent, def.branding.accent),
+    secondaryColor: safeColor(b.secondaryColor, def.branding.secondaryColor),
+    logoUrl: cleanStr(b.logoUrl, 500),
+    faviconUrl: cleanStr(b.faviconUrl, 500),
+    loginTagline: cleanStr(b.loginTagline, 180) || def.branding.loginTagline,
+    contactEmail: cleanStr(b.contactEmail, 120),
+    contactPhone: cleanStr(b.contactPhone, 40),
+    contactAddress: cleanStr(b.contactAddress, 220),
+    customDomain: cleanStr(b.customDomain, 120),
+    themeDefault: b.themeDefault === "dark" ? "dark" : "light"
+  };
+  const modules2 = resolveModules(raw.modules);
+  const rawFields = Array.isArray(raw.leadFields) ? raw.leadFields : def.leadFields;
+  const seenKeys = /* @__PURE__ */ new Set();
+  const leadFields = [];
+  for (let i = 0; i < Math.min(rawFields.length, 40); i++) {
+    const f = rawFields[i];
+    if (!f || typeof f !== "object") continue;
+    const key = cleanStr(f.key, 48).replace(/[^a-zA-Z0-9_]/g, "");
+    const label = cleanStr(f.label, 60);
+    if (!key || !label || seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    const type = CUSTOM_FIELD_TYPES.includes(f.type) ? f.type : "Text";
+    const options = Array.isArray(f.options) ? f.options.map((o) => cleanStr(o, 60)).filter(Boolean).slice(0, 40) : [];
+    leadFields.push({
+      key,
+      label,
+      type,
+      required: f.required === true,
+      order: Number.isFinite(Number(f.order)) ? Number(f.order) : i + 1,
+      section: cleanStr(f.section, 40) || "Custom fields",
+      options,
+      placeholder: cleanStr(f.placeholder, 80),
+      pattern: cleanStr(f.pattern, 120)
+    });
+  }
+  leadFields.sort((a, z2) => a.order - z2.order);
+  const rawPipelines = Array.isArray(raw.pipelines) && raw.pipelines.length ? raw.pipelines : def.pipelines;
+  const pipelines = rawPipelines.slice(0, 10).map((p, pi) => {
+    const stagesIn = Array.isArray(p.stages) && p.stages.length >= 2 ? p.stages : DEFAULT_PIPELINE_STAGES;
+    const stages = stagesIn.slice(0, 15).map((s, si) => ({
+      id: cleanStr(s.id, 40) || `stage_${si + 1}`,
+      name: cleanStr(s.name, 40) || `Stage ${si + 1}`,
+      color: safeColor(s.color, "#057861"),
+      order: Number.isFinite(Number(s.order)) ? Number(s.order) : si + 1,
+      requiredFields: Array.isArray(s.requiredFields) ? s.requiredFields.map((x) => cleanStr(x, 48)).filter(Boolean) : [],
+      allowedRoles: Array.isArray(s.allowedRoles) ? s.allowedRoles.map((x) => cleanStr(x, 40)).filter(Boolean) : []
+    }));
+    stages.sort((a, z2) => a.order - z2.order);
+    return {
+      id: cleanStr(p.id, 40) || `pipeline_${pi + 1}`,
+      name: cleanStr(p.name, 60) || "Pipeline",
+      stages
+    };
+  });
+  const accessMods = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
+  const roles = Array.isArray(raw.roles) && raw.roles.length ? raw.roles.slice(0, 20).map((r, ri) => {
+    const name = cleanStr(r.name, 40) || "Role";
+    const scope = name === "Owner" ? "all" : ["own", "team", "all"].includes(r.scope) ? r.scope : "own";
+    const baseMods = defaultRoleModules(name === "Owner" || name === "Manager" ? "Manager" : name);
+    const mods = {};
+    for (const m of accessMods) {
+      const srcM = r.modules?.[m];
+      if (name === "Owner") {
+        mods[m] = fullModFlags();
+      } else if (srcM && typeof srcM === "object") {
+        const read = srcM.read !== false;
+        mods[m] = {
+          read,
+          create: read && srcM.create === true,
+          edit: read && srcM.edit === true,
+          delete: read && srcM.delete === true,
+          export: read && srcM.export === true
+        };
+      } else {
+        mods[m] = baseMods[m];
+      }
+    }
+    return {
+      id: cleanStr(r.id, 40) || `role_${ri + 1}`,
+      name,
+      scope,
+      system: r.system === true || ["Owner", "Manager", "Sales", "Social media"].includes(name),
+      modules: mods
+    };
+  }) : def.roles;
+  const dashIn = raw.dashboard && typeof raw.dashboard === "object" ? raw.dashboard : def.dashboard;
+  const widgetsIn = Array.isArray(dashIn.widgets) && dashIn.widgets.length ? dashIn.widgets : def.dashboard.widgets;
+  const dashboard = {
+    defaultPeriod: ["7d", "30d", "90d"].includes(dashIn.defaultPeriod) ? dashIn.defaultPeriod : "30d",
+    widgets: widgetsIn.slice(0, 20).map((w, wi) => ({
+      id: cleanStr(w.id, 40) || `widget_${wi}`,
+      title: cleanStr(w.title, 60) || "Widget",
+      enabled: w.enabled !== false,
+      order: Number.isFinite(Number(w.order)) ? Number(w.order) : wi + 1,
+      roles: Array.isArray(w.roles) ? w.roles.map((x) => cleanStr(x, 40)).filter(Boolean) : []
+    }))
+  };
+  const autosIn = Array.isArray(raw.automations) ? raw.automations : def.automations;
+  const automations = autosIn.slice(0, 30).map((a, ai2) => ({
+    id: cleanStr(a.id, 48) || `auto_${ai2 + 1}`,
+    name: cleanStr(a.name, 80) || `Rule ${ai2 + 1}`,
+    enabled: a.enabled === true,
+    trigger: ["lead_created", "stage_changed", "task_overdue", "call_logged"].includes(a.trigger) ? a.trigger : "lead_created",
+    conditionStage: cleanStr(a.conditionStage, 40),
+    conditionService: cleanStr(a.conditionService, 80),
+    action: ["assign_owner", "create_task", "set_stage", "send_notification"].includes(a.action) ? a.action : "send_notification",
+    actionTarget: cleanStr(a.actionTarget, 80),
+    actionText: cleanStr(a.actionText, 240),
+    delayMinutes: Math.max(0, Math.min(43200, Number(a.delayMinutes) || 0))
+  }));
+  const notifIn = raw.notifications && typeof raw.notifications === "object" ? raw.notifications : {};
+  const notifications = {
+    leadAssigned: notifIn.leadAssigned !== false,
+    followupDue: notifIn.followupDue !== false,
+    taskAssigned: notifIn.taskAssigned !== false,
+    stageChanged: notifIn.stageChanged !== false
+  };
+  const secIn = raw.security && typeof raw.security === "object" ? raw.security : {};
+  const security = {
+    retentionDays: Math.max(30, Math.min(3650, Number(secIn.retentionDays) || 365)),
+    requireRecordingConsent: secIn.requireRecordingConsent !== false
+  };
+  return {
+    version: Number(raw.version) || 1,
+    industry: cleanStr(raw.industry, 40) || "digital-marketing",
+    branding,
+    modules: modules2,
+    leadFields,
+    pipelines,
+    roles,
+    dashboard,
+    automations,
+    notifications,
+    security
+  };
+}
+function validateCustomFields(customValues = {}, fieldDefs = []) {
+  const out = {};
+  const src = customValues && typeof customValues === "object" ? customValues : {};
+  for (const f of fieldDefs) {
+    const raw = src[f.key];
+    if (f.type === "Checkbox") {
+      const val = raw === true || raw === "true" || raw === "1";
+      if (f.required && !val) throw Error(`${f.label} must be checked.`);
+      out[f.key] = val;
+      continue;
+    }
+    if (f.type === "MultiSelect") {
+      const arr = Array.isArray(raw) ? raw.map((x) => cleanStr(x, 80)).filter(Boolean) : typeof raw === "string" && raw.trim() ? raw.split(",").map((x) => x.trim()).filter(Boolean) : [];
+      if (f.required && !arr.length) throw Error(`${f.label} is required.`);
+      if (f.options?.length && arr.some((v) => !f.options.includes(v))) {
+        throw Error(`Choose valid options for ${f.label}.`);
+      }
+      out[f.key] = arr;
+      continue;
+    }
+    const str2 = raw == null ? "" : String(raw).trim();
+    if (f.required && !str2) throw Error(`${f.label} is required.`);
+    if (str2) {
+      if (str2.length > (f.type === "Notes" ? 2400 : 300)) {
+        throw Error(`${f.label} is too long.`);
+      }
+      if ((f.type === "Number" || f.type === "Currency") && !Number.isFinite(Number(str2))) {
+        throw Error(`${f.label} must be a valid number.`);
+      }
+      if (f.type === "Email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str2)) {
+        throw Error(`${f.label} must be a valid email address.`);
+      }
+      if (f.type === "Phone" && !/^\d{7,15}$/.test(str2.replace(/\D/g, ""))) {
+        throw Error(`${f.label} must be a valid phone number.`);
+      }
+      if (f.type === "Dropdown" && f.options?.length && !f.options.includes(str2)) {
+        throw Error(`Choose a valid option for ${f.label}.`);
+      }
+    }
+    out[f.key] = str2;
+  }
+  return out;
+}
+
 // server/studio.mjs
 var valid = (fn, ...args) => {
   try {
@@ -20861,7 +21244,7 @@ async function studio({
 }) {
   const r = x.data;
   check2(
-    r && ["blueprint", "workflow", "workitem", "profile"].includes(r.kind),
+    r && ["blueprint", "workflow", "workitem", "profile", "studio_config"].includes(r.kind),
     "Choose a workflow or record."
   );
   const design = r.kind !== "workitem";
@@ -20869,6 +21252,10 @@ async function studio({
   check2(
     r.kind === "profile" === (r.id === businessId),
     "Invalid workspace profile."
+  );
+  check2(
+    r.kind === "studio_config" === (r.id === STUDIO_CONFIG_ID),
+    "Invalid configuration studio record."
   );
   const old = await find(r.id);
   check2(
@@ -20890,6 +21277,8 @@ async function studio({
   if (old) row.rev = old.rev;
   if (r.kind === "profile") {
     row.config = valid(businessProfile, r.config);
+  } else if (r.kind === "studio_config") {
+    row.config = normalizeStudioConfig(r.config);
   } else if (design) {
     check2(
       !old || r.kind === "blueprint",
@@ -21458,6 +21847,334 @@ async function voice({
   return save({ ...d, brief, reviewed: false }, "Generated call brief", [done]);
 }
 
+// server/automations.mjs
+async function runAutomations({
+  trigger,
+  record: record2,
+  previous,
+  actorEmail,
+  now,
+  find,
+  insert,
+  update,
+  stmt
+}) {
+  if (!record2 || !trigger) return [];
+  const cfgRow = await find(STUDIO_CONFIG_ID);
+  const cfg = cfgRow?.kind === "studio_config" ? cfgRow.config : defaultStudioConfig();
+  const rules = Array.isArray(cfg.automations) ? cfg.automations : [];
+  const notifPrefs = cfg.notifications || {};
+  const executed = [];
+  const queries = [];
+  const createdRecords = [];
+  if (trigger === "lead_created" && notifPrefs.leadAssigned && record2.owner && record2.owner !== "me") {
+    const nRec = {
+      id: "notif_" + crypto.randomUUID(),
+      kind: "notification",
+      recipient: record2.owner,
+      title: "New lead assigned",
+      body: `${record2.name} (${record2.service}) was assigned to you.`,
+      linkKind: "lead",
+      linkId: record2.id,
+      read: false,
+      created: now
+    };
+    queries.push(insert(nRec));
+    createdRecords.push({ ...nRec, rev: 1 });
+  } else if (trigger === "stage_changed" && notifPrefs.stageChanged && record2.owner && record2.owner !== "me" && previous?.stage !== record2.stage) {
+    const nRec = {
+      id: "notif_" + crypto.randomUUID(),
+      kind: "notification",
+      recipient: record2.owner,
+      title: "Lead stage updated",
+      body: `${record2.name} moved from ${previous?.stage || "New"} to ${record2.stage}.`,
+      linkKind: "lead",
+      linkId: record2.id,
+      read: false,
+      created: now
+    };
+    queries.push(insert(nRec));
+    createdRecords.push({ ...nRec, rev: 1 });
+  }
+  for (const rule of rules) {
+    if (!rule?.enabled || rule.trigger !== trigger) continue;
+    if (rule.conditionStage && record2.stage !== rule.conditionStage) continue;
+    if (rule.conditionService && record2.service !== rule.conditionService) continue;
+    const rev = record2.rev || 1;
+    const dedupeKey = `${rule.id}:${record2.id}:${trigger}:${rev}`;
+    const runId = "run_" + crypto.randomUUID();
+    let detail = "";
+    let status = "ok";
+    try {
+      const res = await stmt(
+        "INSERT OR IGNORE INTO automation_runs(id,rule_id,record_id,dedupe_key,status,detail,executed_at) VALUES(?,?,?,?,?,?,?)",
+        runId,
+        rule.id,
+        record2.id,
+        dedupeKey,
+        "running",
+        "",
+        now
+      ).run();
+      if (!res?.meta?.changes) continue;
+      if (rule.action === "create_task" && (record2.kind === "lead" || record2.lead)) {
+        const leadId = record2.kind === "lead" ? record2.id : record2.lead;
+        const ownerId = rule.actionTarget || record2.owner || "me";
+        const due = now + Math.max(1, Number(rule.delayMinutes) || 60) * 6e4;
+        const tRec = {
+          id: "task_" + crypto.randomUUID(),
+          kind: "task",
+          title: rule.actionText || `Follow up: ${record2.name || "Lead"}`,
+          due,
+          done: false,
+          lead: leadId,
+          owner: ownerId,
+          created: now,
+          updated: now
+        };
+        queries.push(insert(tRec));
+        createdRecords.push({ ...tRec, rev: 1 });
+        detail = `Created task for ${ownerId}`;
+      } else if (rule.action === "assign_owner" && record2.kind === "lead" && rule.actionTarget) {
+        if (record2.owner !== rule.actionTarget) {
+          queries.push(
+            update({
+              ...record2,
+              owner: rule.actionTarget,
+              updated: now
+            })
+          );
+          detail = `Assigned owner to ${rule.actionTarget}`;
+        } else {
+          detail = "Owner already matched";
+        }
+      } else if (rule.action === "set_stage" && record2.kind === "lead" && rule.actionTarget) {
+        if (record2.stage !== rule.actionTarget) {
+          queries.push(
+            update({
+              ...record2,
+              stage: rule.actionTarget,
+              updated: now
+            })
+          );
+          detail = `Updated stage to ${rule.actionTarget}`;
+        } else {
+          detail = "Stage already matched";
+        }
+      } else if (rule.action === "send_notification") {
+        const recipient = rule.actionTarget || record2.owner || "me";
+        queries.push(
+          insert({
+            id: "notif_" + crypto.randomUUID(),
+            kind: "notification",
+            recipient,
+            title: rule.name || "Automation alert",
+            body: rule.actionText || `Rule triggered for ${record2.name || record2.id} by ${actorEmail}.`,
+            linkKind: record2.kind,
+            linkId: record2.id,
+            read: false,
+            created: now
+          })
+        );
+        detail = `Notified ${recipient}`;
+      }
+      await stmt(
+        "UPDATE automation_runs SET status=?, detail=? WHERE id=?",
+        status,
+        detail,
+        runId
+      ).run();
+      executed.push({ id: runId, ruleId: rule.id, status, detail });
+    } catch (err) {
+      status = "error";
+      detail = String(err?.message || "Automation error").slice(0, 200);
+      await stmt(
+        "UPDATE automation_runs SET status=?, detail=? WHERE id=?",
+        status,
+        detail,
+        runId
+      ).run();
+      executed.push({ id: runId, ruleId: rule.id, status, detail });
+    }
+  }
+  for (const q of queries) {
+    await q.run();
+  }
+  return { executed, createdRecords };
+}
+
+// server/ai-features.mjs
+var summarySchema = external_exports.object({
+  requirements: external_exports.string().trim().max(1200),
+  history: external_exports.string().trim().max(1200),
+  objections: external_exports.string().trim().max(1200),
+  discussionPoints: external_exports.string().trim().max(1200),
+  pendingActions: external_exports.string().trim().max(1200),
+  nextSteps: external_exports.string().trim().max(1200)
+});
+var followupSchema = external_exports.object({
+  message: external_exports.string().trim().max(1800),
+  suggestedTiming: external_exports.string().trim().max(200),
+  nextAction: external_exports.string().trim().max(400)
+});
+async function callGatewayOrOpenAI(env, systemPrompt, userPrompt) {
+  const gateway = env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN;
+  const key = gateway ? env.NEON_AI_GATEWAY_TOKEN : env.OPENAI_API_KEY;
+  check2(key, "Configure Neon AI Gateway or OpenAI API key to use AI insights.");
+  const url2 = gateway ? `${env.NEON_AI_GATEWAY_BASE_URL.replace(/\/+$/, "")}/responses` : "https://api.openai.com/v1/responses";
+  const model = gateway ? env.NEON_AI_GATEWAY_MODEL || "gpt-4o-mini" : "gpt-4o-mini";
+  const res = await fetch(url2, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model,
+      input: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt }
+      ]
+    })
+  });
+  check2(res.ok, "AI provider could not process this request.");
+  const body3 = await res.json();
+  return body3.output_text || body3.output?.flatMap((x) => x.content || []).find((x) => x.text)?.text || "";
+}
+function tryJson(text2) {
+  const m = String(text2 || "").match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try {
+    return JSON.parse(m[0]);
+  } catch {
+    return null;
+  }
+}
+async function handleAi({ x, env, all, find, gate, audit, now, owner }) {
+  const { action } = x;
+  const aiConfigured = Boolean(
+    env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN || env.OPENAI_API_KEY
+  );
+  if (action === "summarize_lead") {
+    const lead = await find(x.leadId);
+    check2(lead?.kind === "lead" && gate.visible(lead), "Lead not found or outside your access.");
+    const notes = (await all("SELECT * FROM records WHERE kind='note'")).map((r) => JSON.parse(r.data)).filter((n) => n.lead === lead.id);
+    const msgs = (await all("SELECT * FROM records WHERE kind='msg'")).map((r) => JSON.parse(r.data)).filter((m) => m.lead === lead.id);
+    const calls = (await all("SELECT * FROM records WHERE kind='call'")).map((r) => JSON.parse(r.data)).filter((c) => c.lead === lead.id);
+    const tasks = (await all("SELECT * FROM records WHERE kind='task'")).map((r) => JSON.parse(r.data)).filter((t) => t.lead === lead.id && !t.done);
+    if (!aiConfigured) {
+      return {
+        source: "context",
+        summary: {
+          requirements: `${lead.service} (Stage: ${lead.stage}, Est. value: ${lead.value || 0})`,
+          history: `${msgs.length} messages, ${calls.length} calls, ${notes.length} notes recorded.`,
+          objections: notes.slice(-3).map((n) => n.body).join(" | ") || "No objections logged yet.",
+          discussionPoints: msgs.slice(-3).map((m) => m.body).join(" | ") || "No recent messages.",
+          pendingActions: tasks.map((t) => t.title).join(", ") || "No open tasks.",
+          nextSteps: lead.stage === "New" ? "Schedule initial discovery call." : "Follow up on pending proposal/requirements."
+        }
+      };
+    }
+    const contextText = JSON.stringify({
+      lead: { name: lead.name, company: lead.company, service: lead.service, stage: lead.stage, value: lead.value },
+      notes: notes.slice(-8).map((n) => n.body),
+      messages: msgs.slice(-12).map((m) => `${m.dir}: ${m.body}`),
+      calls: calls.slice(-5).map((c) => `${c.direction} (${c.outcome}): ${c.note}`),
+      openTasks: tasks.map((t) => t.title)
+    });
+    const raw = await callGatewayOrOpenAI(
+      env,
+      "Return ONLY valid JSON with keys: requirements, history, objections, discussionPoints, pendingActions, nextSteps. Keep each concise and grounded in the provided CRM data.",
+      contextText
+    );
+    const parsed = summarySchema.safeParse(tryJson(raw));
+    check2(parsed.success, "Could not parse AI conversation summary.");
+    await audit(`AI summarized lead ${lead.name}`).run();
+    return { source: "ai", summary: parsed.data };
+  }
+  if (action === "suggest_followup") {
+    const lead = await find(x.leadId);
+    check2(lead?.kind === "lead" && gate.visible(lead), "Lead not found or outside your access.");
+    const msgs = (await all("SELECT * FROM records WHERE kind='msg'")).map((r) => JSON.parse(r.data)).filter((m) => m.lead === lead.id);
+    const notes = (await all("SELECT * FROM records WHERE kind='note'")).map((r) => JSON.parse(r.data)).filter((n) => n.lead === lead.id);
+    if (!aiConfigured) {
+      return {
+        source: "context",
+        suggestion: {
+          message: `Hi ${lead.name}, following up on your ${lead.service} enquiry. Let me know a convenient time to connect this week.`,
+          suggestedTiming: "Within 24 hours (10:00 AM - 12:00 PM)",
+          nextAction: `Send message and update ${lead.stage} status.`
+        }
+      };
+    }
+    const raw = await callGatewayOrOpenAI(
+      env,
+      "Return ONLY valid JSON with keys: message, suggestedTiming, nextAction. Draft a polite, editable follow-up message grounded in the customer context.",
+      JSON.stringify({
+        lead: { name: lead.name, service: lead.service, stage: lead.stage },
+        recentMessages: msgs.slice(-8).map((m) => `${m.dir}: ${m.body}`),
+        recentNotes: notes.slice(-5).map((n) => n.body)
+      })
+    );
+    const parsed = followupSchema.safeParse(tryJson(raw));
+    check2(parsed.success, "Could not parse AI follow-up suggestion.");
+    await audit(`AI suggested follow-up for ${lead.name}`).run();
+    return { source: "ai", suggestion: parsed.data };
+  }
+  if (action === "translate_transcript") {
+    const text2 = String(x.transcript || "").trim();
+    const targetLanguage = String(x.targetLanguage || "English").trim().slice(0, 32);
+    check2(text2.length > 0 && text2.length <= 12e3, "Provide a valid transcript to translate.");
+    check2(aiConfigured, "Configure Neon AI Gateway or OpenAI API key to translate transcripts.");
+    const translation = await callGatewayOrOpenAI(
+      env,
+      `Translate the following customer call transcript into ${targetLanguage}. Preserve speaker intent and mixed-language context accurately. Return plain translated text only.`,
+      text2
+    );
+    await audit(`AI translated transcript to ${targetLanguage}`).run();
+    return { original: text2, targetLanguage, translation: translation.trim() };
+  }
+  if (action === "employee_insights") {
+    check2(owner || gate.access.scope === "all", "Manager or owner access required for team performance insights.");
+    const leads = (await all("SELECT * FROM records WHERE kind='lead'")).map((r) => JSON.parse(r.data));
+    const tasks = (await all("SELECT * FROM records WHERE kind='task'")).map((r) => JSON.parse(r.data));
+    const calls = (await all("SELECT * FROM records WHERE kind='call'")).map((r) => JSON.parse(r.data));
+    const members2 = (await all("SELECT * FROM records WHERE kind='member'")).map((r) => JSON.parse(r.data));
+    const metrics = members2.map((m) => {
+      const mLeads = leads.filter((l) => l.owner === m.id);
+      const won = mLeads.filter((l) => l.stage === "Won").length;
+      const mTasks = tasks.filter((t) => t.owner === m.id);
+      const doneTasks = mTasks.filter((t) => t.done).length;
+      const mCalls = calls.filter((c) => c.agent === m.name || c.loggedBy === m.id);
+      return {
+        memberId: m.id,
+        name: m.name,
+        role: m.role,
+        leadsCount: mLeads.length,
+        wonCount: won,
+        conversionRate: mLeads.length ? Math.round(won / mLeads.length * 100) : 0,
+        callsCompleted: mCalls.length,
+        tasksTotal: mTasks.length,
+        tasksCompleted: doneTasks,
+        taskCompletionRate: mTasks.length ? Math.round(doneTasks / mTasks.length * 100) : 0
+      };
+    });
+    let coaching = "Review conversion and follow-up completion trends in 1-on-1 coaching sessions. AI insights are advisory only.";
+    if (aiConfigured && metrics.length) {
+      try {
+        coaching = await callGatewayOrOpenAI(
+          env,
+          "Provide 3 brief, constructive, advisory coaching suggestions for the sales team based on these metrics. Never recommend automated firing or disciplinary action.",
+          JSON.stringify(metrics)
+        );
+      } catch {
+      }
+    }
+    return { metrics, coaching, advisoryOnly: true, generatedAt: now };
+  }
+  check2(false, "Unknown AI action.");
+}
+
 // server/access.mjs
 var modules = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
 var actions = ["create", "read", "edit", "delete", "export"];
@@ -21469,10 +22186,53 @@ var accessSchema = external_exports.object({
   modules: external_exports.object(Object.fromEntries(modules.map((m) => [m, flags.optional()]))).default({})
 });
 var full = () => Object.fromEntries(actions.map((a) => [a, true]));
+var allow = (...allowed) => Object.fromEntries(actions.map((a) => [a, allowed.includes(a)]));
+function defaultAccessForRole(role) {
+  if (role === "Manager") {
+    return { scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full()])) };
+  }
+  if (role === "Social media") {
+    return {
+      scope: "own",
+      team: "",
+      modules: {
+        leads: allow("read"),
+        tasks: allow("create", "read", "edit"),
+        calls: allow("read"),
+        inbox: allow("create", "read", "edit"),
+        social: allow("create", "read", "edit"),
+        workflows: allow("read")
+      }
+    };
+  }
+  return {
+    scope: "own",
+    team: "",
+    modules: {
+      leads: allow("create", "read", "edit"),
+      tasks: allow("create", "read", "edit"),
+      calls: allow("create", "read", "edit"),
+      inbox: allow("create", "read", "edit"),
+      social: allow("read"),
+      workflows: allow("create", "read", "edit")
+    }
+  };
+}
 var moduleOf = (kind) => ({ lead: "leads", note: "leads", task: "tasks", call: "calls", msg: "inbox", snippet: "inbox", post: "social", workitem: "workflows", workflow: "workflows" })[kind] || null;
-function resolve(owner, member, members2 = []) {
+function resolve(owner, member, members2 = [], studioConfig = null) {
   if (owner) return { owner: true, memberId: "me", scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full()])) };
-  const cfg = accessSchema.parse(member?.access || {});
+  const hasExplicit = !!member?.access;
+  let cfg;
+  if (hasExplicit) {
+    cfg = accessSchema.parse(member.access);
+  } else {
+    const customRole = Array.isArray(studioConfig?.roles) ? studioConfig.roles.find((r) => r.name === member?.role && r.name !== "Owner") : null;
+    if (customRole) {
+      cfg = accessSchema.parse({ scope: customRole.scope, team: "", modules: customRole.modules || {} });
+    } else {
+      cfg = defaultAccessForRole(member?.role);
+    }
+  }
   const mods = Object.fromEntries(modules.map((m) => [m, { ...full(), ...cfg.modules[m] || {} }]));
   for (const m of modules) if (!mods[m].read) for (const a of actions) mods[m][a] = false;
   const team = /* @__PURE__ */ new Set([member.id]);
@@ -21482,10 +22242,11 @@ function resolve(owner, member, members2 = []) {
   return { owner: false, memberId: member.id, scope: cfg.scope, team: cfg.team, modules: mods, teamIds: [...team] };
 }
 var describe3 = (a) => ({ scope: a.scope, team: a.team, modules: a.modules });
-function policy(a, leadOwners, userId) {
+function policy(a, leadOwners, userId, enabledModules = null) {
   const ownerInScope = (o) => a.scope === "all" || (a.scope === "own" ? o === a.memberId : a.teamIds.includes(o));
   const leadInScope = (id2) => a.scope === "all" || leadOwners.has(id2) && ownerInScope(leadOwners.get(id2));
-  const can = (module, action) => !!a.modules[module]?.[action];
+  const moduleEnabled = (m) => !enabledModules || enabledModules[m]?.enabled !== false;
+  const can = (module, action) => moduleEnabled(module) && !!a.modules[module]?.[action];
   const inScope = (r) => {
     switch (r.kind) {
       case "lead":
@@ -21500,25 +22261,28 @@ function policy(a, leadOwners, userId) {
         return leadInScope(r.lead);
       case "workitem":
         return ownerInScope(r.owner) || !!r.lead && leadInScope(r.lead);
+      case "notification":
+        return r.recipient === a.memberId || a.owner && r.recipient === "me";
       default:
         return true;
     }
   };
   const visible2 = (r) => {
     if (r.kind === "blueprint") return a.owner;
-    if (["profile", "member", "workflow"].includes(r.kind)) return true;
+    if (["profile", "studio_config", "member", "workflow"].includes(r.kind)) return true;
+    if (r.kind === "notification") return inScope(r);
     const m = moduleOf(r.kind);
     return !!m && can(m, "read") && inScope(r);
   };
   return { can, visible: visible2, inScope, ownerInScope, leadInScope };
 }
-async function load({ all, owner, member, userId }) {
+async function load({ all, owner, member, userId, studioConfig = null }) {
   const members2 = owner ? [] : (await all("SELECT id,data FROM records WHERE kind='member'")).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
-  const a = resolve(owner, member, members2);
+  const a = resolve(owner, member, members2, studioConfig);
   const leadOwners = /* @__PURE__ */ new Map();
   if (a.scope !== "all")
     for (const r of await all("SELECT id,json_extract(data,'$.owner') AS o FROM records WHERE kind='lead'")) leadOwners.set(r.id, r.o);
-  return { access: a, ...policy(a, leadOwners, userId) };
+  return { access: a, ...policy(a, leadOwners, userId, studioConfig?.modules || null) };
 }
 var deny = (ok, what = "Your access does not allow this. Ask the owner to update your permissions.") => check2(ok, what);
 
@@ -21537,13 +22301,14 @@ var schemas = {
     city: str.default(""),
     service: required2,
     channel: external_exports.enum([...networks, "Other"]),
-    stage: external_exports.enum(["New", "Contacted", "Qualified", "Proposal", "Won", "Lost"]),
+    stage: required2,
     value: external_exports.number().min(0).max(1e9),
     owner: str,
     permission: external_exports.enum(["Unknown", "Opted in", "Opted out"]),
     archived: external_exports.boolean().default(false),
     tags: str.default(""),
-    readAt: time3.optional()
+    readAt: time3.optional(),
+    custom: external_exports.record(external_exports.string(), external_exports.any()).optional()
   }),
   task: external_exports.object({
     title: required2,
@@ -21563,7 +22328,7 @@ var schemas = {
   member: external_exports.object({
     name: required2,
     email: external_exports.union([external_exports.literal(""), str.email()]),
-    role: external_exports.enum(["Sales", "Manager", "Social media"]),
+    role: required2.max(40),
     enabled: external_exports.boolean(),
     access: accessSchema.optional()
   }),
@@ -21663,12 +22428,79 @@ async function handle(env, user, x) {
     "The owner must grant your account access to Priority CRM."
   );
   const canPublish = owner || ["Manager", "Social media"].includes(member?.role);
-  const gate = await load({ all, owner, member, userId: user.userId });
+  const studioRow = await find(STUDIO_CONFIG_ID);
+  const studioConfig = studioRow?.kind === "studio_config" ? normalizeStudioConfig(studioRow.config) : defaultStudioConfig();
+  const gate = await load({ all, owner, member, userId: user.userId, studioConfig });
   if (x.op === "access")
     return { memberId: gate.access.memberId, access: describe3(gate.access) };
   const audit = (what, state = "saved", k = crypto.randomUUID()) => stmt("INSERT INTO actions VALUES(?,?,?,?,?)", k, email4, what, now, state);
+  if (x.op === "notifications") {
+    if (x.action === "markRead" && x.id) {
+      const n = await find(x.id);
+      check2(n?.kind === "notification" && gate.inScope(n), "Notification not found.");
+      const updated = { ...n, read: true };
+      await update(updated).run();
+      return { saved: [{ ...updated, rev: (n.rev || 1) + 1 }] };
+    }
+    if (x.action === "markAllRead") {
+      const rows = (await all("SELECT * FROM records WHERE kind='notification' ORDER BY updated DESC LIMIT 100")).map(unpack).filter((n) => gate.inScope(n) && !n.read);
+      for (const n of rows) await update({ ...n, read: true }).run();
+      return { count: rows.length };
+    }
+    const list = (await all("SELECT * FROM records WHERE kind='notification' ORDER BY updated DESC LIMIT 100")).map(unpack).filter(gate.inScope);
+    return { notifications: list };
+  }
+  if (x.op === "config_export") {
+    check2(owner, "Only the owner can export installation configuration.");
+    const profile = await find(businessId);
+    const workflows = (await all("SELECT * FROM records WHERE kind IN ('workflow','blueprint')")).map(unpack);
+    await audit("Exported installation configuration").run();
+    return {
+      format: "priority-crm-install-v1",
+      exportedAt: now,
+      profile: profile?.config || null,
+      studioConfig,
+      workflows: workflows.map((w) => ({ id: w.id, kind: w.kind, config: w.config }))
+    };
+  }
+  if (x.op === "config_import") {
+    check2(owner, "Only the owner can import installation configuration.");
+    check2(x.bundle && x.bundle.format === "priority-crm-install-v1", "Invalid configuration bundle.");
+    const nextCfg = normalizeStudioConfig(x.bundle.studioConfig);
+    const oldCfg = await find(STUDIO_CONFIG_ID);
+    const cfgRec = {
+      id: STUDIO_CONFIG_ID,
+      kind: "studio_config",
+      created: oldCfg?.created || now,
+      updated: now,
+      ...oldCfg ? { rev: oldCfg.rev } : {},
+      config: nextCfg
+    };
+    await db.batch([oldCfg ? update(cfgRec) : insert(cfgRec), audit("Imported installation configuration")]);
+    return { ok: true, studioConfig: nextCfg };
+  }
+  if (x.op === "import_history") {
+    check2(owner, "Only the owner can view import history.");
+    return {
+      jobs: await all("SELECT * FROM import_jobs ORDER BY created_at DESC LIMIT 50")
+    };
+  }
+  if (x.op === "automation_history") {
+    check2(owner, "Only the owner can view automation history.");
+    return {
+      runs: await all("SELECT * FROM automation_runs ORDER BY executed_at DESC LIMIT 50")
+    };
+  }
+  if (x.op === "backup") {
+    check2(owner, "Only the owner can create a workspace backup.");
+    const records = (await all("SELECT * FROM records ORDER BY id LIMIT 20000")).map(unpack);
+    await audit("Created workspace backup").run();
+    return { format: "priority-crm-backup-v1", exportedAt: now, records };
+  }
   if (x.op === "studio")
     return studio({ x, db, owner, find, insert, update, audit, now, gate });
+  if (x.op === "ai")
+    return handleAi({ x, env, all, find, gate, audit, now, owner });
   const ownerName = async () => {
     const p = await find(businessId);
     return p?.kind === "profile" ? p.config.owner : "Owner";
@@ -21705,9 +22537,11 @@ async function handle(env, user, x) {
       next: more ? rows[399].id : null,
       channels,
       user: {
+        userId: user.userId,
         owner,
         email: email4,
         canPublish,
+        realtimeAvailable: Boolean(env.REALTIME_AVAILABLE),
         aiAvailable: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN || env.OPENAI_API_KEY),
         aiGateway: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN),
         aiTranscribeAvailable: !!env.OPENAI_API_KEY,
@@ -21781,6 +22615,11 @@ async function handle(env, user, x) {
         data.agent = owner ? await ownerName() : member.name;
       }
       if (kind === "member") {
+        const validRoles = (studioConfig.roles || []).map((ro) => ro.name).filter((n) => n !== "Owner");
+        check2(
+          validRoles.includes(data.role) || ["Sales", "Manager", "Social media"].includes(data.role),
+          "Choose a valid team role."
+        );
         check2(
           !data.enabled || data.email,
           "Enter a team email to grant access."
@@ -21826,6 +22665,38 @@ async function handle(env, user, x) {
           );
         if (data.stage === "Won") data.wonAt = old?.wonAt || now;
         else data.wonAt = null;
+        if (studioConfig.leadFields?.length) {
+          try {
+            data.custom = validateCustomFields(r.custom ?? old?.custom ?? {}, studioConfig.leadFields);
+          } catch (e) {
+            throw new Problem(e.message);
+          }
+        } else if (r.custom) {
+          data.custom = r.custom;
+        }
+        const activeStages = studioConfig.pipelines?.[0]?.stages || [];
+        const targetStage = activeStages.find((s) => s.name === data.stage);
+        if (targetStage?.requiredFields?.length) {
+          for (const fk of targetStage.requiredFields) {
+            const val = data.custom?.[fk] ?? data[fk];
+            check2(val !== void 0 && val !== null && String(val).trim() !== "", `Field "${fk}" is required for stage ${data.stage}.`);
+          }
+        }
+        const prevHistory = Array.isArray(old?.stageHistory) ? old.stageHistory : [];
+        if (!old || old.stage !== data.stage) {
+          data.stageHistory = [
+            ...prevHistory.slice(-49),
+            {
+              from: old?.stage || null,
+              to: data.stage,
+              at: now,
+              by: user.userId,
+              byName: owner ? await ownerName() : member.name
+            }
+          ];
+        } else {
+          data.stageHistory = prevHistory;
+        }
       }
       if (data.lead)
         check2(
@@ -21849,6 +22720,22 @@ async function handle(env, user, x) {
       }
       saved.push({ ...row2, rev: (old?.rev || 0) + 1 });
     }
+    if (x.op === "batch") {
+      changes.push(
+        stmt(
+          "INSERT INTO import_jobs(id,actor,kind,filename,total_rows,imported_rows,skipped_rows,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+          "imp_" + crypto.randomUUID(),
+          email4,
+          "leads",
+          String(x.filename || "csv-import").slice(0, 120),
+          rows.length,
+          saved.length,
+          rows.length - saved.length,
+          "completed",
+          now
+        )
+      );
+    }
     changes.push(
       audit(
         x.op === "batch" ? "Imported " + saved.length + " leads" : (rows[0].rev ? "Updated " : "Created ") + rows[0].kind
@@ -21859,6 +22746,17 @@ async function handle(env, user, x) {
       results.every((r) => r.meta.changes),
       "The record changed. Refresh and retry."
     );
+    if (x.op === "save" && saved.length === 1) {
+      const rec = saved[0];
+      if (rec.kind === "lead") {
+        const trigger = rows[0].rev ? "stage_changed" : "lead_created";
+        const autoRes = await runAutomations({ trigger, record: rec, previous: null, actorEmail: email4, now, find, insert, update, stmt });
+        if (autoRes?.createdRecords?.length) saved.push(...autoRes.createdRecords);
+      } else if (rec.kind === "call") {
+        const autoRes = await runAutomations({ trigger: "call_logged", record: rec, previous: null, actorEmail: email4, now, find, insert, update, stmt });
+        if (autoRes?.createdRecords?.length) saved.push(...autoRes.createdRecords);
+      }
+    }
     return { saved };
   }
   if (x.op === "remove") {
@@ -22101,7 +22999,14 @@ var localOps = [
   "remove",
   "disconnect",
   "export",
-  "access"
+  "access",
+  "notifications",
+  "config_export",
+  "config_import",
+  "import_history",
+  "automation_history",
+  "backup",
+  "ai"
 ];
 var localCalls = [
   "read",
@@ -22197,6 +23102,20 @@ function webServer({
             files.get(file2)
           );
         }
+        if (req.method === "GET" && path === "/api/branding") {
+          const row = await storage2.DB.prepare("SELECT data FROM records WHERE id='priority_studio_config'").first();
+          const b = row ? JSON.parse(row.data)?.config?.branding : null;
+          return send(200, {
+            companyName: b?.companyName || "Priority Ads Agency",
+            appName: b?.appName || "Priority CRM",
+            accent: b?.accent || "#057861",
+            secondaryColor: b?.secondaryColor || "#3755bc",
+            logoUrl: b?.logoUrl || "",
+            faviconUrl: b?.faviconUrl || "",
+            loginTagline: b?.loginTagline || "Customer relationships, calls, and workflows in one workspace.",
+            themeDefault: b?.themeDefault === "dark" ? "dark" : "light"
+          });
+        }
         if (req.method !== "POST" || !["/api/auth", "/api/crm", "/api/voice"].includes(path))
           return fail2(404, "Not found.");
         if (req.headers.origin !== origin || req.headers["x-priority"] !== "1")
@@ -22286,7 +23205,8 @@ function webServer({
             NEON_AI_GATEWAY_BASE_URL: gatewayAvailable ? aiGateway?.baseUrl : void 0,
             NEON_AI_GATEWAY_TOKEN: gatewayAvailable ? aiGateway?.token : void 0,
             NEON_AI_GATEWAY_MODEL: process.env.NEON_AI_GATEWAY_MODEL,
-            LOCAL_AI: localAI
+            LOCAL_AI: localAI,
+            REALTIME_AVAILABLE: !!realtime
           },
           actor,
           x
