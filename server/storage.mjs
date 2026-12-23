@@ -9,6 +9,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 
 const schema = fileURLToPath(new URL("../drizzle/", import.meta.url));
 const context = new AsyncLocalStorage();
@@ -178,12 +179,28 @@ export async function openStorage({
         },
       }
     : postgresBucket;
+  const consumeRateLimit = async (source, maximum, windowMs, now = Date.now()) => {
+    const bucket = createHash("sha256").update(String(source)).digest("hex");
+    const result = await query(
+      `INSERT INTO rate_limits(bucket,window_start,count,updated) VALUES($1,$2,1,$2)
+       ON CONFLICT(bucket) DO UPDATE SET
+         window_start=CASE WHEN rate_limits.window_start+$3<=$2 THEN $2 ELSE rate_limits.window_start END,
+         count=CASE WHEN rate_limits.window_start+$3<=$2 THEN 1 ELSE rate_limits.count+1 END,
+         updated=$2
+       RETURNING count`,
+      [bucket, now, windowMs],
+    );
+    if (result.rows[0]?.count === 1)
+      await query("DELETE FROM rate_limits WHERE updated < $1", [now - 86400000]);
+    return Number(result.rows[0]?.count || maximum + 1) <= maximum;
+  };
   return {
     db,
     DB: db,
     BUCKET,
     transaction,
     CHANNEL_KEY: channelKey,
+    consumeRateLimit,
     close: async () => {
       s3?.destroy();
       await pool.end();

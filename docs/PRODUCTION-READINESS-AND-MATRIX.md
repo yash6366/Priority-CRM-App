@@ -22,11 +22,11 @@
   - `npm run build`: Web bundle (`dist/static/ui.js`, `dist/static/ui.css`) and server bundle (`dist/server.mjs`) built cleanly.
   - `npm test`: Node.js integration & unit test suite against real PGlite/PostgreSQL schema and HTTP handler.
 - **Mocked Verification:**
-  - Meta (WhatsApp/Instagram/Facebook), Exotel calling, and cloud AI Responses API calls are verified using mocked HTTP handlers in `tests/main-android.test.mjs` and `tests/studio-ai.test.mjs`.
+  - Meta (WhatsApp/Instagram/Facebook) and cloud AI Responses API calls are verified using mocked HTTP handlers in `tests/main-android.test.mjs` and `tests/studio-ai.test.mjs`.
 - **Emulator Verification (Recorded in `ANDROID-QA.md` prior to Phase 2/3):**
   - Android API 36 emulator tests (`NavigationUiTest`, `StorageMigrationTest`, `SyncQueueTest`, and 21 unit tests per flavor) were verified on `2580760`.
 - **Untested / Pending Manual Actions:**
   1. **Android Gradle Build & Unit Tests in this session:** Sandboxed Gradle wrapper hit `C:\Users\Yashwanth M\.gradle` permission denial; re-run `gradlew.bat testStandardDebugUnitTest testInternalDebugUnitTest` outside sandbox or with `GRADLE_USER_HOME` inside workspace.
   2. **Android Release Keystore:** Generate a production `.jks` keystore and set `CRM_KEYSTORE_PATH` / passwords before Play Store or internal APK distribution.
   3. **Production Deployment:** Deploy updated backend + `drizzle/0003_config_studio.sql` to `https://prioritycrm.vercel.app` (or target host) with owner authorization.
-  4. **Live Provider Verification:** Test live WhatsApp/Meta, Exotel calling, Neon AI Gateway credits, S3 bucket uploads, and physical-device dialer recording import with authorized credentials.
+  4. **Live Provider Verification:** Test live WhatsApp/Meta, Neon AI Gateway credits, S3 bucket uploads, and physical-device dialer recording import with authorized credentials.

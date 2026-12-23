@@ -13,12 +13,16 @@ data class ModuleAccess(val create:Boolean,val read:Boolean,val edit:Boolean,val
         fun from(j:JSONObject?)=if(j==null)FULL else ModuleAccess(j.optBoolean("create",true),j.optBoolean("read",true),j.optBoolean("edit",true),j.optBoolean("delete",true),j.optBoolean("export",true))
     }
 }
+data class CallReviewAccess(val listen:Boolean=false,val transcript:Boolean=false,val aiReview:Boolean=false,val download:Boolean=false) {
+    companion object { fun from(j:JSONObject?)=CallReviewAccess(j?.optBoolean("listen")?:false,j?.optBoolean("transcript")?:false,j?.optBoolean("aiReview")?:false,j?.optBoolean("download")?:false) }
+}
 data class Access(
     val owner:Boolean,
     val memberId:String,
     val scope:String,
     val team:String,
     val modules:Map<String,ModuleAccess>,
+    val callReview:CallReviewAccess=CallReviewAccess(),
 ) {
     fun module(name:String)=modules[name]?:ModuleAccess.FULL
     fun can(module:String,action:String):Boolean { val m=module(module); return when(action){"create"->m.create;"read"->m.read;"edit"->m.edit;"delete"->m.delete;"export"->m.export;else->false} }
@@ -37,7 +41,8 @@ data class Access(
                 memberId=user?.optString("memberId")?.takeIf{it.isNotBlank()}?:(if(owner)"me" else identity),
                 scope=access?.optString("scope","all")?:"all",
                 team=access?.optString("team").orEmpty(),
-                modules=MODULES.associateWith{ModuleAccess.from(mods?.optJSONObject(it))}
+                modules=MODULES.associateWith{ModuleAccess.from(mods?.optJSONObject(it))},
+                callReview=CallReviewAccess.from(mods?.optJSONObject("calls"))
             )
         }
     }

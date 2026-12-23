@@ -429,7 +429,7 @@ export default function ConfigStudioPanel() {
                         <div key={mod} style={{ padding: 6, border: "1px solid var(--line)", borderRadius: 6 }}>
                           <b style={{ textTransform: "capitalize" }}>{mod}</b>
                           <div className="row wrap gap" style={{ marginTop: 4 }}>
-                            {["read", "create", "edit", "delete", "export"].map((act) => (
+                            {["read", "create", "edit", "delete", "export", ...(mod === "calls" ? ["listen", "transcript", "aiReview", "download"] : [])].map((act) => (
                               <label key={act} className="row" style={{ gap: 3 }}>
                                 <input
                                   type="checkbox"

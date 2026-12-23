@@ -68,6 +68,16 @@ class SyncQueueTest {
         assertEquals("remove",q.operation);assertEquals(7,JSONObject(q.payload).getInt("rev"));assertNull(dao.get("t1"))
     }
 
+    @Test fun deletingCallCancelsAndRemovesItsPendingEncryptedRecordingUpload()=runBlocking{
+        dao.upsert(listOf(Record("call-1","call","""{"id":"call-1","kind":"call","rev":4,"lead":"lead-1"}""")))
+        val dir=java.io.File(ctx.filesDir,"recordings").apply{mkdirs()}
+        val recording=java.io.File(dir,"pending.m4a").apply{writeBytes(DataKey.seal(ctx,ByteArray(40){7}))}
+        dao.enqueue(Pending("upload-1","upload","""{"id":"call-1","version":0}""",recording.name,"m4a",record="call-1"))
+        Sync.enqueueRemove(ctx,JSONObject(dao.get("call-1")!!.json))
+        assertFalse("orphaned encrypted upload is removed",recording.exists())
+        assertEquals("remove",dao.pending().single().operation)
+    }
+
     @Test fun revocationClearsCustomerDataButKeepsEncryptedQueue()=runBlocking{
         Sync.enqueue(ctx,edit("stage" to "Won"))
         Sync.lockOut(ctx,"Access revoked")

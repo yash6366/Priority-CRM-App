@@ -197,6 +197,29 @@ export async function handle(env, user, x) {
     studioRow?.kind === "studio_config"
       ? normalizeStudioConfig(studioRow.config)
       : defaultStudioConfig();
+  // A shared marker keeps the retention sweep once per day across serverless
+  // instances and dedicated-host processes. Call reviews include transcripts,
+  // AI output and recording metadata, so the complete review is removed.
+  const retentionDays = Math.max(30, Math.min(3650, Number(studioConfig.security?.retentionDays) || 365));
+  const claimed = await stmt(
+    "INSERT INTO maintenance(job,updated) VALUES('recording-retention',?) ON CONFLICT(job) DO UPDATE SET updated=excluded.updated WHERE maintenance.updated < ? RETURNING job",
+    now,
+    now - 86400000,
+  ).first();
+  if (claimed) {
+    const cutoff = now - retentionDays * 86400000;
+    let deletedCount = 0;
+    const expired = await all("SELECT call_id FROM call_reviews WHERE updated < ?", cutoff);
+    for (const review of expired) {
+      const removed = (await stmt("DELETE FROM call_reviews WHERE call_id=? AND updated < ? RETURNING data", review.call_id, cutoff).all()).results[0];
+      if (!removed) continue;
+      deletedCount++;
+      const detail = JSON.parse(removed.data);
+      if (detail.audio?.key) await env.BUCKET?.delete(detail.audio.key);
+    }
+    if (deletedCount)
+      await stmt("INSERT INTO actions VALUES(?,?,?,?,?)", "retention_" + now, "system", "Applied call-review retention to " + deletedCount + " item(s)", now, "saved").run();
+  }
   // Record scope and module permissions; enforced for every read and write below.
   const gate = await accessFor({ all, owner, member, userId: user.userId, studioConfig });
   if (x.op === "access")
@@ -295,6 +318,7 @@ export async function handle(env, user, x) {
       audit,
       vault,
       ownerName,
+      gate,
     });
   if (x.op === "start" || x.op === "load") {
     const rows = await all(

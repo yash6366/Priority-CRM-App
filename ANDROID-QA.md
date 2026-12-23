@@ -1,6 +1,8 @@
-﻿# Android feature and backend verification
+# Android feature and backend verification
 
-Last run: 21 Dec 2026, Android emulator `Medium_Phone_API_36.1` (API 36, headless) against a local HTTPS copy of the real backend with synthetic data. No production data was read or changed, and no live WhatsApp/Meta/Exotel/AI accounts were connected.
+**Current tree:** 23 Dec 2026. The emulator walkthrough and screenshots below are historical evidence from 21 Dec 2026 at commit `2580760`; they do not verify this working tree. Current unit/build results are listed separately below.
+
+Last run: 21 Dec 2026, Android emulator `Medium_Phone_API_36.1` (API 36, headless) against a local HTTPS copy of the real backend with synthetic data. No production data was read or changed, and no live WhatsApp/Meta/AI accounts were connected.
 
 ## Architecture
 
@@ -13,7 +15,7 @@ Last run: 21 Dec 2026, Android emulator `Medium_Phone_API_36.1` (API 36, headles
 - **Access control:** enforced on the server for both web and Android (`server/access.mjs`).
   - Scope: own, team or all.
   - Each module (leads, tasks, calls, inbox, social, workflows) has create/read/edit/delete/export rights.
-  - Members with no configuration keep the previous full access.
+  - Unconfigured Sales and Social media users receive own-scope least privilege. Call recording, transcript, AI-review and download capabilities are separate opt-in permissions.
   - The owner edits access on the web Team page. Android shows it read-only on Profile.
 
 ## Device verification (emulator, real UI, local HTTPS backend)
@@ -24,7 +26,7 @@ Backend: `node tools/qa-server.mjs android/build/qa`.
 - Synthetic accounts:
   - `owner@qa.invalid`
   - `riya@qa.invalid`: own scope
-  - `arjun@qa.invalid`: unconfigured, so legacy full access
+  - `arjun@qa.invalid`: unconfigured member used to check the then-current default access policy
 - Passwords are in `android/build/qa/accounts.json`.
 - A control API on `127.0.0.1:8444` plays the web side: edits as another user, session expiry and session listing.
 
@@ -34,7 +36,7 @@ Screenshots are in `android/build/qa-apk/` (QA builds allow screenshots; normal 
 |---|---|---|
 | Login as own-scope user | Pass. Home shows the business name, stats, pipeline and today's follow-ups | 01, 03 |
 | Own-scope enforcement | Pass. Riya sees 2 of 5 leads, only her own thread in Inbox, and "Own records" on Profile | 04, 21/31, 29 |
-| Legacy member unchanged | Pass. Arjun sees all 6 leads | 45 |
+| Unconfigured member default access | Pass on the historical tree. Arjun sees all 6 leads under that tree's default policy | 45 |
 | Lead detail, note | Pass. The note reaches the server, which stamps the author | 05, 06 |
 | Reassign own lead to colleague | Pass (intended). The server accepts the handoff and the lead leaves Riya's view. Taking someone else's lead is still refused (Node test) | 08, 09 |
 | Web edit appears on Android | Pass. The owner's edit (city, owner) appears after sync | 12 |
@@ -68,13 +70,28 @@ Screenshots are in `android/build/qa-apk/` (QA builds allow screenshots; normal 
    - transcript save gave no consent hint;
    - avatar initials included punctuation ("R(").
 
-## Automated tests (final run)
+## Current working-tree verification (23 Dec 2026)
 
 | Suite | Command | Result |
 |---|---|---|
-| Node backend and web | `npm test` | 22/22 pass (includes 8 access-control tests in `tests/access.test.mjs`) |
+| Node backend/API/access/retention | `npm.cmd test` | 38/38 pass. Includes workflow visibility, direct call-review authorization, shared limiter and retention regressions. |
+| Web and server production bundle | `node tools/build.mjs` | Success; `dist/static/ui.js`, CSS and `dist/server.mjs` rebuilt from current source. |
+| Android standard/internal unit tests | `gradlew.bat testStandardDebugUnitTest testInternalDebugUnitTest` | Passed for both flavors on current source. |
+| Android standard/internal debug APKs | `gradlew.bat assembleStandardDebug assembleInternalDebug` | Passed on current source. |
+| Android standard/internal release APKs | `gradlew.bat assembleStandardRelease assembleInternalRelease` | Passed as unsigned release builds; production keystore not configured. |
+| Instrumentation / Compose UI | `gradlew.bat connectedStandardDebugAndroidTest connectedInternalDebugAndroidTest` | Test APKs compiled, execution blocked: Gradle reported `No connected devices!`. |
+| Interactive web acceptance | Local QA build at `http://127.0.0.1:4391` | Sign-in page, configured branding and form controls loaded in Chrome. Authenticated CRUD and permission flows were not driven in-browser; API regressions cover server enforcement. |
+| Physical-device calling / dialer imports | Requires a physical Android phone and supported dialer | Not run in this session. |
+
+No production deployment or live-provider calls were performed.
+
+## Historical automated tests (21 Dec 2026, prior working tree)
+
+| Suite | Command | Result |
+|---|---|---|
+| Node backend and web | `npm test` | 22/22 pass on the earlier source tree |
 | Web and server build | `npm run build` | Success |
-| Kotlin unit, both flavors | `gradlew testStandardDebugUnitTest testInternalDebugUnitTest` | 21/21 per flavor: Access 4, OfflineSync 8, ReminderRules 1, Rules 5, WorkflowValidation 3 |
+| Kotlin unit, both flavors | `gradlew testStandardDebugUnitTest testInternalDebugUnitTest` | 21/21 per flavor on the earlier source tree |
 | Instrumentation and Compose UI (emulator API 36) | `adb shell am instrument -w -r com.priority.crm.test/androidx.test.runner.AndroidJUnitRunner` | OK, 14 tests: storage migration and encryption 3, sync queue 7, navigation UI 4 |
 
 ## APKs (production backend default)
@@ -93,13 +110,13 @@ Both are debug-signed. A release keystore and signing configuration are needed b
 - `/api/auth` status responds.
 - `/api/crm` without a session returns 401, and a foreign Origin gets 403.
 
-## Not verified / blockers
+## Current limitations and remaining verification
 
-- **Production sign-in, shared records and cross-platform updates on the live Neon database** need the owner's real account. These flows were verified end to end against the same server code locally; repeat them on production with a staff test account after deployment.
-- **Access control is not deployed yet.** The production backend runs the previous code. Android treats a missing `access` field as full legacy access, so it works against the current deployment; the own/team rules take effect once this backend is deployed.
-- **Live channels and providers were not tested:** WhatsApp/Instagram/Facebook send, social publishing, Exotel calling and cloud AI summaries. They are disabled on the QA server; mocked Node tests cover the request shapes.
-- **SIM call audio is not captured.** Android does not allow it; the app imports recordings made by the phone's dialer. Physical-device recording import with a real dialer was not tested. The emulator used a synthetic WAV.
-- **Web live updates** depend on `live.user.userId`, which `load` does not return, so realtime refresh is inactive on web today. This predates this work and was left unchanged.
+- Physical-device SIM selection, incoming/outgoing/missed call history and dialer-created recording discovery need verification on representative single-SIM and dual-SIM phones.
+- Android does not record cellular audio. The native dialer owns call notices/recording; Priority CRM imports only files exposed by supported dialers after consent.
+- The current account is not used in browser testing. The local browser check verified the sign-in shell only; authenticated interactive web CRUD remains unverified.
+- Live Meta, S3, Neon AI Gateway and production Neon behavior require authorized credentials and were not tested.
+- Release APKs built unsigned; signing requires the release keystore. No deployment was performed.
 
 ## Re-running the device checks
 

@@ -6,9 +6,8 @@
 // Modules  leads (incl. notes), tasks, calls, inbox (messages, snippets), social (posts), workflows (records)
 // Actions  create, read, edit, delete (delete also covers archiving a lead), export
 //
-// Members without an explicit configuration keep the behaviour they had before this model existed
-// (all records, every action) so that existing employee workflows continue unchanged until the owner
-// restricts them on the Team page.
+// Unconfigured Sales and Social media roles receive own-scope least privilege.
+// Sensitive call-review capabilities are separately opt-in for employees.
 import { z } from "zod";
 import { check } from "./meta.mjs";
 
@@ -16,19 +15,20 @@ export const modules = ["leads", "tasks", "calls", "inbox", "social", "workflows
 export const actions = ["create", "read", "edit", "delete", "export"];
 export const scopes = ["own", "team", "all"];
 const flags = z.object(Object.fromEntries(actions.map((a) => [a, z.boolean()])));
+export const callReviewActions = ["listen", "transcript", "aiReview", "download"];
+const callFlags = flags.extend(Object.fromEntries(callReviewActions.map((a) => [a, z.boolean().default(false)])));
 export const accessSchema = z.object({
   scope: z.enum(scopes).default("all"),
   team: z.string().trim().max(60).default(""),
-  modules: z.object(Object.fromEntries(modules.map((m) => [m, flags.optional()]))).default({}),
+  modules: z.object(Object.fromEntries(modules.map((m) => [m, (m === "calls" ? callFlags : flags).optional()]))).default({}),
 });
-const full = () => Object.fromEntries(actions.map((a) => [a, true]));
-const allow = (...allowed) =>
-  Object.fromEntries(actions.map((a) => [a, allowed.includes(a)]));
+const full = (sensitive = false) => Object.fromEntries([...actions, ...(sensitive ? callReviewActions : [])].map((a) => [a, true]));
+const allow = (...allowed) => Object.fromEntries([...actions, ...callReviewActions].map((a) => [a, allowed.includes(a)]));
 
 /** Least-privilege defaults for members without an explicit access configuration. */
 export function defaultAccessForRole(role) {
   if (role === "Manager") {
-    return { scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full()])) };
+    return { scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full(m === "calls")])) };
   }
   if (role === "Social media") {
     return {
@@ -37,7 +37,7 @@ export function defaultAccessForRole(role) {
       modules: {
         leads: allow("read"),
         tasks: allow("create", "read", "edit"),
-        calls: allow("read"),
+      calls: allow("read"),
         inbox: allow("create", "read", "edit"),
         social: allow("create", "read", "edit"),
         workflows: allow("read"),
@@ -63,7 +63,7 @@ export const moduleOf = (kind) =>
 
 /** Resolved access for a signed-in principal. `memberId` is the value used in record `owner` fields. */
 export function resolve(owner, member, members = [], studioConfig = null) {
-  if (owner) return { owner: true, memberId: "me", scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full()])) };
+  if (owner) return { owner: true, memberId: "me", scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full(m === "calls")])) };
   const hasExplicit = !!member?.access;
   let cfg;
   if (hasExplicit) {
@@ -78,7 +78,7 @@ export function resolve(owner, member, members = [], studioConfig = null) {
       cfg = defaultAccessForRole(member?.role);
     }
   }
-  const mods = Object.fromEntries(modules.map((m) => [m, { ...full(), ...(cfg.modules[m] || {}) }]));
+  const mods = Object.fromEntries(modules.map((m) => [m, { ...full(m === "calls" && !hasExplicit), ...(cfg.modules[m] || {}) }]));
   // Reading is required for any other action on a module.
   for (const m of modules) if (!mods[m].read) for (const a of actions) mods[m][a] = false;
   const team = new Set([member.id]);
@@ -110,7 +110,10 @@ export function policy(a, leadOwners, userId, enabledModules = null) {
   };
   const visible = (r) => {
     if (r.kind === "blueprint") return a.owner;
-    if (["profile", "studio_config", "member", "workflow"].includes(r.kind)) return true;
+    if (["profile", "studio_config", "member"].includes(r.kind)) return true;
+    // Definitions are workspace metadata required to render operational work items.
+    // Entries themselves must follow module enablement, read permission and scope.
+    if (r.kind === "workflow") return can("workflows", "read");
     if (r.kind === "notification") return inScope(r);
     const m = moduleOf(r.kind);
     return !!m && can(m, "read") && inScope(r);

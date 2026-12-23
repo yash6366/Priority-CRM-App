@@ -1,11 +1,13 @@
 # Priority CRM — Feature Acceptance Matrix
 
-**Audit Date:** 22 Dec 2026  
+**Audit Date:** 23 Dec 2026  
 **Allowed Statuses:** `VERIFIED WORKING` | `PARTIALLY IMPLEMENTED` | `AWAITING LIVE VERIFICATION` | `BLOCKED` | `NOT IMPLEMENTED` | `NOT APPLICABLE`
 
 ---
 
 ## 1. Core CRM & Authentication
+
+This matrix describes the current working tree. Device results recorded before 23 Dec 2026 refer to the earlier commit and do not verify the current changes.
 
 | Feature Name | Platforms | Frontend Implementation | Backend Endpoint | Data Persistence | Permission Enforcement | Automated Tests | Manual / Live Verification | Known Limitations | Final Status |
 |---|---|---|---|---|---|---|---|---|---|
@@ -13,6 +15,10 @@
 | Lead Management (CRUD, Notes, Tasks, Calls) | Web, Android | `app/components/pages.jsx`, `forms.jsx`, Android `LeadScreens.kt` | `POST /api/crm` (`save`, `remove`, `load`) | `records` (`lead`, `note`, `task`, `call`) | `server/access.mjs` (`own`/`team`/`all` + module flags) | `tests/access.test.mjs`, `tests/main-android.test.mjs` | Emulator QA (`ANDROID-QA.md`) | Physical device pending | `VERIFIED WORKING` |
 | Pipeline Board & Stage History | Web, Android | `app/components/pages.jsx`, Android `LeadScreens.kt` | `POST /api/crm` (`save`) | `records` (`lead.stageHistory`) | `leads` read/edit + mandatory stage fields | `tests/studio-ai.test.mjs` | Emulator QA (`ANDROID-QA.md`) | None | `VERIFIED WORKING` |
 | Workflow Studio & 18 Templates | Web, Android | `app/components/studio.jsx`, Android `WorkflowScreens.kt` | `POST /api/crm` (`studio`) | `records` (`workflow`, `blueprint`, `workitem`) | Owner-only design; `workflows` CRUD + scope | `tests/main-android.test.mjs`, `tests/access.test.mjs` | Emulator QA (`ANDROID-QA.md`) | None | `VERIFIED WORKING` |
+| Workflow read authorization | Web, Android | `server/access.mjs` | `load`, `studio` | Workflow definitions and work items | Module enablement/read plus own/team/all item scope | `tests/access.test.mjs` (positive and negative) | Node regression suite passed 23 Dec 2026 | Definitions are shared metadata; work items are scoped business records | `VERIFIED WORKING` |
+| Call review access | Web, Android | `app/components/voice.jsx`, Android `CommsScreens.kt` | `/api/voice` (`read`, `audio`, `download`, `text`, AI actions) | `call_reviews`, private media | Server checks call scope and separate listen/transcript/AI/download capabilities | `tests/access.test.mjs`, `tests/main-android.test.mjs` | Node regression suite passed 23 Dec 2026 | Sales/social defaults deny sensitive capabilities; physical device pending | `VERIFIED WORKING` |
+| Shared auth rate limiting | Web, Backend | `server/http.mjs`, `server/storage.mjs` | `/api/auth` expensive actions | `rate_limits` migration 0004 | Shared PostgreSQL counter; trusted proxy handling is explicit | `tests/main-android.test.mjs` | Atomic concurrency and window-reset test passed; hosted Vercel proxy path not live-tested | Dedicated-host socket IP by default; proxy headers require trusted configuration | `VERIFIED WORKING` |
+| Recording retention | Web, Android, Backend | `server/handler.mjs`, Android `Sync.kt` | Call-review maintenance and sync | `call_reviews`, media, Android encrypted outbox | Workspace retention setting; worker applies phone policy after sync | `tests/retention.test.mjs`; Android build/unit compile | Node expiry test passed 23 Dec 2026 | Phone-side expiry needs a successful sync to obtain current policy | `VERIFIED WORKING` |
 | Web Realtime Sync | Web | `app/crm-app.jsx` (`@neon/realtime/client`) | `POST /api/crm` (`start`, `live`) | `records` | Sealed query restricted to `scope === "all"` + full read | `tests/main-android.test.mjs` | Live Neon Realtime pending deploy | Restricted users use periodic/manual sync | `VERIFIED WORKING` |
 
 ---
@@ -53,7 +59,7 @@
 | WhatsApp Business API | Web, Android | `app/components/pages.jsx`, `forms.jsx` | `POST /api/crm` (`send`, `sync`) | `records` (`msg`), `channels` | `inbox` permissions + opt-in check | `tests/main-android.test.mjs` (mocked) | Not run live | `CRM_EXTERNAL=disabled` by default | `AWAITING LIVE VERIFICATION` |
 | Instagram & Facebook Messaging | Web, Android | `app/components/pages.jsx` | `POST /api/crm` (`send`, `sync`) | `records` (`msg`), `channels` | `inbox` permissions | `tests/main-android.test.mjs` (mocked) | Not run live | Requires live Meta tokens | `AWAITING LIVE VERIFICATION` |
 | Social Media Publishing | Web, Android | `app/components/pages.jsx`, `MoreScreens.kt` | `POST /api/crm` (`publish`) | `records` (`post`), `channels` | `social` edit + `canPublish` | `tests/main-android.test.mjs` (mocked) | Not run live | Requires live Meta tokens | `AWAITING LIVE VERIFICATION` |
-| Exotel Calling | Web, Android | `app/components/voice.jsx`, `LeadScreens.kt` | `POST /api/voice` (`dial`, `connect`) | `call_reviews`, `channels` | Owner connect; consent required | `tests/main-android.test.mjs` | Not run live | Requires live Exotel credentials | `AWAITING LIVE VERIFICATION` |
+| Native SIM calling, call history and optional dialer recording import | Android | `LeadScreens.kt`, `Phone.kt`, `AutoCallCapture.kt`, `CommsScreens.kt` | Android `ACTION_DIAL`, authorized CallLog/MediaStore, `/api/voice` | `call` records, `call_reviews`, private audio | Android permission for call metadata; explicit recording/storage consent; server call-review capabilities | Android unit tests and Node API tests | Native call flow and recording import not physically verified in this session | Android dialer handles SIM1/SIM2 selection; Priority CRM does not intercept or record cellular audio; dialer file exposure varies by OEM | `AWAITING LIVE VERIFICATION` |
 | S3-Compatible Storage | Backend | N/A | `server/storage.mjs` (`BUCKET`) | S3 `uploads` bucket + `media` fallback | Private bucket; server-mediated | `tests/main-android.test.mjs` (PG fallback) | Live Neon S3 pending | Requires live S3 bucket test | `AWAITING LIVE VERIFICATION` |
 | Neon AI Gateway | Backend | N/A | `server/agent.mjs`, `ai-features.mjs` | `actions` | Server-side token | `tests/main-android.test.mjs`, `tests/acceptance.test.mjs` (mocked) | Live Neon AI Gateway pending | Requires live gateway test | `AWAITING LIVE VERIFICATION` |
 | Physical Android Device Verification | Android | All Compose screens | `/api/auth`, `/api/crm`, `/api/voice` | SQLCipher Room DB | Keystore + `FLAG_SECURE` | Android unit tests + `standard`/`internal` builds | No physical device attached (`adb devices` empty) | Emulator API 36 passed on `2580760` | `AWAITING LIVE VERIFICATION` |

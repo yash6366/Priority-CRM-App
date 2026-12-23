@@ -49,11 +49,11 @@ function localTranscribe(config2, audio, info, exec = run) {
     }
   });
 }
-function localAnalyse(config2, transcript, request2 = fetch) {
+function localAnalyse(config2, transcript, request = fetch) {
   return guarded(async () => {
     const schema3 = { type: "object", properties: Object.fromEntries(briefKeys.map((k) => [k, { type: "string" }])), required: briefKeys, additionalProperties: false };
     try {
-      const r = await request2("http://127.0.0.1:11434/api/chat", {
+      const r = await request("http://127.0.0.1:11434/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         redirect: "error",
@@ -292,12 +292,12 @@ function template(raw) {
   };
 }
 function validEntry(raw, b) {
-  const text2 = (v, len = 200) => {
+  const text = (v, len = 200) => {
     if (typeof v !== "string" || v.length > len)
       throw Error("Check the length of the record fields.");
     return v.trim();
   };
-  const title = text2(raw.title), contact = text2(raw.contact), stage = text2(raw.stage);
+  const title = text(raw.title), contact = text(raw.contact), stage = text(raw.stage);
   if (!title || !b.stages.includes(stage))
     throw Error("Enter a title and select a valid stage.");
   const due = raw.due === null ? null : raw.due;
@@ -307,7 +307,7 @@ function validEntry(raw, b) {
   if (b.trackValue && !price(raw.amount)) throw Error("Check the amount.");
   const values = {};
   for (const f of b.fields) {
-    const v = text2(raw.values?.[f.key] ?? "", f.type === "Notes" ? 2400 : 250);
+    const v = text(raw.values?.[f.key] ?? "", f.type === "Notes" ? 2400 : 250);
     if (!v && f.required) throw Error(f.label + " is required.");
     if (v) {
       if (f.type === "Date" && (!/^\d{4}-\d\d-\d\d$/.test(v) || !Number.isFinite(Date.parse(v)) || new Date(v).toISOString().slice(0, 10) !== v))
@@ -328,9 +328,9 @@ function validEntry(raw, b) {
     due,
     amount: b.trackValue ? raw.amount : 0,
     values,
-    lead: text2(raw.lead || "", 100),
-    owner: text2(raw.owner, 100),
-    note: text2(raw.note || "", 2500),
+    lead: text(raw.lead || "", 100),
+    owner: text(raw.owner, 100),
+    note: text(raw.note || "", 2500),
     archived: raw.archived === true
   };
 }
@@ -384,6 +384,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile as readFile2, readdir } from "node:fs/promises";
 import { join as join2 } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 var schema = fileURLToPath(new URL("../drizzle/", import.meta.url));
 var context = new AsyncLocalStorage();
 function postgres(sql, values = []) {
@@ -540,12 +541,28 @@ async function openStorage({
       await postgresBucket.delete(name);
     }
   } : postgresBucket;
+  const consumeRateLimit = async (source, maximum, windowMs, now = Date.now()) => {
+    const bucket = createHash("sha256").update(String(source)).digest("hex");
+    const result = await query(
+      `INSERT INTO rate_limits(bucket,window_start,count,updated) VALUES($1,$2,1,$2)
+       ON CONFLICT(bucket) DO UPDATE SET
+         window_start=CASE WHEN rate_limits.window_start+$3<=$2 THEN $2 ELSE rate_limits.window_start END,
+         count=CASE WHEN rate_limits.window_start+$3<=$2 THEN 1 ELSE rate_limits.count+1 END,
+         updated=$2
+       RETURNING count`,
+      [bucket, now, windowMs]
+    );
+    if (result.rows[0]?.count === 1)
+      await query("DELETE FROM rate_limits WHERE updated < $1", [now - 864e5]);
+    return Number(result.rows[0]?.count || maximum + 1) <= maximum;
+  };
   return {
     db,
     DB: db,
     BUCKET,
     transaction,
     CHANNEL_KEY: channelKey,
+    consumeRateLimit,
     close: async () => {
       s3?.destroy();
       await pool.end();
@@ -557,7 +574,7 @@ async function openStorage({
 import {
   randomBytes,
   randomUUID,
-  createHash,
+  createHash as createHash2,
   scrypt,
   timingSafeEqual
 } from "node:crypto";
@@ -9913,8 +9930,8 @@ function ko_default() {
 }
 
 // node_modules/zod/v4/locales/lt.js
-var capitalizeFirstCharacter = (text2) => {
-  return text2.charAt(0).toUpperCase() + text2.slice(1);
+var capitalizeFirstCharacter = (text) => {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
@@ -20360,8 +20377,8 @@ async function identify(c) {
   );
   return { ...c, account: ig.id, label: "@" + (ig.username || ig.id) };
 }
-async function sendReply(c, lead, request2, lastInbound, comment) {
-  const { body: body3, template: template2, language, parameters = [] } = request2;
+async function sendReply(c, lead, request, lastInbound, comment) {
+  const { body: body3, template: template2, language, parameters = [] } = request;
   const wa = c.channel === "WhatsApp";
   check2(
     !lead.archived && lead.permission !== "Opted out",
@@ -20414,9 +20431,9 @@ async function sendReply(c, lead, request2, lastInbound, comment) {
             components: parameters.length ? [
               {
                 type: "body",
-                parameters: parameters.map((text2) => ({
+                parameters: parameters.map((text) => ({
                   type: "text",
-                  text: text2
+                  text
                 }))
               }
             ] : []
@@ -20607,7 +20624,7 @@ async function acknowledge(c, events) {
 
 // server/accounts.mjs
 var secret = () => randomBytes(32).toString("base64url");
-var digest = (raw) => createHash("sha256").update(raw).digest("hex");
+var digest = (raw) => createHash2("sha256").update(raw).digest("hex");
 var derive = promisify2(scrypt);
 var work = (pass, salt) => derive(pass, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 67108864 });
 var email3 = (x) => external_exports.string().trim().max(220).email().parse(x).toLowerCase();
@@ -20884,6 +20901,7 @@ var DEFAULT_PIPELINE_STAGES = [
   { id: "lost", name: "Lost", color: "#6b7280", order: 6, requiredFields: [], allowedRoles: [] }
 ];
 var fullModFlags = () => ({ create: true, read: true, edit: true, delete: true, export: true });
+var fullCallFlags = () => ({ ...fullModFlags(), listen: true, transcript: true, aiReview: true, download: true });
 var allowModFlags = (...allowed) => ({
   create: allowed.includes("create"),
   read: allowed.includes("read"),
@@ -20893,7 +20911,7 @@ var allowModFlags = (...allowed) => ({
 });
 var defaultRoleModules = (scopeOrRole = "Sales") => {
   if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || scopeOrRole === "all") {
-    return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullModFlags(), inbox: fullModFlags(), social: fullModFlags(), workflows: fullModFlags() };
+    return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullCallFlags(), inbox: fullModFlags(), social: fullModFlags(), workflows: fullModFlags() };
   }
   if (scopeOrRole === "Social media") {
     return {
@@ -21106,7 +21124,7 @@ function normalizeStudioConfig(raw) {
     for (const m of accessMods) {
       const srcM = r.modules?.[m];
       if (name === "Owner") {
-        mods[m] = fullModFlags();
+        mods[m] = m === "calls" ? fullCallFlags() : fullModFlags();
       } else if (srcM && typeof srcM === "object") {
         const read = srcM.read !== false;
         mods[m] = {
@@ -21114,7 +21132,13 @@ function normalizeStudioConfig(raw) {
           create: read && srcM.create === true,
           edit: read && srcM.edit === true,
           delete: read && srcM.delete === true,
-          export: read && srcM.export === true
+          export: read && srcM.export === true,
+          ...m === "calls" ? {
+            listen: read && srcM.listen === true,
+            transcript: read && srcM.transcript === true,
+            aiReview: read && srcM.aiReview === true,
+            download: read && srcM.download === true
+          } : {}
         };
       } else {
         mods[m] = baseMods[m];
@@ -21433,145 +21457,13 @@ async function analyse(env, transcript) {
   return result;
 }
 
-// server/telephony.mjs
-var text = external_exports.string().trim().min(1).max(256);
-function validateLine(raw) {
-  const c = external_exports.object({
-    sid: text.regex(/^[a-zA-Z0-9_-]+$/),
-    key: text,
-    token: text,
-    region: external_exports.enum(["India", "Singapore"]),
-    caller: text.regex(/^\+?\d{6,16}$/),
-    agent: text,
-    agents: external_exports.string().trim().max(4e3).default("")
-  }).parse(raw);
-  c.agent = phone(c.agent);
-  check2(
-    /^91[6-9]\d{9}$/.test(c.agent),
-    "Enter a valid Indian mobile number for the owner."
-  );
-  c.staff = {};
-  for (const line of c.agents.split("\n").filter((v) => v.trim())) {
-    const [email4, number4] = line.toLowerCase().split(",").map((v) => v.trim());
-    check2(
-      external_exports.string().email().safeParse(email4).success && /^91[6-9]\d{9}$/.test(phone(number4)),
-      "Use one staff email and Indian mobile per line, separated by a comma."
-    );
-    c.staff[email4] = phone(number4);
-  }
-  delete c.agents;
-  return c;
-}
-async function request(c, path, body3) {
-  const host = c.region === "India" ? "api.in.exotel.com" : "api.exotel.com";
-  const res = await fetch(
-    "https://" + host + "/v1/Accounts/" + c.sid + "/" + path,
-    {
-      method: body3 ? "POST" : "GET",
-      redirect: "error",
-      signal: AbortSignal.timeout(18e3),
-      headers: {
-        Authorization: "Basic " + btoa(c.key + ":" + c.token),
-        Accept: "application/json",
-        ...body3 ? { "Content-Type": "application/x-www-form-urlencoded" } : {}
-      },
-      body: body3 ? new URLSearchParams(body3).toString() : void 0
-    }
-  );
-  check2(
-    res.ok,
-    "Exotel request unsuccessful (" + res.status + "). Check your Exotel dashboard before retrying."
-  );
-  const data = await res.json();
-  check2(
-    !data.RestException && !data.Error,
-    "Check your Exotel account, region and permissions."
-  );
-  return data;
-}
-async function verifyLine(c) {
-  const r = await request(c, "Balance.json");
-  check2(
-    r && typeof r === "object" && Object.keys(r).length > 0,
-    "Could not verify the Exotel account. Check the credentials."
-  );
-}
-async function dial(c, agent, customer, nonce) {
-  check2(
-    /^91[6-9]\d{9}$/.test(agent) && /^91[6-9]\d{9}$/.test(customer) && agent !== customer,
-    "Set up two distinct Indian mobile numbers."
-  );
-  const r = await request(c, "Calls/connect.json", {
-    From: "+" + agent,
-    To: "+" + customer,
-    CallerId: c.caller,
-    Record: "true",
-    RecordingFormat: "mp3",
-    RecordingChannels: "single",
-    CustomField: nonce
-  });
-  check2(
-    /^[a-zA-Z0-9_-]{6,128}$/.test(r.Call?.Sid || ""),
-    "Check the Exotel call log before retrying. No call ID returned."
-  );
-  return r.Call.Sid;
-}
-async function retrieve(c, sid) {
-  const data = await request(
-    c,
-    "Calls/" + encodeURIComponent(sid) + ".json?details=true"
-  );
-  const r = data.Call;
-  check2(r?.Sid === sid, "Exotel returned a different call ID.");
-  let bytes2 = null;
-  const link = r.PreSignedRecordingUrl || r.RecordingUrl;
-  if (link) {
-    const url2 = new URL(link);
-    check2(
-      url2.protocol === "https:" && !url2.username && !url2.password && !url2.port && /(^|\.)(exotel\.(com|in)|amazonaws\.com)$/.test(url2.hostname),
-      "Download this recording from Exotel and upload it manually."
-    );
-    const res = await fetch(url2.href, {
-      redirect: "error",
-      signal: AbortSignal.timeout(3e4)
-    });
-    check2(
-      res.ok && res.body && Number(res.headers.get("content-length")) <= MAX,
-      "The recording is unavailable or over 20 MB. Check Exotel."
-    );
-    const reader = res.body.getReader(), parts = [];
-    let size = 0;
-    while (true) {
-      const r2 = await reader.read();
-      if (r2.done) break;
-      size += r2.value.length;
-      if (size > MAX) {
-        await reader.cancel();
-        check2(false, "Recording exceeds the 20 MB limit.");
-      }
-      parts.push(r2.value);
-    }
-    bytes2 = new Uint8Array(size);
-    let offset = 0;
-    for (const part of parts) {
-      bytes2.set(part, offset);
-      offset += part.length;
-    }
-  }
-  return {
-    status: String(r.Status || "Pending").slice(0, 32),
-    minutes: Math.ceil(Number(r.Duration || 0) / 60) || 0,
-    bytes: bytes2
-  };
-}
-
 // server/voice.mjs
-var visible = (d, version2) => ({
+var visible = (d, version2, access) => ({
   version: version2,
-  audio: d.audio ? { type: d.audio.type, size: d.audio.size, sha256: d.audio.sha256 || null } : null,
-  transcript: d.transcript || "",
-  brief: d.brief || null,
-  provider: Boolean(d.sid),
+  permissions: { listen: !!access.listen, transcript: !!access.transcript, aiReview: !!access.aiReview, download: !!access.download, edit: !!access.edit, delete: !!access.delete },
+  audio: access.listen || access.download ? d.audio ? { type: d.audio.type, size: d.audio.size, sha256: d.audio.sha256 || null } : null : null,
+  transcript: access.transcript ? d.transcript || "" : "",
+  brief: access.aiReview ? d.brief || null : null,
   source: d.source || "",
   confirmed: d.confirmed || null,
   reviewed: d.reviewed || false
@@ -21591,40 +21483,10 @@ async function voice({
   insert,
   audit,
   vault: vault2,
-  ownerName
+  ownerName,
+  gate
 }) {
   const { action } = x, db = env.DB;
-  const line = async () => {
-    const row2 = await one("SELECT secret FROM channels WHERE name='Exotel'");
-    check2(row2, "Connect an Exotel business account first.");
-    return vault2(env, "Exotel", row2.secret, true);
-  };
-  if (action === "connect") {
-    check2(owner, "Only the owner can connect Exotel.");
-    const c = validateLine(x.config);
-    await verifyLine(c);
-    const secret2 = await vault2(env, "Exotel", c);
-    await db.batch([
-      stmt(
-        "INSERT INTO channels VALUES(?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET account=excluded.account,label=excluded.label,secret=excluded.secret,verified=excluded.verified",
-        "Exotel",
-        "line",
-        "Business line \u2022\u2022" + c.caller.slice(-4),
-        secret2,
-        now
-      ),
-      audit("Connected Exotel")
-    ]);
-    return { ok: true };
-  }
-  if (action === "disconnect") {
-    check2(owner, "Owner access required.");
-    await db.batch([
-      stmt("DELETE FROM channels WHERE name='Exotel'"),
-      audit("Disconnected Exotel")
-    ]);
-    return { ok: true };
-  }
   const reserve = async (what) => {
     check2(
       /^[a-zA-Z0-9_-]{10,80}$/.test(x.nonce || ""),
@@ -21645,70 +21507,36 @@ async function voice({
     );
     return stmt("UPDATE actions SET state='completed' WHERE id=?", key);
   };
-  if (action === "dial") {
-    const l = await find(x.lead);
-    check2(
-      l?.kind === "lead" && l.rev === x.rev && !l.archived && l.permission !== "Opted out",
-      "This lead changed, was archived, or opted out. Refresh first."
-    );
-    check2(
-      x.consent === true && x.authorized === true,
-      "Confirm permission to call and prior recording consent."
-    );
-    const c = await line(), agent = owner ? c.agent : c.staff[email4], to = phone(l.phone);
-    check2(agent, "Ask your owner to register your callback number.");
-    const prior = await one(
-      "SELECT COUNT(*) AS n FROM actions WHERE actor=? AND what='Recorded business call' AND at>?",
-      email4,
-      now - 6e4
-    );
-    check2(prior.n < 2, "Check your recent calls before placing another.");
-    const done2 = await reserve("Recorded business call");
-    const sid = await dial(c, agent, to, x.nonce);
-    const call2 = {
-      id: crypto.randomUUID(),
-      kind: "call",
-      lead: l.id,
-      created: now,
-      direction: "Outgoing",
-      loggedBy: user.userId,
-      agent: owner ? await ownerName() : email4,
-      outcome: "Connecting",
-      minutes: 0,
-      note: "",
-      businessLine: true
-    };
-    const data = {
-      sid,
-      providerAccount: c.sid,
-      confirmed: now,
-      source: "Exotel",
-      approvedBy: user.userId
-    };
-    await db.batch([
-      insert(call2),
-      stmt(
-        "INSERT INTO call_reviews VALUES(?,?,?,?)",
-        call2.id,
-        1,
-        JSON.stringify(data),
-        now
-      ),
-      done2
-    ]);
-    return { id: call2.id };
-  }
   const call = await find(x.id);
   check2(
-    call?.kind === "call" && (owner || call.loggedBy === user.userId),
-    "Only the owner or the caller can open this review."
+    call?.kind === "call" && gate.can("calls", "read") && gate.inScope(call),
+    "Call not found or outside your access."
   );
+  const caps = gate.access.modules.calls || {};
   const row = await one(
     "SELECT version,data FROM call_reviews WHERE call_id=?",
     call.id
   );
   const d = row ? JSON.parse(row.data) : {}, version2 = row?.version || 0;
-  if (action === "read") return visible(d, version2);
+  if (action === "read") {
+    check2(gate.can("calls", "read"), "Your access does not allow call reviews.");
+    if (caps.transcript && d.transcript) await audit("Viewed call transcript \xB7 " + call.id).run();
+    if (caps.aiReview && d.brief) await audit("Viewed AI call review \xB7 " + call.id).run();
+    return visible(d, version2, caps);
+  }
+  if (action === "audio" || action === "download") {
+    check2(action === "audio" ? caps.listen : caps.download, action === "audio" ? "Your access does not allow listening to recordings." : "Your access does not allow downloading recordings.");
+    check2(d.audio, "No recording saved.");
+    const obj = await env.BUCKET.get(d.audio.key);
+    check2(obj, "Audio unavailable.");
+    await audit((action === "audio" ? "Listened to recording \xB7 " : "Downloaded recording \xB7 ") + call.id).run();
+    return { stream: obj.body, type: d.audio.type, filename: "call-recording." + d.audio.ext };
+  }
+  if (["transcribe", "localTranscribe", "analyse", "localAnalyse", "approve"].includes(action))
+    check2(caps.aiReview, "Your access does not allow AI call review.");
+  if (action === "text") check2(caps.transcript && gate.can("calls", "edit"), "Your access does not allow editing call transcripts.");
+  if (action === "upload") check2(gate.can("calls", "edit"), "Your access does not allow attaching recordings.");
+  if (action === "erase") check2(gate.can("calls", "delete"), "Your access does not allow deleting call reviews.");
   check2(
     x.version === version2,
     "Review changed. Reopen this call to get the newest version."
@@ -21727,69 +21555,33 @@ async function voice({
       JSON.stringify(next),
       now
     );
-    const res = await db.batch([sql, audit(what + " \xB7 " + call.id), ...extra]);
+    const res = await db.batch([sql, audit(what + " \xC2\xB7 " + call.id), ...extra]);
     check2(
       res[0].meta.changes,
       "Another edit was saved first. Reopen the call."
     );
-    return visible(next, version2 + 1);
+    return visible(next, version2 + 1, caps);
   };
   if (action === "erase") {
     check2(x.confirm === true && row, "Confirm removal.");
     if (d.audio) await env.BUCKET.delete(d.audio.key);
     return await save({ deleted: true }, "Cleared private review");
   }
-  if (action === "audio") {
-    check2(d.audio, "No recording saved.");
-    const obj = await env.BUCKET.get(d.audio.key);
-    check2(obj, "Audio unavailable.");
-    await audit("Opened recording \xB7 " + call.id).run();
-    return { stream: obj.body, type: d.audio.type };
-  }
-  if (action === "upload" || action === "sync") {
+  if (action === "upload") {
     check2(!d.audio, "This call already has a recording.");
-    let bytes2 = x.bytes, name = x.name, extra = [], provider = action === "sync";
-    if (provider) {
-      check2(d.sid && d.confirmed, "No Exotel call is linked.");
-      const c = await line();
-      check2(
-        c.sid === d.providerAccount,
-        "Reconnect the original Exotel account."
-      );
-      const result = await retrieve(c, d.sid);
-      extra.push(
-        update({ ...call, minutes: result.minutes, outcome: result.status })
-      );
-      if (!result.bytes)
-        return {
-          ...await save(d, "Checked phone status", extra),
-          waiting: true
-        };
-      bytes2 = result.bytes;
-      name = "recording.mp3";
-    } else
-      check2(
-        x.consent === true && bytes2 instanceof Uint8Array,
-        "Confirm recording and storage consent first."
-      );
-    const info = audioInfo(name, bytes2);
-    info.sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes2)), (b) => b.toString(16).padStart(2, "0")).join("");
+    check2(
+      x.consent === true && x.bytes instanceof Uint8Array,
+      "Confirm recording and storage consent first."
+    );
+    const info = audioInfo(x.name, x.bytes);
+    info.sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", x.bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
     const key = "audio/" + call.id + "/" + crypto.randomUUID() + "." + info.ext;
     check2(env.BUCKET, "Private storage is unavailable.");
-    await env.BUCKET.put(key, bytes2, {
-      httpMetadata: { contentType: info.type }
-    });
+    await env.BUCKET.put(key, x.bytes, { httpMetadata: { contentType: info.type } });
     try {
       return await save(
-        {
-          ...d,
-          confirmed: d.confirmed || now,
-          approvedBy: user.userId,
-          audio: { ...info, key },
-          source: provider ? "Exotel" : "Uploaded audio"
-        },
-        "Stored recording with consent",
-        extra
+        { ...d, confirmed: now, approvedBy: user.userId, audio: { ...info, key }, source: "Attached recording" },
+        "Stored recording with consent"
       );
     } catch (e) {
       if (e.safe) await env.BUCKET.delete(key);
@@ -22041,8 +21833,8 @@ async function callGatewayOrOpenAI(env, systemPrompt, userPrompt) {
   const body3 = await res.json();
   return body3.output_text || body3.output?.flatMap((x) => x.content || []).find((x) => x.text)?.text || "";
 }
-function tryJson(text2) {
-  const m = String(text2 || "").match(/\{[\s\S]*\}/);
+function tryJson(text) {
+  const m = String(text || "").match(/\{[\s\S]*\}/);
   if (!m) return null;
   try {
     return JSON.parse(m[0]);
@@ -22122,17 +21914,17 @@ async function handleAi({ x, env, all, find, gate, audit, now, owner }) {
     return { source: "ai", suggestion: parsed.data };
   }
   if (action === "translate_transcript") {
-    const text2 = String(x.transcript || "").trim();
+    const text = String(x.transcript || "").trim();
     const targetLanguage = String(x.targetLanguage || "English").trim().slice(0, 32);
-    check2(text2.length > 0 && text2.length <= 12e3, "Provide a valid transcript to translate.");
+    check2(text.length > 0 && text.length <= 12e3, "Provide a valid transcript to translate.");
     check2(aiConfigured, "Configure Neon AI Gateway or OpenAI API key to translate transcripts.");
     const translation = await callGatewayOrOpenAI(
       env,
       `Translate the following customer call transcript into ${targetLanguage}. Preserve speaker intent and mixed-language context accurately. Return plain translated text only.`,
-      text2
+      text
     );
     await audit(`AI translated transcript to ${targetLanguage}`).run();
-    return { original: text2, targetLanguage, translation: translation.trim() };
+    return { original: text, targetLanguage, translation: translation.trim() };
   }
   if (action === "employee_insights") {
     check2(owner || gate.access.scope === "all", "Manager or owner access required for team performance insights.");
@@ -22180,16 +21972,18 @@ var modules = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
 var actions = ["create", "read", "edit", "delete", "export"];
 var scopes = ["own", "team", "all"];
 var flags = external_exports.object(Object.fromEntries(actions.map((a) => [a, external_exports.boolean()])));
+var callReviewActions = ["listen", "transcript", "aiReview", "download"];
+var callFlags = flags.extend(Object.fromEntries(callReviewActions.map((a) => [a, external_exports.boolean().default(false)])));
 var accessSchema = external_exports.object({
   scope: external_exports.enum(scopes).default("all"),
   team: external_exports.string().trim().max(60).default(""),
-  modules: external_exports.object(Object.fromEntries(modules.map((m) => [m, flags.optional()]))).default({})
+  modules: external_exports.object(Object.fromEntries(modules.map((m) => [m, (m === "calls" ? callFlags : flags).optional()]))).default({})
 });
-var full = () => Object.fromEntries(actions.map((a) => [a, true]));
-var allow = (...allowed) => Object.fromEntries(actions.map((a) => [a, allowed.includes(a)]));
+var full = (sensitive = false) => Object.fromEntries([...actions, ...sensitive ? callReviewActions : []].map((a) => [a, true]));
+var allow = (...allowed) => Object.fromEntries([...actions, ...callReviewActions].map((a) => [a, allowed.includes(a)]));
 function defaultAccessForRole(role) {
   if (role === "Manager") {
-    return { scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full()])) };
+    return { scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full(m === "calls")])) };
   }
   if (role === "Social media") {
     return {
@@ -22220,7 +22014,7 @@ function defaultAccessForRole(role) {
 }
 var moduleOf = (kind) => ({ lead: "leads", note: "leads", task: "tasks", call: "calls", msg: "inbox", snippet: "inbox", post: "social", workitem: "workflows", workflow: "workflows" })[kind] || null;
 function resolve(owner, member, members2 = [], studioConfig = null) {
-  if (owner) return { owner: true, memberId: "me", scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full()])) };
+  if (owner) return { owner: true, memberId: "me", scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full(m === "calls")])) };
   const hasExplicit = !!member?.access;
   let cfg;
   if (hasExplicit) {
@@ -22233,7 +22027,7 @@ function resolve(owner, member, members2 = [], studioConfig = null) {
       cfg = defaultAccessForRole(member?.role);
     }
   }
-  const mods = Object.fromEntries(modules.map((m) => [m, { ...full(), ...cfg.modules[m] || {} }]));
+  const mods = Object.fromEntries(modules.map((m) => [m, { ...full(m === "calls" && !hasExplicit), ...cfg.modules[m] || {} }]));
   for (const m of modules) if (!mods[m].read) for (const a of actions) mods[m][a] = false;
   const team = /* @__PURE__ */ new Set([member.id]);
   if (cfg.scope === "team" && cfg.team) {
@@ -22269,7 +22063,8 @@ function policy(a, leadOwners, userId, enabledModules = null) {
   };
   const visible2 = (r) => {
     if (r.kind === "blueprint") return a.owner;
-    if (["profile", "studio_config", "member", "workflow"].includes(r.kind)) return true;
+    if (["profile", "studio_config", "member"].includes(r.kind)) return true;
+    if (r.kind === "workflow") return can("workflows", "read");
     if (r.kind === "notification") return inScope(r);
     const m = moduleOf(r.kind);
     return !!m && can(m, "read") && inScope(r);
@@ -22430,6 +22225,26 @@ async function handle(env, user, x) {
   const canPublish = owner || ["Manager", "Social media"].includes(member?.role);
   const studioRow = await find(STUDIO_CONFIG_ID);
   const studioConfig = studioRow?.kind === "studio_config" ? normalizeStudioConfig(studioRow.config) : defaultStudioConfig();
+  const retentionDays = Math.max(30, Math.min(3650, Number(studioConfig.security?.retentionDays) || 365));
+  const claimed = await stmt(
+    "INSERT INTO maintenance(job,updated) VALUES('recording-retention',?) ON CONFLICT(job) DO UPDATE SET updated=excluded.updated WHERE maintenance.updated < ? RETURNING job",
+    now,
+    now - 864e5
+  ).first();
+  if (claimed) {
+    const cutoff = now - retentionDays * 864e5;
+    let deletedCount = 0;
+    const expired = await all("SELECT call_id FROM call_reviews WHERE updated < ?", cutoff);
+    for (const review of expired) {
+      const removed = (await stmt("DELETE FROM call_reviews WHERE call_id=? AND updated < ? RETURNING data", review.call_id, cutoff).all()).results[0];
+      if (!removed) continue;
+      deletedCount++;
+      const detail = JSON.parse(removed.data);
+      if (detail.audio?.key) await env.BUCKET?.delete(detail.audio.key);
+    }
+    if (deletedCount)
+      await stmt("INSERT INTO actions VALUES(?,?,?,?,?)", "retention_" + now, "system", "Applied call-review retention to " + deletedCount + " item(s)", now, "saved").run();
+  }
   const gate = await load({ all, owner, member, userId: user.userId, studioConfig });
   if (x.op === "access")
     return { memberId: gate.access.memberId, access: describe3(gate.access) };
@@ -22521,7 +22336,8 @@ async function handle(env, user, x) {
       insert,
       audit,
       vault,
-      ownerName
+      ownerName,
+      gate
     });
   if (x.op === "start" || x.op === "load") {
     const rows = await all(
@@ -23011,11 +22827,11 @@ var localOps = [
 var localCalls = [
   "read",
   "audio",
+  "download",
   "erase",
   "text",
   "upload",
-  "approve",
-  "disconnect"
+  "approve"
 ];
 async function body2(req, max) {
   const chunks = [];
@@ -23079,9 +22895,9 @@ function webServer({
         "Permissions-Policy": "microphone=(self),camera=(),geolocation=()",
         "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'" + realtimeConnectSources + "; object-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
       };
-      const send = (code, data, type = "application/json; charset=utf-8") => {
+      const send = (code, data, type = "application/json; charset=utf-8", extra = {}) => {
         if (res.destroyed || res.writableEnded) return;
-        res.writeHead(code, { ...headers, "Content-Type": type });
+        res.writeHead(code, { ...headers, ...extra, "Content-Type": type });
         res.end(
           type.startsWith("application/json") ? JSON.stringify(data) : data
         );
@@ -23146,9 +22962,13 @@ function webServer({
           const expensive = ["setup", "activate", "login", "password"].includes(
             x.action
           );
-          const source = req.headers["x-forwarded-for"]?.split(",")[0].trim() || req.headers["x-real-ip"] || req.socket?.remoteAddress || "unknown";
-          if (expensive && !limit(source))
-            return fail2(429, "Please wait a minute before trying again.");
+          const trustedProxy = process.env.VERCEL === "1" || process.env.CRM_TRUST_PROXY_HEADERS === "enabled";
+          const source = trustedProxy ? req.headers["x-real-ip"] || req.headers["x-forwarded-for"]?.split(",").at(-1).trim() || req.socket?.remoteAddress || "unknown" : req.socket?.remoteAddress || "unknown";
+          if (expensive) {
+            const sharedAllowed = storage2.consumeRateLimit ? await storage2.consumeRateLimit(source, 25, 6e4) : limit(source);
+            if (!sharedAllowed || working >= 4)
+              return fail2(429, "Please wait a minute before trying again.");
+          }
           if (expensive) working++;
           try {
             const result2 = await auth2.execute(x, token);
@@ -23211,7 +23031,7 @@ function webServer({
           actor,
           x
         );
-        if (result.stream) return send(200, result.stream, result.type);
+        if (result.stream) return send(200, result.stream, result.type, result.filename ? { "Content-Disposition": `attachment; filename="${result.filename}"` } : {});
         send(200, result);
       } catch (e) {
         if (e.safe) return fail2(400, e.message);

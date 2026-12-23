@@ -77,7 +77,7 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     val access:StateFlow<Access> = combine(profile,session){u,s->Access.from(u,s?.identity.orEmpty())}.stateIn(viewModelScope,SharingStarted.Eagerly,Access.from(null,""))
 
     private val callback=object:ConnectivityManager.NetworkCallback(){
-        override fun onAvailable(network:Network){online.value=true;if(session.value!=null)Sync.schedule(ctx)}
+        override fun onAvailable(network:Network){online.value=true;if(session.value!=null){Sync.schedule(ctx);processCallCapture()}}
         override fun onLost(network:Network){online.value=isOnline()}
         override fun onCapabilitiesChanged(network:Network,caps:NetworkCapabilities){online.value=caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)||isOnline()}
     }
@@ -174,16 +174,19 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
         say("Local data cleared.")
     }
     private var lastForeground=0L
-    /** Pull fresh server changes when the app returns to the foreground (at most once a minute). */
-    fun onForeground(){
-        val now=System.currentTimeMillis()
-        if(session.value!=null && now-lastForeground>60_000){lastForeground=now;Sync.schedule(ctx)}
+    private fun processCallCapture(){
         if(session.value!=null&&BuildConfig.CALL_LOG_ENABLED)viewModelScope.launch(Dispatchers.IO){
             try{
                 if(!loaded.value)withContext(Dispatchers.Default){loaded.first{it}}
                 AutoCallCapture.lock.withLock{AutoCallCapture.process(ctx,data.value,session.value?.identity.orEmpty(),access.value.can("calls","create"),online.value)}
             }catch(_:Exception){/* Device permissions or a temporarily unavailable call log must not interrupt CRM use. */}
         }
+    }
+    /** Pull fresh server changes when the app returns to the foreground (at most once a minute). */
+    fun onForeground(){
+        val now=System.currentTimeMillis()
+        if(session.value!=null && now-lastForeground>60_000){lastForeground=now;Sync.schedule(ctx)}
+        processCallCapture()
     }
     fun syncNow(){Sync.schedule(ctx);say(if(online.value)"Sync started" else "Offline. Sync will run when connected.")}
     fun queue(row:JSONObject,op:String="save",done:String="Saved. Syncing in the background.",after:()->Unit={})=run{
@@ -207,16 +210,29 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
 object Playback {
     private var player:android.media.MediaPlayer?=null
     private var file:java.io.File?=null
+    private var source:android.media.MediaDataSource?=null
     val playing=MutableStateFlow(false)
-    fun play(f:java.io.File,onError:()->Unit){
+    fun play(ctx:android.content.Context,f:java.io.File,onError:()->Unit){
         stop();file=f
+        val plain=DataKey.open(ctx,f.readBytes())
+        val data=object:android.media.MediaDataSource(){
+            override fun getSize()=plain.size.toLong()
+            override fun readAt(position:Long,buffer:ByteArray,offset:Int,size:Int):Int{
+                if(position>=plain.size)return -1
+                val count=minOf(size,plain.size-position.toInt())
+                System.arraycopy(plain,position.toInt(),buffer,offset,count)
+                return count
+            }
+            override fun close(){}
+        }
+        source=data
         player=android.media.MediaPlayer().apply{
-            setDataSource(f.absolutePath)
+            setDataSource(data)
             setOnCompletionListener{stop()}
             setOnErrorListener{_,_,_->stop();onError();true}
             prepare();start()
         }
         playing.value=true
     }
-    fun stop(){player?.release();player=null;file?.delete();file=null;playing.value=false}
+    fun stop(){player?.release();player=null;source?.close();source=null;file?.delete();file=null;playing.value=false}
 }

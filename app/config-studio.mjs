@@ -49,6 +49,7 @@ export const DEFAULT_PIPELINE_STAGES = [
 ];
 
 const fullModFlags = () => ({ create: true, read: true, edit: true, delete: true, export: true });
+const fullCallFlags = () => ({ ...fullModFlags(), listen: true, transcript: true, aiReview: true, download: true });
 const allowModFlags = (...allowed) => ({
   create: allowed.includes("create"),
   read: allowed.includes("read"),
@@ -58,7 +59,7 @@ const allowModFlags = (...allowed) => ({
 });
 export const defaultRoleModules = (scopeOrRole = "Sales") => {
   if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || scopeOrRole === "all") {
-    return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullModFlags(), inbox: fullModFlags(), social: fullModFlags(), workflows: fullModFlags() };
+    return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullCallFlags(), inbox: fullModFlags(), social: fullModFlags(), workflows: fullModFlags() };
   }
   if (scopeOrRole === "Social media") {
     return {
@@ -285,7 +286,7 @@ export function normalizeStudioConfig(raw) {
         for (const m of accessMods) {
           const srcM = r.modules?.[m];
           if (name === "Owner") {
-            mods[m] = fullModFlags();
+            mods[m] = m === "calls" ? fullCallFlags() : fullModFlags();
           } else if (srcM && typeof srcM === "object") {
             const read = srcM.read !== false;
             mods[m] = {
@@ -294,6 +295,12 @@ export function normalizeStudioConfig(raw) {
               edit: read && srcM.edit === true,
               delete: read && srcM.delete === true,
               export: read && srcM.export === true,
+              ...(m === "calls" ? {
+                listen: read && srcM.listen === true,
+                transcript: read && srcM.transcript === true,
+                aiReview: read && srcM.aiReview === true,
+                download: read && srcM.download === true,
+              } : {}),
             };
           } else {
             mods[m] = baseMods[m];

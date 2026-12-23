@@ -165,6 +165,7 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
                         else recordingPermission.launch(audioPermissionName)
                     },modifier=Modifier.testTag("auto-recording-import-switch"))
                 }
+                Text("SIM calls always use Android's native dialer, which lets you choose SIM1 or SIM2 when the device supports it. Priority CRM does not intercept or record cellular audio. Recording import depends on the dialer exposing its recording file and the employee granting audio access.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             }
             CrmCard{
                 Text("Server & AI",style=MaterialTheme.typography.titleMedium)

@@ -24,6 +24,7 @@
 ### Android App (`standard` vs `internal` Flavor)
 - **Standard APK (`standard`):** No device call-log permission. Use for managers, social media staff, or personal phones.
 - **Internal APK (`internal`):** Includes optional device call-history import and caller identification for agency sales phones.
+- **SIM calls and recordings:** Calls open in Android's native dialer, which handles SIM selection on dual-SIM devices. Priority CRM does not intercept or record SIM audio. The internal build can import a recording only when the device dialer exposes a matching audio file and the user has enabled call history and audio access. Physical-device availability must be confirmed for each supported dialer.
 1. Install the signed release APK provided by the administrator.
 2. Sign in with your CRM address (`https://prioritycrm.vercel.app`), email, and password.
 3. **Offline & Sync:** Edits made offline are queued in encrypted local storage (SQLCipher) and sync automatically when connectivity returns. If a lead was edited on the web at the same time, use the **Conflict** screen to compare and merge changes.

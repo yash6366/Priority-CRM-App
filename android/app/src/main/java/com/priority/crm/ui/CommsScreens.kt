@@ -121,7 +121,7 @@ private fun DialpadDialog(onDismiss:()->Unit,onCall:(String)->Unit){
                         }
                     }
                 }
-                if(BuildConfig.CALL_LOG_ENABLED&&AutoCallCapture.audioEnabled(ctx))CheckRow(recordingConsent,{recordingConsent=it},"Customer agreed to call recording and CRM import.")
+                if(BuildConfig.CALL_LOG_ENABLED&&AutoCallCapture.audioEnabled(ctx))CheckRow(recordingConsent,{recordingConsent=it},"Customer agreed to recording and CRM import.")
                 Text("Your phone's dialer opens so you can review and place the call.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             }
         },
@@ -141,6 +141,7 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val data by vm.data.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
+    val access by vm.access.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
     val online by vm.online.collectAsStateWithLifecycle()
     val playing by Playback.playing.collectAsStateWithLifecycle()
@@ -151,6 +152,7 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
     var cloudConsent by remember(id){mutableStateOf(false)}
     var note by remember(id){mutableStateOf("")}
     var pickTarget by remember{mutableStateOf<Pair<String,Int>?>(null)}
+    var downloadTarget by remember{mutableStateOf<Pair<String,Int>?>(null)}
     val localAI=status?.optBoolean("localAI")==true;val cloudAI=status?.optBoolean("cloudAI")==true
     val cloudTranscribe=status?.optBoolean("cloudTranscribe")==true;val gateway=status?.optBoolean("aiGateway")==true
     fun load(){loadError=null;vm.run{
@@ -171,6 +173,18 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
                 try{CrmDatabase.get(ctx).dao().enqueue(p)}catch(e:Exception){File(ctx.filesDir,"recordings/"+p.file).delete();throw e}
             }}
             Sync.schedule(ctx);consent=false;vm.say("Recording stored encrypted and queued for upload.")
+        }
+    }
+    val downloadPicker=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")){uri->
+        val target=downloadTarget;downloadTarget=null
+        if(uri!=null&&target!=null)vm.run{
+            val sealed=File.createTempFile("recording-download-",".sealed",ctx.cacheDir)
+            try{
+                withContext(Dispatchers.IO){vm.api().downloadAudio(ctx,target.first,target.second,sealed,"download")}
+                val plain=DataKey.open(ctx,sealed.readBytes())
+                withContext(Dispatchers.IO){ctx.contentResolver.openOutputStream(uri)?.use{it.write(plain)}?:error("The selected file could not be opened")}
+                vm.say("Authorized recording download saved")
+            }finally{sealed.delete()}
         }
     }
     fun act(action:String){
@@ -198,40 +212,47 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
                 r==null->LoadingState("Loading review")
                 else->{
                     val hasAudio=r.optJSONObject("audio")!=null
+                    val perms=r.optJSONObject("permissions")
                     CrmCard{
                         Text("Recording",style=MaterialTheme.typography.titleSmall)
                         Text(if(hasAudio)"Private recording saved" else if(uploading)"Recording encrypted on this phone, uploading…" else "No recording stored",color=Brand.Sub)
                         CheckRow(consent,{consent=it},"Customer agreed to recording, storage and this processing.")
                         if(!hasAudio&&!uploading)Button(enabled=consent,onClick={pickTarget=id to r.getInt("version");picker.launch(arrayOf("audio/*","video/mp4","application/octet-stream"))}){Icon(Icons.Filled.UploadFile,null);Spacer(Modifier.width(6.dp));Text("Choose recording (max 4 MB)")}
-                        if(hasAudio)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        if(hasAudio&&perms?.optBoolean("listen")==true)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             OutlinedButton(enabled=!playing,onClick={vm.run{
                                 val f=File.createTempFile("review-",".audio",ctx.cacheDir)
                                 try{
-                                    withContext(Dispatchers.IO){vm.api().downloadAudio(id,r.getInt("version"),f)}
+                                    withContext(Dispatchers.IO){vm.api().downloadAudio(ctx,id,r.getInt("version"),f,"audio")}
                                     check(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)){"Return to the app to play the recording"}
-                                    Playback.play(f){vm.say("Audio format not playable")}
+                                    Playback.play(ctx,f){vm.say("Audio format not playable")}
                                 }catch(e:Exception){f.delete();throw e}
                             }}){Icon(Icons.Filled.PlayArrow,null);Text("Play")}
                             if(playing)TextButton(onClick={Playback.stop()}){Icon(Icons.Filled.Stop,null);Text("Stop")}
                         }
+                        if(hasAudio&&perms?.optBoolean("listen")!=true)Text("You do not have permission to listen to this recording.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                        if(hasAudio&&perms?.optBoolean("download")==true)TextButton(onClick={downloadTarget=id to r.getInt("version");downloadPicker.launch("call-recording.m4a")}){Icon(Icons.Filled.Download,null);Text("Download recording")}
                         Text("This app does not intercept SIM call audio. Import a recording made by a supported dialer.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                     }
                     CrmCard{
                         Text("Transcript",style=MaterialTheme.typography.titleSmall)
-                        if(cloudAI&&!localAI)CheckRow(cloudConsent,{cloudConsent=it},"I have permission for cloud AI processing. Charges may apply.")
-                        if(hasAudio&&r.optString("transcript").isBlank()){
+                        if(perms?.optBoolean("transcript")!=true)Text("You do not have permission to view or edit this transcript.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                        if(perms?.optBoolean("transcript")==true&&cloudAI&&!localAI)CheckRow(cloudConsent,{cloudConsent=it},"I have permission for cloud AI processing. Charges may apply.")
+                        if(perms?.optBoolean("transcript")==true&&perms.optBoolean("aiReview")&&hasAudio&&r.optString("transcript").isBlank()){
                             if(localAI)Button(enabled=consent,onClick={act("localTranscribe")}){Text("Transcribe on server (Whisper)")}
                             else if(cloudTranscribe)Button(enabled=consent&&cloudConsent,onClick={act("transcribe")}){Text("Transcribe with OpenAI")}
                         }
-                        if(r.optString("transcript").isNotBlank())Text(r.optString("transcript"),style=MaterialTheme.typography.bodyMedium)
-                        Field(note,{note=it},"Paste or correct transcript",lines=3)
-                        OutlinedButton(enabled=consent&&note.isNotBlank(),onClick={act("text")}){Text("Save transcript")}
+                        if(perms?.optBoolean("transcript")==true&&r.optString("transcript").isNotBlank())Text(r.optString("transcript"),style=MaterialTheme.typography.bodyMedium)
+                        if(perms?.optBoolean("transcript")==true&&access.can("calls","edit")){
+                            Field(note,{note=it},"Paste or correct transcript",lines=3)
+                            OutlinedButton(enabled=consent&&note.isNotBlank(),onClick={act("text")}){Text("Save transcript")}
+                        }
                         if(!consent)Text("Tick the customer consent above to save a transcript.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                     }
                     CrmCard{
                         Text("AI summary",style=MaterialTheme.typography.titleSmall)
                         val canSummarise=r.optString("transcript").isNotBlank()
-                        if(localAI)Button(enabled=consent&&canSummarise,onClick={act("localAnalyse")}){Icon(Icons.Filled.AutoAwesome,null);Spacer(Modifier.width(6.dp));Text("Summarise (local AI)")}
+                        if(r.optJSONObject("permissions")?.optBoolean("aiReview")!=true)Text("You do not have permission to view or request AI call insights.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                        else if(localAI)Button(enabled=consent&&canSummarise,onClick={act("localAnalyse")}){Icon(Icons.Filled.AutoAwesome,null);Spacer(Modifier.width(6.dp));Text("Summarise (local AI)")}
                         else if(cloudAI)Button(enabled=consent&&cloudConsent&&canSummarise,onClick={act("analyse")}){Icon(Icons.Filled.AutoAwesome,null);Spacer(Modifier.width(6.dp));Text(if(gateway)"Summarise with Neon AI Gateway" else "Summarise with OpenAI")}
                         else Text("AI summaries are not enabled on this server.",color=Brand.Sub,style=MaterialTheme.typography.bodySmall)
                         val brief=r.optJSONObject("brief")

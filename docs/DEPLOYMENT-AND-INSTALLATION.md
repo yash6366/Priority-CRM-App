@@ -6,7 +6,7 @@ Priority CRM uses a **single core codebase** (`D:\Priority\Priority-CRM`) deploy
 - Backend deployment (Vercel or Node.js 24 + systemd + Caddy)
 - S3-compatible object storage bucket (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`)
 - Channel encryption key (`CHANNEL_KEY`, 32-byte base64)
-- Integration credentials (Meta/WhatsApp/Instagram/Facebook, Exotel, Neon AI Gateway / OpenAI)
+- Integration credentials (Meta/WhatsApp/Instagram/Facebook, Neon AI Gateway / OpenAI)
 - Independent owner account (`CRM_OWNER_EMAIL`) and custom domain (`CRM_ORIGIN`)
 
 Customer installations never depend on centralized multi-tenant access by Priority Ads Agency.
@@ -29,7 +29,7 @@ Copy [`.env.example`](file:///d:/Priority/Priority-CRM/.env.example) and configu
 - `PORT=4310`, `CRM_BIND=127.0.0.1`, `CRM_ORIGIN=https://crm.yourcompany.com`
 - `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct)
 - `CHANNEL_KEY` — generate with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
-- `CRM_EXTERNAL=enabled` (only when live Meta/Exotel integrations are authorized)
+- `CRM_EXTERNAL=enabled` (only when live Meta integrations are authorized)
 - `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN`, `NEON_AI_GATEWAY_MODEL` (or `OPENAI_API_KEY`)
 - `NEON_REALTIME_URL`, `NEON_REALTIME_SECRET`
 - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`

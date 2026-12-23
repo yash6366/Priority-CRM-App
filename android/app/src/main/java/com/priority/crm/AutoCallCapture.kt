@@ -26,6 +26,11 @@ object AutoCallCapture {
             prefs(ctx).put("consents",all.toString())
         }
     }
+    fun hasConsent(ctx:Context,number:String):Boolean{
+        val normalized=try{Rules.phone(number)}catch(_:Exception){return false}
+        val now=System.currentTimeMillis();val all=readJson(prefs(ctx).get("consents"))
+        return (0 until all.length()).any{i->val token=all.optJSONObject(i)?:return@any false;Rules.matchIndian(token.optString("number"),normalized)&&now-token.optLong("at") in 0..30*60_000L}
+    }
     private fun readJson(raw:String?)=try{JSONArray(raw?:"[]")}catch(_:Exception){JSONArray()}
 
     suspend fun process(ctx:Context,crm:CrmData,identity:String,canCreate:Boolean,online:Boolean){
@@ -47,8 +52,8 @@ object AutoCallCapture {
         // Keep the old cursor until an initial CRM snapshot exists, so a call made during first sign-in
         // is retried after the matching lead records finish loading.
         if(Sync.state.value.lastSuccess>0L)prefs(ctx).put("cursor",now.toString())
-        if(!logEnabled(ctx)||!audioEnabled(ctx)||!online||ctx.checkSelfPermission(audioPermission())!=android.content.pm.PackageManager.PERMISSION_GRANTED)return
-        val candidates=Phone.dialerRecordings(ctx,now-48L*60*60*1000)
+        if(!logEnabled(ctx)||!online)return
+        val candidates=if(audioEnabled(ctx)&&ctx.checkSelfPermission(audioPermission())==android.content.pm.PackageManager.PERMISSION_GRANTED)Phone.dialerRecordings(ctx,now-48L*60*60*1000) else emptyList()
         if(candidates.isEmpty())return
         val recentCalls=Phone.historySince(ctx,now-24L*60*60*1000)
         val tokens=synchronized(prefsLock){readJson(prefs(ctx).get("consents"))}
@@ -64,15 +69,16 @@ object AutoCallCapture {
             val callId=UUID.nameUUIDFromBytes((identity+lead.optString("id")+call.date+call.direction).toByteArray()).toString()
             val cached=dao.get(callId)?:continue
             val callJson=try{JSONObject(cached.json)}catch(_:Exception){continue}
-            if(callJson.optBoolean("pendingSync"))continue
+            val waitingForCallSync=callJson.optBoolean("pendingSync")
             val callEnd=call.date+call.duration*1000L
             val recording=candidates.filter{file->
                 val key=file.uri.toString()+":"+file.size+":"+file.date
                 (0 until seen.length()).none{seen.optString(it)==key}&&kotlin.math.abs(file.date-callEnd)<=30*60_000L&&file.duration+120_000>=call.duration*1000L
-            }.minByOrNull{file->kotlin.math.abs(file.date-callEnd)}?:continue
+            }.minByOrNull{file->kotlin.math.abs(file.date-callEnd)}
+            if(recording==null)continue
             try{
-                val review=ctx.let{Api(session.origin,session.cookie).voice(Sync.review("read",callId))}
-                val pending=Phone.importRecording(ctx,recording.uri,callId,review.getInt("version"))
+                val version=if(waitingForCallSync)0 else Api(session.origin,session.cookie).voice(Sync.review("read",callId)).getInt("version")
+                val pending=Phone.importRecording(ctx,recording.uri,callId,version)
                 Sync.lock.withLock{db.withTransaction{dao.enqueue(pending)}}
                 val key=recording.uri.toString()+":"+recording.size+":"+recording.date
                 synchronized(prefsLock){

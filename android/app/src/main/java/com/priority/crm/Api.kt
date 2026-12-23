@@ -4,6 +4,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.io.IOException
 import java.io.File
+import java.io.ByteArrayOutputStream
+import android.content.Context
 
 class ApiError(val status:Int,message:String):IOException(message)
 class Api(private val origin:String,private val cookie:String="") {
@@ -37,19 +39,21 @@ class Api(private val origin:String,private val cookie:String="") {
     fun crm(payload:JSONObject)=request("/api/crm",payload).json
     fun voice(payload:JSONObject)=request("/api/voice",payload).json
     fun upload(id:String,version:Int,ext:String,file:File)=request("/api/voice?call=$id&v=$version&ext=$ext",null,file).json
-    fun downloadAudio(id:String,version:Int,destination:File) {
+    fun downloadAudio(ctx:Context,id:String,version:Int,destination:File,action:String="audio") {
         val c=(URL(origin+"/api/voice").openConnection() as HttpURLConnection).apply {
             requestMethod="POST";connectTimeout=15000;readTimeout=30000;instanceFollowRedirects=false;doOutput=true
             setRequestProperty("Origin",origin);setRequestProperty("X-Priority","1");setRequestProperty("Cookie",cookie);setRequestProperty("Content-Type","application/json")
         }
         try {
-            c.outputStream.use{it.write(JSONObject().put("action","audio").put("id",id).put("version",version).toString().toByteArray())}
+            c.outputStream.use{it.write(JSONObject().put("action",action).put("id",id).put("version",version).toString().toByteArray())}
             if(c.responseCode!=200)throw ApiError(c.responseCode,"Recording not available to this account")
             require(c.contentType?.startsWith("audio/")==true){"Invalid audio response"}
-            c.inputStream.use{input->destination.outputStream().use{out->
+            val plain=c.inputStream.use{input->ByteArrayOutputStream().use{out->
                 var size=0L;val buf=ByteArray(8192)
                 while(true){val n=input.read(buf);if(n<0)break;size+=n;require(size<=Rules.MAX_AUDIO_BYTES){"Recording exceeds limit"};out.write(buf,0,n)}
+                out.toByteArray()
             }}
+            destination.writeBytes(DataKey.seal(ctx,plain))
         }catch(e:Exception){destination.delete();throw e}finally{c.disconnect()}
     }
     data class Snapshot(val records:List<Record>,val user:JSONObject?,val channels:org.json.JSONArray?)

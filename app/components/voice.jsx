@@ -21,12 +21,12 @@ import {
   AudioLines,
   Trash2,
   ShieldCheck,
-  RefreshCw,
   NotebookPen,
   ClipboardList,
   LoaderCircle,
+  Download,
 } from "lucide-react";
-import { Modal, Field, Select, Add, Avatar, Page, useCRM, Empty } from "./ui";
+import { Modal, Field, Add, Avatar, Page, useCRM, Empty } from "./ui";
 import { uid, date, time, digits } from "../crm-utils.mjs";
 import { outline } from "../transcript-analysis.mjs";
 const accept = ".mp3,.m4a,.wav,.mp4,.flac,.webm,.ogg,.mpeg";
@@ -51,7 +51,7 @@ async function request(input, file) {
     body: file || JSON.stringify(input),
     cache: "no-store",
   });
-  if (r.ok && input.action === "audio") return r.blob();
+  if (r.ok && ["audio", "download"].includes(input.action)) return r.blob();
   if (!r.headers.get("content-type")?.includes("application/json"))
     throw Error("Please sign in again or use a smaller audio file.");
   const result = await r.json();
@@ -59,186 +59,13 @@ async function request(input, file) {
   return result;
 }
 export function PhoneSetup() {
-  const { user, connections, busy, run, close, load, notify } = useCRM();
-  const linked = connections.find((x) => x.name === "Exotel");
-  const [remove, ask] = useState(false);
-  const config = async (payload) =>
-    run(async () => {
-      await request(payload);
-      await load();
-      close();
-      notify(
-        payload.action === "connect" ? "Exotel connected" : "Line disconnected",
-      );
-    });
   return (
-    <Modal title="Calling & AI settings">
+    <Modal title="Calling & recording">
       <div className="stack">
-        <h4 className="inline">
-          <Sparkles size={18} /> Call review agent
-        </h4>
-        <div className="notice">
-          {user.localAI
-            ? "Local Whisper & Ollama enabled · audio is processed on your CRM server."
-            : user.aiAvailable
-            ? "Cloud AI is configured · review transcripts through the available AI provider after confirming permission."
-            : "Live AI is off. The server administrator can enable it after testing. You can use local text highlights meanwhile."}
-        </div>
-        <h4 className="inline">
-          <Phone size={18} /> {linked ? linked.label : "Exotel recorded calls"}
-        </h4>
-        <p>
-          For supported Indian mobile numbers. Exotel rings your registered
-          phone first, then connects the customer. Use only with advance
-          recording consent. Your provider may charge for both call legs and
-          storage.
-        </p>
-        {user.owner ? (
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              config({
-                action: "connect",
-                config: Object.fromEntries(new FormData(e.target)),
-              });
-            }}
-          >
-            <Field name="Account region">
-              <select name="region">
-                <option>India</option>
-                <option>Singapore</option>
-              </select>
-            </Field>
-            {[
-              "Account SID",
-              "API key",
-              "API token",
-              "ExoPhone number",
-              "Your mobile number",
-            ].map((label, i) => (
-              <Field name={label} key={i}>
-                <input
-                  name={["sid", "key", "token", "caller", "agent"][i]}
-                  type={
-                    i === 1 || i === 2 ? "password" : i > 2 ? "tel" : "text"
-                  }
-                  autoComplete="off"
-                  required
-                />
-              </Field>
-            ))}
-            <Field name="Staff callback numbers (optional)">
-              <textarea
-                name="agents"
-                placeholder="One per line: staff email, mobile number"
-                rows={3}
-              />
-            </Field>
-            <small>
-              Verifies the account without calling. Reconnecting replaces the
-              previous line and staff mapping.
-            </small>
-            <div className="buttons">
-              <button className="primary" disabled={busy}>
-                Verify & connect
-              </button>
-              {linked && (
-                <button
-                  className="btn danger"
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    remove ? config({ action: "disconnect" }) : ask(true)
-                  }
-                >
-                  {remove ? "Confirm disconnect" : "Disconnect"}
-                </button>
-              )}
-            </div>
-          </form>
-        ) : (
-          <small>Ask the owner to link your mobile to your account.</small>
-        )}
-        <h4>Install on Android</h4>
-        <p>
-          Open the private CRM in Chrome. In the browser menu choose Add to Home
-          screen or Install app. You’ll still need to sign in and be online.
-        </p>
-      </div>
-    </Modal>
-  );
-}
-export function Dial({ lead }) {
-  const { busy, run, load, go, connections, open } = useCRM();
-  const [consent, C] = useState(false),
-    [authorized, A] = useState(false),
-    [nonce] = useState(uid);
-  const linked = connections.find((x) => x.name === "Exotel");
-  const ok = linked && lead.permission !== "Opted out" && !lead.archived;
-  return (
-    <Modal title="Recorded business call">
-      <div className="stack">
-        <div className="person">
-          <Avatar name={lead.name} />
-          <div>
-            <b>{lead.name}</b>
-            <small>{lead.phone || "No number saved"}</small>
-          </div>
-        </div>
-        {!ok ? (
-          <button className="btn" onClick={() => open("phoneSetup")}>
-            View business line settings
-          </button>
-        ) : (
-          <>
-            <div className="notice">
-              Exotel will first ring your registered mobile and then call this
-              customer. Recording starts on connection. Charges may apply.
-            </div>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={authorized}
-                onChange={(e) => A(e.target.checked)}
-              />
-              I’m authorised to call this customer at this number.
-            </label>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={consent}
-                onChange={(e) => C(e.target.checked)}
-              />
-              All participants already agreed to recording and storage for
-              follow-up.
-            </label>
-            <small>
-              No advance agreement? Use the regular dialer without recording.
-            </small>
-            <button
-              className="primary"
-              disabled={busy || !consent || !authorized}
-              onClick={() =>
-                run(async () => {
-                  const x = await request({
-                    action: "dial",
-                    lead: lead.id,
-                    rev: lead.rev,
-                    consent,
-                    authorized,
-                    nonce,
-                  });
-                  await load();
-                  go("Calls", { id: x.id });
-                })
-              }
-            >
-              <PhoneCall />
-              Call & record now
-            </button>
-          </>
-        )}
+        <h4 className="inline"><Phone size={18} /> Calls use your phone's SIM</h4>
+        <p>Priority CRM opens your phone's native dialer. The phone places the call using its SIM and carrier plan.</p>
+        <div className="notice">Android does not allow ordinary apps to record both sides of a cellular call. If your phone's dialer supports call recording, import its saved recording into the CRM call review after the call. Recording availability depends on the phone and dialer.</div>
+        <p>Ask everyone for permission before recording or importing audio. The microphone recorder here is for in-person conversations and after-call notes; it cannot capture the other side of a SIM call.</p>
       </div>
     </Modal>
   );
@@ -403,14 +230,6 @@ function Review({ call, lead }) {
         E(res.transcript);
         L(false);
         A(false);
-        if (action === "sync") {
-          await load();
-          H(
-            res.waiting
-              ? "Recording not ready. Check again after the call ends."
-              : "Recording imported.",
-          );
-        }
         if (action === "upload") {
           B(null);
           C(false);
@@ -432,6 +251,18 @@ function Review({ call, lead }) {
       } finally {
         W("");
       }
+    });
+  }
+  function downloadRecording() {
+    run(async () => {
+      const blob = await request({ id: call.id, action: "download", version: d.version, nonce: uid() });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "call-recording." + (d.audio?.type?.includes("mpeg") ? "mp3" : d.audio?.type?.includes("wav") ? "wav" : "m4a");
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      notify("Recording downloaded");
     });
   }
   const aiControls = (action) => {
@@ -539,23 +370,6 @@ function Review({ call, lead }) {
       {call.note && tab === "Recording" && <p>{call.note}</p>}
       {tab === "Recording" && (
         <>
-          {d.provider && !d.audio && (
-            <div className="agentaction">
-              <b>Exotel · {call.outcome}</b>
-              <p>
-                After hanging up, sync to bring in the recording and duration.
-                It may take a few minutes.
-              </p>
-              <button
-                className="btn"
-                disabled={busy}
-                onClick={() => act("sync")}
-              >
-                <RefreshCw />
-                Sync recording
-              </button>
-            </div>
-          )}
           {d.audio ? (
             <>
               <div className="audioBox">
@@ -576,17 +390,18 @@ function Review({ call, lead }) {
                   </button>
                 )}
               </div>
-              {!d.transcript ? (
+              {d.permissions?.download && <button className="btn" disabled={busy} onClick={downloadRecording}><Download size={16}/> Download</button>}
+              {!d.transcript && d.permissions?.aiReview ? (
                 aiControls("transcribe")
-              ) : (
+              ) : d.transcript && d.permissions?.transcript ? (
                 <button className="link" onClick={() => T("Transcript")}>
                   Open transcript
                 </button>
-              )}
+              ) : <small>You do not have permission to view or process this transcript.</small>}
             </>
           ) : (
             <>
-              <label className="checkbox">
+              {d.permissions?.edit && <label className="checkbox">
                 <input
                   type="checkbox"
                   checked={consent}
@@ -594,8 +409,8 @@ function Review({ call, lead }) {
                 />
                 I have permission from everyone involved to record and store
                 this audio.
-              </label>
-              {consent && (
+              </label>}
+              {consent && d.permissions?.edit && (
                 <>
                   <label className="dropaudio">
                     <Upload />
@@ -635,7 +450,7 @@ function Review({ call, lead }) {
           </button>
         </>
       )}
-      {tab === "Transcript" && (
+      {tab === "Transcript" && d.permissions?.transcript && (
         <>
           <Field name="Transcript or after-call notes">
             <textarea
@@ -723,7 +538,7 @@ function Review({ call, lead }) {
           </small>
         </>
       )}
-      {tab === "Review" && (
+      {tab === "Review" && d.permissions?.aiReview && (
         <>
           {!brief ? (
             <Empty
@@ -844,7 +659,7 @@ function Review({ call, lead }) {
       <div className="privacy">
         <LockKeyhole size={15} /> Private to the caller and owner
       </div>
-      {(d.audio || d.transcript || d.provider) &&
+      {(d.audio || d.transcript) &&
         (!deleteNow ? (
           <button className="link removeReview" onClick={() => Z(true)}>
             Remove private data
@@ -853,7 +668,7 @@ function Review({ call, lead }) {
           <div className="stack">
             <small>
               This clears the CRM audio, transcript, review and recording link.
-              The call log, tasks, messages and any provider copies remain.
+              The call log, tasks and messages remain.
             </small>
             <div className="buttons">
               <button className="btn" onClick={() => Z(false)}>
@@ -873,7 +688,7 @@ function Review({ call, lead }) {
   );
 }
 export default function CallDesk() {
-  const { calls, byId, opts, open, user, busy, connections } = useCRM();
+  const { calls, byId, opts, open, user } = useCRM();
   const [q, Q] = useState(""),
     [selected, S] = useState(opts.id || "");
   const rows = calls.filter(
@@ -885,7 +700,6 @@ export default function CallDesk() {
         .includes(q.toLowerCase()),
   );
   const call = rows.find((c) => c.id === selected) || rows[0];
-  const linked = connections.some((c) => c.name === "Exotel");
   return (
     <>
       <Page
@@ -906,7 +720,7 @@ export default function CallDesk() {
             "Talk time",
             calls.reduce((sum, x) => sum + x.minutes, 0) + " min",
           ],
-          [PhoneOutgoing, "Business line", linked ? "Connected" : "Not linked"],
+          [PhoneOutgoing, "Call method", "Phone SIM"],
           [
             Sparkles,
             "AI review",

@@ -126,7 +126,6 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
     val ctx=LocalContext.current
     val id=l.optString("id")
     val status by vm.status.collectAsStateWithLifecycle()
-    val external=status?.optBoolean("external")==true
     var dialog by remember(id){mutableStateOf("")}
     var authorized by remember(id,l.optInt("rev")){mutableStateOf(false)}
     var recordingConsent by remember(id,l.optInt("rev")){mutableStateOf(false)}
@@ -172,7 +171,7 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
         if(l.optString("phone").isNotBlank())CrmCard{
             Text("Call customer",style=MaterialTheme.typography.titleSmall)
             CheckRow(authorized,{authorized=it},"I am authorised to contact this customer.")
-            if(BuildConfig.CALL_LOG_ENABLED&&AutoCallCapture.audioEnabled(ctx))CheckRow(recordingConsent,{recordingConsent=it},"Customer agreed to call recording and CRM import.")
+            if(BuildConfig.CALL_LOG_ENABLED&&AutoCallCapture.audioEnabled(ctx))CheckRow(recordingConsent,{recordingConsent=it},"Customer agreed to recording and CRM import.")
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Button(enabled=allowed&&authorized,onClick={try{if(recordingConsent)AutoCallCapture.consent(ctx,l.optString("phone"));Phone.dial(ctx,l.optString("phone"))}catch(e:Exception){vm.say(e.message?:"Dialer unavailable")}}){Icon(Icons.Filled.Call,null);Spacer(Modifier.width(6.dp));Text("SIM dialer")}
                 if(BuildConfig.CALL_LOG_ENABLED)OutlinedButton(onClick={
@@ -180,14 +179,7 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
                     else permission.launch(Manifest.permission.READ_CALL_LOG)
                 }){Text("Device call history")}
             }
-            if(external){
-                var exotel by remember(id,l.optInt("rev")){mutableStateOf(false)}
-                CheckRow(exotel,{exotel=it},"Customer agreed to Exotel recording.")
-                OutlinedButton(enabled=allowed&&authorized&&exotel,onClick={vm.run{
-                    withContext(Dispatchers.IO){vm.api().voice(JSONObject().put("action","dial").put("lead",id).put("rev",l.getInt("rev")).put("consent",true).put("authorized",true).put("nonce",UUID.randomUUID().toString()))}
-                    exotel=false;vm.syncNow();vm.say("Call requested. Check your registered phone.")
-                }}){Text("Call via Exotel")}
-            }
+
             if(!allowed)Text("Opted out or archived. Outbound calling disabled.",style=MaterialTheme.typography.bodySmall,color=Brand.Danger)
             history.forEach{h->
                 Row(verticalAlignment=Alignment.CenterVertically){

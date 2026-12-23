@@ -14,6 +14,8 @@ data class HistoryCall(val date:Long,val duration:Long,val direction:String,val 
 data class DialerRecording(val uri:Uri,val name:String,val date:Long,val duration:Long,val size:Long)
 object Phone {
     fun dial(ctx:Context,number:String) {
+        // Android's native dialer owns SIM selection, including SIM1/SIM2
+        // selection on multi-SIM devices.
         ctx.startActivity(Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",Rules.phone(number),null)))
     }
     // Only a user-requested scan, on the internal build, restricted to the selected lead.

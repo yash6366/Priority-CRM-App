@@ -101,7 +101,10 @@ object Sync {
             val queued=dao.pendingFor(id)
             val neverSynced=queued.any{it.operation in setOf("save","studio") && it.base.isEmpty() &&
                 JSONObject(it.payload).optJSONObject("data")?.optInt("rev",0)==0}
-            queued.forEach{dao.remove(it.id)}
+            queued.forEach{pending->
+                dao.remove(pending.id)
+                if(pending.file.isNotEmpty())File(ctx.filesDir,"recordings/"+pending.file).delete()
+            }
             if(!neverSynced){
                 val base=queued.firstOrNull{it.base.isNotEmpty()}?.base?:clean(row)
                 val rev=JSONObject(base).optInt("rev",row.optInt("rev"))
@@ -174,6 +177,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
     override suspend fun doWork():Result=withContext(Dispatchers.IO) {
         Sync.lock.withLock {
             val ctx=applicationContext
+            DataKey.clearUploadTemps(ctx)
             val session=Vault(ctx).load() ?: return@withLock Result.failure()
             if(session.expiry<=System.currentTimeMillis()){
                 Sync.lockOut(ctx,"Your session expired. Sign in again to continue; unsynced changes are kept.")
@@ -195,6 +199,14 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                 val first=api.snapshot()
                 Profile.save(ctx,first.user,first.channels)
                 val remote=first.records.associateBy{it.id}.toMutableMap()
+                val retentionDays=first.records.firstOrNull{it.id==CrmData.STUDIO_CONFIG_ID}
+                    ?.let{runCatching{JSONObject(it.json).getJSONObject("config").getJSONObject("security").optInt("retentionDays",365)}.getOrDefault(365)}
+                    ?.coerceIn(30,3650)?:365
+                val cutoff=System.currentTimeMillis()-retentionDays*86_400_000L
+                for(p in dao.pending())if(p.file.isNotEmpty()&&p.created<cutoff){
+                    File(ctx.filesDir,"recordings/"+p.file).delete()
+                    dao.error(p.id,"Pending recording was removed by the workspace retention policy.","rejected")
+                }
                 for(p in dao.pending()){
                     val current=dao.pendingItem(p.id)?:continue
                     if(current.state.isNotEmpty())continue

@@ -112,6 +112,70 @@ test("module permissions: read-only, no delete, no export, hidden module", async
   assert.equal((await b.crm({ op: "save", data: { ...l2, stage: "Contacted" } })).code, 200);
 });
 
+test("workflow definitions and operational work items obey module enablement, read and scope", () => {
+  const member = { id: "staff-a", role: "Sales", enabled: true, access: { scope: "own", modules: { workflows: { create: true, read: true, edit: true, delete: false, export: false } } } };
+  const access = resolve(false, member);
+  const gate = policy(access, new Map(), "user-a");
+  assert.equal(gate.visible({ id: "board-a", kind: "workflow" }), true, "readable workflow definition is available");
+  assert.equal(gate.visible({ id: "item-a", kind: "workitem", owner: "staff-a" }), true, "own operational item is available");
+  assert.equal(gate.visible({ id: "item-b", kind: "workitem", owner: "staff-b" }), false, "another employee's operational item is hidden");
+
+  const noRead = resolve(false, { ...member, access: { scope: "all", modules: { workflows: { create: false, read: false, edit: false, delete: false, export: false } } } });
+  const noReadGate = policy(noRead, new Map(), "user-a");
+  assert.equal(noReadGate.visible({ id: "board-a", kind: "workflow" }), false);
+  assert.equal(noReadGate.visible({ id: "item-a", kind: "workitem", owner: "staff-a" }), false);
+
+  const disabled = policy(resolve(false, { ...member, access: undefined }), new Map(), "user-a", { workflows: { enabled: false } });
+  assert.equal(disabled.visible({ id: "board-a", kind: "workflow" }), false, "disabled workflow module hides its definition");
+  assert.equal(disabled.visible({ id: "item-a", kind: "workitem", owner: "staff-a" }), false, "disabled workflow module hides operational entries");
+});
+
+test("call review capabilities use least-privilege defaults and explicit grants", () => {
+  const sales = resolve(false, { id: "staff-a", role: "Sales" });
+  assert.equal(sales.modules.calls.read, true);
+  for (const action of ["listen", "transcript", "aiReview", "download"]) assert.equal(sales.modules.calls[action], false, action + " is denied by default");
+  const granted = resolve(false, { id: "staff-a", role: "Sales", access: { scope: "own", modules: { calls: { create: true, read: true, edit: true, delete: false, export: false, listen: true, transcript: true, aiReview: false, download: false } } } });
+  assert.equal(granted.modules.calls.listen, true);
+  assert.equal(granted.modules.calls.transcript, true);
+  assert.equal(granted.modules.calls.aiReview, false);
+  assert.equal(granted.modules.calls.download, false);
+});
+
+test("call review API redacts transcript and rejects direct audio/AI requests until explicitly granted", async (t) => {
+  const { owner, staff } = await backend(t);
+  const rep = await staff("call-rep");
+  await owner.crm({ op: "save", data: lead("call-lead", "call-rep", "9876501099") });
+  await owner.crm({ op: "save", data: { id: "call-private", kind: "call", lead: "call-lead", outcome: "Connected", note: "", minutes: 2, direction: "Outgoing" } });
+  await owner.request("/api/voice", { action: "text", id: "call-private", version: 0, text: "Kannada ಮಾತು; follow up tomorrow", consent: true });
+
+  const hidden = await rep.request("/api/voice", { action: "read", id: "call-private" });
+  assert.equal(hidden.code, 200);
+  assert.equal(hidden.body.transcript, "");
+  assert.equal(hidden.body.permissions.transcript, false);
+  assert.match((await rep.request("/api/voice", { action: "audio", id: "call-private" })).body.error, /allow listening/);
+  assert.match((await rep.request("/api/voice", { action: "download", id: "call-private" })).body.error, /allow downloading/);
+  assert.match((await rep.request("/api/voice", { action: "approve", id: "call-private", version: 1 })).body.error, /allow AI call review/);
+
+  const member = await (async () => (await owner.crm({ op: "load" })).body.records.find((r) => r.id === "call-rep"))();
+  const saved = await owner.crm({
+    op: "save",
+    data: {
+      ...member,
+      access: {
+        scope: "own",
+        modules: {
+          calls: { create: true, read: true, edit: true, delete: false, export: false, transcript: true, listen: false, aiReview: false, download: false },
+        },
+      },
+    },
+  });
+  assert.equal(saved.code, 200, JSON.stringify(saved.body));
+  const allowed = await rep.request("/api/voice", { action: "read", id: "call-private" });
+  assert.equal(allowed.body.transcript, "Kannada ಮಾತು; follow up tomorrow");
+  const ownerState = await owner.crm({ op: "load" });
+  assert.ok(ownerState.body.actions.some((a) => a.what.includes("Viewed call transcript · call-private")), "sensitive transcript reads are audited");
+});
+
 test("export returns only leads in scope and is audited", async (t) => {
   const { owner, staff } = await backend(t);
   const a = await staff("staff-a", { access: { scope: "own" } });

@@ -42,8 +42,15 @@ async function fixture(t, localAI = null, external = false, aiKey = undefined) {
   const password="test-password-12345";
   const setup=await request("/api/auth",{action:"setup",name:"QA business",owner:"Test owner",email:"qa@example.invalid",services:["Repairs"],password});
   assert.equal(setup.code,200,JSON.stringify(setup.body));assert.match(setup.headers["set-cookie"][0],/__Host-crm=.*HttpOnly.*Secure/);
-  return {request,crm:x=>request("/api/crm",x),voice:x=>request("/api/voice",x),password};
+  return {request,crm:x=>request("/api/crm",x),voice:x=>request("/api/voice",x),password,storage};
 }
+test("shared database rate limiter is atomic across caller instances and resets its window",async t=>{
+  const {storage}=await fixture(t);
+  const at=1_900_000_000_000;
+  const concurrent=await Promise.all(Array.from({length:8},()=>storage.consumeRateLimit("qa-client",3,60_000,at)));
+  assert.equal(concurrent.filter(Boolean).length,3);
+  assert.equal(await storage.consumeRateLimit("qa-client",3,60_000,at+60_000),true);
+});
 const lead={kind:"lead",id:"android-lead",name:"Android test",phone:"9876543210",service:"Repairs",channel:"Other",stage:"New",owner:"me",value:0,permission:"Unknown"};
 test("native HTTPS API contract, PostgreSQL migrations, offline create and revision protection",async t=>{
   const {request,crm,password}=await fixture(t);

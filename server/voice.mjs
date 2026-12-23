@@ -1,13 +1,12 @@
-import { localAnalyse, localTranscribe } from "./local-ai.mjs";
-import { check, phone } from "./meta.mjs";
-import { validateLine, verifyLine, dial, retrieve } from "./telephony.mjs";
+﻿import { localAnalyse, localTranscribe } from "./local-ai.mjs";
+import { check } from "./meta.mjs";
 import { audioInfo, analyse, transcribe } from "./agent.mjs";
-const visible = (d, version) => ({
+const visible = (d, version, access) => ({
   version,
-  audio: d.audio ? { type: d.audio.type, size: d.audio.size, sha256: d.audio.sha256 || null } : null,
-  transcript: d.transcript || "",
-  brief: d.brief || null,
-  provider: Boolean(d.sid),
+  permissions: { listen: !!access.listen, transcript: !!access.transcript, aiReview: !!access.aiReview, download: !!access.download, edit: !!access.edit, delete: !!access.delete },
+  audio: access.listen || access.download ? (d.audio ? { type: d.audio.type, size: d.audio.size, sha256: d.audio.sha256 || null } : null) : null,
+  transcript: access.transcript ? d.transcript || "" : "",
+  brief: access.aiReview ? d.brief || null : null,
   source: d.source || "",
   confirmed: d.confirmed || null,
   reviewed: d.reviewed || false,
@@ -28,40 +27,10 @@ export async function voice({
   audit,
   vault,
   ownerName,
+  gate,
 }) {
   const { action } = x,
     db = env.DB;
-  const line = async () => {
-    const row = await one("SELECT secret FROM channels WHERE name='Exotel'");
-    check(row, "Connect an Exotel business account first.");
-    return vault(env, "Exotel", row.secret, true);
-  };
-  if (action === "connect") {
-    check(owner, "Only the owner can connect Exotel.");
-    const c = validateLine(x.config);
-    await verifyLine(c);
-    const secret = await vault(env, "Exotel", c);
-    await db.batch([
-      stmt(
-        "INSERT INTO channels VALUES(?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET account=excluded.account,label=excluded.label,secret=excluded.secret,verified=excluded.verified",
-        "Exotel",
-        "line",
-        "Business line ••" + c.caller.slice(-4),
-        secret,
-        now,
-      ),
-      audit("Connected Exotel"),
-    ]);
-    return { ok: true };
-  }
-  if (action === "disconnect") {
-    check(owner, "Owner access required.");
-    await db.batch([
-      stmt("DELETE FROM channels WHERE name='Exotel'"),
-      audit("Disconnected Exotel"),
-    ]);
-    return { ok: true };
-  }
   const reserve = async (what) => {
     check(
       /^[a-zA-Z0-9_-]{10,80}$/.test(x.nonce || ""),
@@ -82,76 +51,37 @@ export async function voice({
     );
     return stmt("UPDATE actions SET state='completed' WHERE id=?", key);
   };
-  if (action === "dial") {
-    const l = await find(x.lead);
-    check(
-      l?.kind === "lead" &&
-        l.rev === x.rev &&
-        !l.archived &&
-        l.permission !== "Opted out",
-      "This lead changed, was archived, or opted out. Refresh first.",
-    );
-    check(
-      x.consent === true && x.authorized === true,
-      "Confirm permission to call and prior recording consent.",
-    );
-    const c = await line(),
-      agent = owner ? c.agent : c.staff[email],
-      to = phone(l.phone);
-    check(agent, "Ask your owner to register your callback number.");
-    const prior = await one(
-      "SELECT COUNT(*) AS n FROM actions WHERE actor=? AND what='Recorded business call' AND at>?",
-      email,
-      now - 60000,
-    );
-    check(prior.n < 2, "Check your recent calls before placing another.");
-    const done = await reserve("Recorded business call");
-    const sid = await dial(c, agent, to, x.nonce);
-    const call = {
-      id: crypto.randomUUID(),
-      kind: "call",
-      lead: l.id,
-      created: now,
-      direction: "Outgoing",
-      loggedBy: user.userId,
-      agent: owner ? await ownerName() : email,
-      outcome: "Connecting",
-      minutes: 0,
-      note: "",
-      businessLine: true,
-    };
-    const data = {
-      sid,
-      providerAccount: c.sid,
-      confirmed: now,
-      source: "Exotel",
-      approvedBy: user.userId,
-    };
-    await db.batch([
-      insert(call),
-      stmt(
-        "INSERT INTO call_reviews VALUES(?,?,?,?)",
-        call.id,
-        1,
-        JSON.stringify(data),
-        now,
-      ),
-      done,
-    ]);
-    return { id: call.id };
-  }
   const call = await find(x.id);
   check(
-    call?.kind === "call" && (owner || call.loggedBy === user.userId),
-    "Only the owner or the caller can open this review.",
+    call?.kind === "call" && gate.can("calls", "read") && gate.inScope(call),
+    "Call not found or outside your access.",
   );
+  const caps = gate.access.modules.calls || {};
   const row = await one(
     "SELECT version,data FROM call_reviews WHERE call_id=?",
     call.id,
   );
   const d = row ? JSON.parse(row.data) : {},
     version = row?.version || 0;
-  if (action === "read") return visible(d, version);
+  if (action === "read") {
+    check(gate.can("calls", "read"), "Your access does not allow call reviews.");
+    if (caps.transcript && d.transcript) await audit("Viewed call transcript · " + call.id).run();
+    if (caps.aiReview && d.brief) await audit("Viewed AI call review · " + call.id).run();
+    return visible(d, version, caps);
+  }
+  if (action === "audio" || action === "download") {
+    check(action === "audio" ? caps.listen : caps.download, action === "audio" ? "Your access does not allow listening to recordings." : "Your access does not allow downloading recordings.");
+    check(d.audio, "No recording saved.");
+    const obj = await env.BUCKET.get(d.audio.key);
+    check(obj, "Audio unavailable.");
+    await audit((action === "audio" ? "Listened to recording · " : "Downloaded recording · ") + call.id).run();
+    return { stream: obj.body, type: d.audio.type, filename: "call-recording." + d.audio.ext };
+  }
+  if (["transcribe", "localTranscribe", "analyse", "localAnalyse", "approve"].includes(action))
+    check(caps.aiReview, "Your access does not allow AI call review.");
+  if (action === "text") check(caps.transcript && gate.can("calls", "edit"), "Your access does not allow editing call transcripts.");
+  if (action === "upload") check(gate.can("calls", "edit"), "Your access does not allow attaching recordings.");
+  if (action === "erase") check(gate.can("calls", "delete"), "Your access does not allow deleting call reviews.");
   check(
     x.version === version,
     "Review changed. Reopen this call to get the newest version.",
@@ -172,72 +102,33 @@ export async function voice({
           JSON.stringify(next),
           now,
         );
-    const res = await db.batch([sql, audit(what + " · " + call.id), ...extra]);
+    const res = await db.batch([sql, audit(what + " Â· " + call.id), ...extra]);
     check(
       res[0].meta.changes,
       "Another edit was saved first. Reopen the call.",
     );
-    return visible(next, version + 1);
+    return visible(next, version + 1, caps);
   };
   if (action === "erase") {
     check(x.confirm === true && row, "Confirm removal.");
     if (d.audio) await env.BUCKET.delete(d.audio.key);
     return await save({ deleted: true }, "Cleared private review");
   }
-  if (action === "audio") {
-    check(d.audio, "No recording saved.");
-    const obj = await env.BUCKET.get(d.audio.key);
-    check(obj, "Audio unavailable.");
-    await audit("Opened recording · " + call.id).run();
-    return { stream: obj.body, type: d.audio.type };
-  }
-  if (action === "upload" || action === "sync") {
+  if (action === "upload") {
     check(!d.audio, "This call already has a recording.");
-    let bytes = x.bytes,
-      name = x.name,
-      extra = [],
-      provider = action === "sync";
-    if (provider) {
-      check(d.sid && d.confirmed, "No Exotel call is linked.");
-      const c = await line();
-      check(
-        c.sid === d.providerAccount,
-        "Reconnect the original Exotel account.",
-      );
-      const result = await retrieve(c, d.sid);
-      extra.push(
-        update({ ...call, minutes: result.minutes, outcome: result.status }),
-      );
-      if (!result.bytes)
-        return {
-          ...(await save(d, "Checked phone status", extra)),
-          waiting: true,
-        };
-      bytes = result.bytes;
-      name = "recording.mp3";
-    } else
-      check(
-        x.consent === true && bytes instanceof Uint8Array,
-        "Confirm recording and storage consent first.",
-      );
-    const info = audioInfo(name, bytes);
-    info.sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2,"0")).join("");
+    check(
+      x.consent === true && x.bytes instanceof Uint8Array,
+      "Confirm recording and storage consent first.",
+    );
+    const info = audioInfo(x.name, x.bytes);
+    info.sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", x.bytes)), b => b.toString(16).padStart(2,"0")).join("");
     const key = "audio/" + call.id + "/" + crypto.randomUUID() + "." + info.ext;
     check(env.BUCKET, "Private storage is unavailable.");
-    await env.BUCKET.put(key, bytes, {
-      httpMetadata: { contentType: info.type },
-    });
+    await env.BUCKET.put(key, x.bytes, { httpMetadata: { contentType: info.type } });
     try {
       return await save(
-        {
-          ...d,
-          confirmed: d.confirmed || now,
-          approvedBy: user.userId,
-          audio: { ...info, key },
-          source: provider ? "Exotel" : "Uploaded audio",
-        },
+        { ...d, confirmed: now, approvedBy: user.userId, audio: { ...info, key }, source: "Attached recording" },
         "Stored recording with consent",
-        extra,
       );
     } catch (e) {
       if (e.safe) await env.BUCKET.delete(key);
@@ -275,8 +166,8 @@ export async function voice({
       (["localTranscribe", "localAnalyse"].includes(action) && env.LOCAL_AI),
     "AI is not configured. Save a transcript or use the offline outline.",
   );
-  check(
-    x.consent === true && d.confirmed,
+    check(
+      x.consent === true && d.confirmed,
     "Confirm permission to process this material with the selected AI provider.",
   );
   if (["transcribe", "localTranscribe"].includes(action)) {

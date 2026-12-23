@@ -1,5 +1,5 @@
 import { AccessTools, SessionButtons } from "../auth";
-import { PhoneSetup, Dial } from "./voice";
+import { PhoneSetup } from "./voice";
 import { useState } from "react";
 import {
   Archive,
@@ -407,29 +407,7 @@ function Edit({ kind, row, extra }) {
             )}
             {l && l.permission !== "Opted out" && (
               <div className="span stack">
-                {connections.some((c) => c.name === "Exotel") &&
-                digits(l.phone) ? (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => open("dial", l)}
-                  >
-                    Recorded business call
-                  </button>
-                ) : (
-                  <button
-                    className="link"
-                    type="button"
-                    onClick={() => open("phoneSetup")}
-                  >
-                    Set up recorded business calls
-                  </button>
-                )}
-                <small>
-                  Regular calls use the phone dialer. Log the call to attach an
-                  existing recording, record an after-call note or paste a
-                  transcript.
-                </small>
+                <small>Calls use your phone's native SIM dialer. After saving this call log, attach a recording if your phone's dialer saved one and everyone agreed to recording.</small>
               </div>
             )}
             {select("direction", "Direction", ["Outgoing", "Incoming"])}
@@ -1130,7 +1108,6 @@ export default function Forms() {
   if (["invite", "password"].includes(type))
     return <AccessTools action={type} member={item} />;
   if (type === "phoneSetup") return <PhoneSetup />;
-  if (type === "dial") return <Dial lead={item} />;
   if (type === "workspace")
     return (
       <Modal title={company.name}>
@@ -1375,6 +1352,8 @@ const modules = [
   ["workflows", "Workflow records"],
 ];
 const verbs = ["create", "read", "edit", "delete", "export"];
+const callReviewVerbs = ["listen", "transcript", "aiReview", "download"];
+const allAccessVerbs = [...verbs, ...callReviewVerbs];
 function AccessEditor({ value, onChange }) {
   const a = {
     scope: value?.scope || "all",
@@ -1382,6 +1361,7 @@ function AccessEditor({ value, onChange }) {
     modules: value?.modules || {},
   };
   const flags = (m) => ({
+    ...Object.fromEntries([...verbs, ...callReviewVerbs].map((v) => [v, false])),
     ...Object.fromEntries(verbs.map((v) => [v, true])),
     ...(a.modules[m] || {}),
   });
@@ -1412,7 +1392,7 @@ function AccessEditor({ value, onChange }) {
         <thead>
           <tr>
             <th>Module</th>
-            {verbs.map((v) => (
+            {allAccessVerbs.map((v) => (
               <th key={v}>{v[0].toUpperCase() + v.slice(1)}</th>
             ))}
           </tr>
@@ -1421,9 +1401,9 @@ function AccessEditor({ value, onChange }) {
           {modules.map(([m, label]) => (
             <tr key={m}>
               <td>{label}</td>
-              {verbs.map((v) => (
+              {allAccessVerbs.map((v) => (
                 <td key={v}>
-                  <input
+                  {m === "calls" || !callReviewVerbs.includes(v) ? <input
                     type="checkbox"
                     aria-label={label + " " + v}
                     checked={flags(m)[v]}
@@ -1436,7 +1416,7 @@ function AccessEditor({ value, onChange }) {
                         },
                       })
                     }
-                  />
+                  /> : null}
                 </td>
               ))}
             </tr>

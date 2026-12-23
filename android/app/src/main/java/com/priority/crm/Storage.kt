@@ -187,6 +187,8 @@ object DataKey {
         return total
     }
     fun sealFile(ctx:Context,f:File){f.writeBytes(seal(ctx,f.readBytes()))}
+    /** A process death can interrupt a decrypted upload temp; clear it before the next worker. */
+    fun clearUploadTemps(ctx:Context){ctx.cacheDir.listFiles()?.filter{it.isFile&&(it.name.startsWith("upload-")||it.name.startsWith("recording-download-"))}?.forEach{it.delete()}}
     /** Decrypts a sealed file to a temporary plaintext copy that the caller must delete. */
     fun openToTemp(ctx:Context,f:File,ext:String):File {
         val out=File.createTempFile("upload-",".$ext",ctx.cacheDir)

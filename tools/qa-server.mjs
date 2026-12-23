@@ -18,12 +18,15 @@ import { accounts } from "../server/accounts.mjs";
 import { webServer } from "../server/http.mjs";
 
 const dir = resolvePath(process.argv[2] || "android/build/qa");
-const host = "10.0.2.2", port = 8443, origin = `https://${host}:${port}`;
+const useTls = process.env.PRIORITY_QA_HTTP !== "1";
+const host = process.env.PRIORITY_QA_HOST || (useTls ? "10.0.2.2" : "127.0.0.1");
+const port = Number(process.env.PRIORITY_QA_PORT || 8443);
+const origin = `${useTls ? "https" : "http"}://${host}:${port}`;
 mkdirSync(join(dir, "res/raw"), { recursive: true });
 mkdirSync(join(dir, "res/xml"), { recursive: true });
 
 // Throwaway CA + server certificate for the emulator's host alias.
-if (!existsSync(join(dir, "server.key"))) {
+if (useTls && !existsSync(join(dir, "server.key"))) {
   // Own minimal config: a host-wide OPENSSL_CONF may point at an unrelated install.
   writeFileSync(join(dir, "openssl.cnf"), "[req]\ndistinguished_name=dn\n[dn]\n");
   const o = (args) => execFileSync("openssl", args, { cwd: dir, stdio: "pipe", env: { ...process.env, OPENSSL_CONF: join(dir, "openssl.cnf") } });
@@ -33,18 +36,20 @@ if (!existsSync(join(dir, "server.key"))) {
   writeFileSync(join(dir, "ext.cnf"), `subjectAltName=IP:${host},IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n`);
   o(["x509", "-req", "-in", "server.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-days", "30", "-out", "server.pem", "-extfile", "ext.cnf"]);
 }
-writeFileSync(join(dir, "res/raw/qa_ca.pem"), readFileSync(join(dir, "ca.pem")));
-writeFileSync(join(dir, "res/xml/qa_network.xml"), `<?xml version="1.0" encoding="utf-8"?>
+if (useTls) {
+  writeFileSync(join(dir, "res/raw/qa_ca.pem"), readFileSync(join(dir, "ca.pem")));
+  writeFileSync(join(dir, "res/xml/qa_network.xml"), `<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
   <base-config cleartextTrafficPermitted="false"><trust-anchors><certificates src="system"/></trust-anchors></base-config>
   <domain-config cleartextTrafficPermitted="false"><domain includeSubdomains="false">${host}</domain>
     <trust-anchors><certificates src="@raw/qa_ca"/></trust-anchors></domain-config>
 </network-security-config>
 `);
-writeFileSync(join(dir, "AndroidManifest.xml"), `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  writeFileSync(join(dir, "AndroidManifest.xml"), `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <application android:networkSecurityConfig="@xml/qa_network"/>
 </manifest>
 `);
+}
 
 const pg = new PGlite();
 await pg.waitReady;
@@ -58,14 +63,17 @@ storage.CHANNEL_KEY = randomBytes(32).toString("base64");
 const auth = accounts(storage, { business: "QA Interiors (synthetic)", workflows: [] });
 const app = webServer({ storage, auth, origin, external: false });
 const handler = app.listeners("request")[0];
-const server = https.createServer({ key: readFileSync(join(dir, "server.key")), cert: readFileSync(join(dir, "server.pem")) }, handler);
+const server = useTls
+  ? https.createServer({ key: readFileSync(join(dir, "server.key")), cert: readFileSync(join(dir, "server.pem")) }, handler)
+  : http.createServer(handler);
 await new Promise((r) => server.listen(port, "0.0.0.0", r));
 
 // In-process "web" client: identical requests to the browser's (Origin, X-Priority, cookie).
 const client = () => {
   const self = { cookie: "" };
   self.call = (path, body) => new Promise((resolve, reject) => {
-    const req = https.request({ hostname: "127.0.0.1", port, path, method: "POST", ca: readFileSync(join(dir, "ca.pem")), servername: host,
+    const transport = useTls ? https : http;
+    const req = transport.request({ hostname: "127.0.0.1", port, path, method: "POST", ...(useTls ? { ca: readFileSync(join(dir, "ca.pem")), servername: host } : {}),
       headers: { host: `${host}:${port}`, origin, "x-priority": "1", cookie: self.cookie, "content-type": "application/json" } }, async (res) => {
       const chunks = []; for await (const c of res) chunks.push(c);
       if (res.headers["set-cookie"]) self.cookie = res.headers["set-cookie"][0].split(";")[0];

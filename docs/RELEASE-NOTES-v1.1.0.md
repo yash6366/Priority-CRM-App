@@ -24,6 +24,6 @@
 - Apply [`drizzle/0003_config_studio.sql`](file:///d:/Priority/Priority-CRM/drizzle/0003_config_studio.sql) (`CREATE TABLE IF NOT EXISTS automation_runs`, `import_jobs`).
 
 ## Known Limitations & Pending Actions
-- Live external integrations (WhatsApp, Instagram, Facebook, Exotel, Neon AI Gateway, S3) await authorized live credential verification.
+- Live external integrations (WhatsApp, Instagram, Facebook, Neon AI Gateway, S3) await authorized live credential verification.
 - Physical Android device testing (`22111317I`) was only partially completed; full emulator QA (`14/14` instrumentation tests) passed on `Medium_Phone_API_36.1`.
 - Production Android release APKs/AABs require a production keystore (`CRM_KEYSTORE_PATH`).

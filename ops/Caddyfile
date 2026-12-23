@@ -1,3 +1,5 @@
 crm.example.com {
-    reverse_proxy 127.0.0.1:4310
+    reverse_proxy 127.0.0.1:4310 {
+        header_up X-Real-IP {remote_host}
+    }
 }

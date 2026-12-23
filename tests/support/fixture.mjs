@@ -57,6 +57,6 @@ export async function backend(t, { external = false } = {}) {
     c.member = m.body.saved[0];
     return c;
   };
-  return { owner, staff, client };
+  return { owner, staff, client, storage };
 }
 export const lead = (id, owner, phone) => ({ kind: "lead", id, name: "Lead " + id, phone, service: "Repairs", channel: "Other", stage: "New", owner, value: 0, permission: "Unknown" });

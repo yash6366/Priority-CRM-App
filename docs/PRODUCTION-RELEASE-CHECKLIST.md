@@ -1,76 +1,72 @@
 # Priority CRM — Production Release Checklist & Runbook
 
 **Target Release:** `v1.1.0` (Android `versionCode = 3`, Web/Server `1.0.0`)  
-**Baseline Commit:** `2580760` + Phase 1–3 & Acceptance Verification
+**Working-tree verification:** 23 Dec 2026  
+**Deployment status:** Not deployed. Obtain owner authorization before any production action.
 
----
+## 1. Pre-migration backup
 
-## 1. Pre-Migration Backup (Mandatory)
-Before applying any schema or code changes to production:
-1. Sign in as the workspace owner on the current production deployment (`https://prioritycrm.vercel.app`) or connect directly via `pg_dump` using `DATABASE_URL_UNPOOLED`:
+Before applying schema or code changes:
+
+1. Create a database backup using `DATABASE_URL_UNPOOLED`:
    ```bash
-   pg_dump "$DATABASE_URL_UNPOOLED" --format=custom --file="backup-pre-0003-$(date +%Y%m%d-%H%M%S).dump"
+   pg_dump "$DATABASE_URL_UNPOOLED" --format=custom --file="backup-pre-release-$(date +%Y%m%d-%H%M%S).dump"
    ```
-2. Export the current workspace JSON backup via **CRM Studio → Configuration → Data & Install → Download Workspace Backup**.
+2. Export the owner-only workspace JSON backup from CRM Studio. This does not include binary media.
 
----
+## 2. Database migrations
 
-## 2. Database Migration `0003_config_studio.sql`
-1. Verify [`drizzle/0003_config_studio.sql`](file:///d:/Priority/Priority-CRM/drizzle/0003_config_studio.sql) against a staging branch (e.g. `neon branches create` or PGlite):
-   - Creates `automation_runs` (`id`, `rule_id`, `record_id`, `dedupe_key`, `status`, `detail`, `executed_at`) and `automation_runs_time` index.
-   - Creates `import_jobs` (`id`, `actor`, `kind`, `filename`, `total_rows`, `imported_rows`, `skipped_rows`, `status`, `created_at`) and `import_jobs_time` index.
-2. All statements use `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`, making it backward-compatible and idempotent.
-3. On server startup, [`server/storage.mjs`](file:///d:/Priority/Priority-CRM/server/storage.mjs) automatically applies unapplied `.sql` files in `drizzle/`.
+Review and apply all unapplied migrations in order: `0003_config_studio.sql`, `0004_shared_rate_limits.sql`, and `0005_recording_retention.sql`. Startup applies unapplied `.sql` files in `drizzle/`.
 
----
+- 0003 creates automation history and import job tables.
+- 0004 creates the PostgreSQL shared fixed-window `rate_limits` table and index. All instances must use the same database for shared limits.
+- 0005 creates the maintenance lease table used to coordinate retention sweeps.
 
-## 3. Environment Variable Checklist
-Verify all required variables in Vercel / `/etc/priority-crm.env`:
-- [ ] `DATABASE_URL` (Neon pooled connection string)
-- [ ] `DATABASE_URL_UNPOOLED` (Neon direct connection string)
-- [ ] `CRM_ORIGIN` (`https://prioritycrm.vercel.app` or customer custom domain)
-- [ ] `CHANNEL_KEY` (base64-encoded 32-byte AES-GCM key; **keep stable across deploys**)
-- [ ] `CRM_OWNER_EMAIL` (owner account email)
-- [ ] `NEON_REALTIME_URL` and `NEON_REALTIME_SECRET`
-- [ ] `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`
-- [ ] `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN`, `NEON_AI_GATEWAY_MODEL` (and/or `OPENAI_API_KEY`)
-- [ ] `CRM_EXTERNAL=enabled` (only when live Meta/Exotel channels are authorized)
+These migrations add tables/indexes and do not rewrite existing records. Keep the tables on application rollback; the old application can ignore them. Restore the pre-migration database backup only for a deliberate full data rollback.
 
----
+## 3. Environment and proxy settings
 
-## 4. Production Backend & Web Deployment
-1. Run `npm run build` and `npm test` locally to confirm `dist/static/` and `dist/server.mjs` are up to date and all 32 tests pass.
-2. Obtain explicit owner authorization.
-3. Deploy to Vercel (`vercel --prod`) or update the dedicated host (`/opt/priority-crm/dist/server.mjs` + `systemctl restart priority-crm`).
+Verify deployment secrets and configuration:
 
----
+- `DATABASE_URL` and `DATABASE_URL_UNPOOLED`
+- `CRM_ORIGIN`
+- `CHANNEL_KEY` (stable base64-encoded 32-byte AES-GCM key)
+- `CRM_OWNER_EMAIL`
+- `NEON_REALTIME_URL` and `NEON_REALTIME_SECRET`
+- S3-compatible storage credentials and endpoint, if enabled
+- AI provider credentials, only when authorized
+- `CRM_EXTERNAL=enabled` only when live Meta channels are approved
+- `CRM_TRUST_PROXY_HEADERS=enabled` only behind a trusted reverse proxy configured to overwrite `X-Real-IP`; leave disabled for direct dedicated-host exposure. Vercel proxy handling is enabled by the platform environment.
+- Set `security.retentionDays` in workspace configuration to the approved retention period (30–3650 days; default 365).
 
-## 5. Android Release Signing & APK/AAB Generation
-Never commit `.jks` keystores or passwords to Git.
-1. Generate or locate the production upload keystore.
-2. Set environment variables or Gradle properties:
-   - `CRM_KEYSTORE_PATH`
-   - `CRM_KEYSTORE_PASSWORD`
-   - `CRM_KEY_ALIAS`
-   - `CRM_KEY_PASSWORD`
-3. Build signed release artifacts:
-   ```powershell
-   cd android
-   .\gradlew.bat bundleStandardRelease assembleStandardRelease assembleInternalRelease -PcrmBackendUrl=https://prioritycrm.vercel.app
-   ```
+## 4. Backend and web verification/deployment
 
----
+Run from the current release tree:
 
-## 6. Rollback Procedure
-1. **Application Rollback:** Re-promote the previous Vercel deployment (`vercel rollback`) or restore the previous `dist/server.mjs` artifact on the Linux host.
-2. **Database Rollback:** `0003_config_studio.sql` only adds two new tables (`automation_runs`, `import_jobs`) and does not alter existing tables, so the previous backend continues to run cleanly without dropping tables. If full state restoration is needed, restore the pre-migration `pg_dump` file using `pg_restore`.
+```bash
+npm run build
+npm test
+```
 
----
+Current working-tree evidence: production build passed and Node suite passed 38/38 on 23 Dec 2026. Android build and device limits are in `ANDROID-QA.md` and `FINAL-ACCEPTANCE-REPORT.md`.
 
-## 7. Post-Deploy Production Smoke-Test Checklist
-- [ ] Owner sign-in succeeds; `start` returns `user.userId` and `user.realtimeAvailable`.
-- [ ] Neon Realtime updates propagate across two browser tabs without error banners.
-- [ ] Sales rep with no explicit `access` override defaults to `own` scope; Manager retains `all` scope.
-- [ ] Configuration Studio loads, saves branding/custom fields, and reflects changes on reload.
-- [ ] Lead creation, stage transition (`stageHistory`), and CSV export respect permissions.
-- [ ] Authorized live channels (WhatsApp/Meta, Exotel, S3 upload/playback, Neon AI Gateway) verified with test account.
+After review, obtain explicit owner authorization, then deploy to Vercel or update the dedicated host. No deployment was performed for this change.
+
+## 5. Android signing and device acceptance
+
+Never commit keystores or passwords. Configure `CRM_KEYSTORE_PATH`, `CRM_KEYSTORE_PASSWORD`, `CRM_KEY_ALIAS` and `CRM_KEY_PASSWORD`, then build the approved release variant. Verify on physical single-SIM and dual-SIM phones: native dialer behavior, authorized call history, recording import where the dialer exposes files, consent and retention behavior, sync and account switching. Do not promise recording support on unsupported dialers.
+
+## 6. Rollback
+
+Re-promote the previous app deployment or restore the previous dedicated-host artifact. Leave additive migration tables in place so the earlier application can continue. Use the pre-migration `pg_dump` only for a deliberate database restore; restoring it can discard subsequent writes.
+
+## 7. Post-deploy smoke checks
+
+- Owner sign-in and session revocation work.
+- Sales and Social users retain least-privilege scope; disabled modules are inaccessible through direct APIs.
+- Workflow definitions require workflow read access; work items respect record scope.
+- Call review endpoints enforce listen, transcript, AI-review and download permissions; sensitive access appears in audit records.
+- Concurrent authentication requests across instances share rate limits.
+- Retention sweep removes expired review metadata and associated media.
+- Leads, configuration, sync and core CRM continue to work when recording is unavailable.
+- Only approved live integrations are tested with authorized test accounts.

@@ -22,14 +22,10 @@
   - Meta Page Access Token with `pages_messaging`, `instagram_manage_messages`, `pages_manage_posts`, `instagram_content_publish` (`token`)
 - **Verification Status:** `AWAITING LIVE VERIFICATION` (mocked in `tests/main-android.test.mjs`).
 
-## 3. Exotel Calling
-- **Required Environment Variables:**
-  - `CRM_EXTERNAL=enabled`
-  - `CHANNEL_KEY`
-- **Required Channel Credentials (entered in **Calls → Phone Setup**):**
-  - Exotel Account SID, API Key, API Token, Subdomain, and Business Caller ID (`caller`)
-- **Verification Status:** `AWAITING LIVE VERIFICATION` (mocked in `tests/main-android.test.mjs`).
-
+## 3. Local SIM Calling and Recording
+- Android opens the phone's native SIM dialer. The CRM does not capture cellular call audio.
+- Call recordings can be attached from a file after everyone has consented. The internal Android build can optionally import matching dialer recordings when the phone exposes them.
+- Physical-device verification is required for each target phone and dialer.
 ## 4. Neon AI Gateway (or OpenAI)
 - **Required Environment Variables:**
   - `NEON_AI_GATEWAY_BASE_URL` and `NEON_AI_GATEWAY_TOKEN` (plus optional `NEON_AI_GATEWAY_MODEL`)

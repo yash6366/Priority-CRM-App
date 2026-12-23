@@ -44,11 +44,11 @@ const localOps = [
 const localCalls = [
   "read",
   "audio",
+  "download",
   "erase",
   "text",
   "upload",
   "approve",
-  "disconnect",
 ];
 async function body(req, max) {
   const chunks = [];
@@ -120,9 +120,9 @@ export function webServer({
           realtimeConnectSources +
           "; object-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       };
-      const send = (code, data, type = "application/json; charset=utf-8") => {
+      const send = (code, data, type = "application/json; charset=utf-8", extra = {}) => {
         if (res.destroyed || res.writableEnded) return;
-        res.writeHead(code, { ...headers, "Content-Type": type });
+        res.writeHead(code, { ...headers, ...extra, "Content-Type": type });
         res.end(
           type.startsWith("application/json") ? JSON.stringify(data) : data,
         );
@@ -207,13 +207,17 @@ export function webServer({
           const expensive = ["setup", "activate", "login", "password"].includes(
             x.action,
           );
-          const source =
-            req.headers["x-forwarded-for"]?.split(",")[0].trim() ||
-            req.headers["x-real-ip"] ||
-            req.socket?.remoteAddress ||
-            "unknown";
-          if (expensive && !limit(source))
-            return fail(429, "Please wait a minute before trying again.");
+          const trustedProxy = process.env.VERCEL === "1" || process.env.CRM_TRUST_PROXY_HEADERS === "enabled";
+          const source = trustedProxy
+            ? req.headers["x-real-ip"] || req.headers["x-forwarded-for"]?.split(",").at(-1).trim() || req.socket?.remoteAddress || "unknown"
+            : req.socket?.remoteAddress || "unknown";
+          if (expensive) {
+            const sharedAllowed = storage.consumeRateLimit
+              ? await storage.consumeRateLimit(source, 25, 60000)
+              : limit(source);
+            if (!sharedAllowed || working >= 4)
+              return fail(429, "Please wait a minute before trying again.");
+          }
           if (expensive) working++;
           try {
             const result = await auth.execute(x, token);
@@ -299,7 +303,7 @@ export function webServer({
           actor,
           x,
         );
-        if (result.stream) return send(200, result.stream, result.type);
+        if (result.stream) return send(200, result.stream, result.type, result.filename ? { "Content-Disposition": `attachment; filename="${result.filename}"` } : {});
         send(200, result);
       } catch (e) {
         if (e.safe) return fail(400, e.message);
