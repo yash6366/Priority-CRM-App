@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -24,12 +25,12 @@ import androidx.navigation.navArgument
 import com.priority.crm.CrmViewModel
 
 /** Top-level destinations shown in the bottom bar / navigation rail. */
-enum class Tab(val route:String,val label:String,val icon:ImageVector,val selected:ImageVector) {
-    Home("home","Home",Icons.Outlined.Home,Icons.Filled.Home),
-    Leads("leads","Leads",Icons.Outlined.People,Icons.Filled.People),
-    Inbox("inbox","Inbox",Icons.Outlined.Inbox,Icons.Filled.Inbox),
-    Calls("calls","Calls",Icons.Outlined.Call,Icons.Filled.Call),
-    More("more","More",Icons.Outlined.GridView,Icons.Filled.GridView);
+enum class Tab(val route:String,val labelRes:Int,val icon:ImageVector,val selected:ImageVector) {
+    Home("home",com.priority.crm.R.string.nav_home,Icons.Outlined.Home,Icons.Filled.Home),
+    Leads("leads",com.priority.crm.R.string.nav_leads,Icons.Outlined.People,Icons.Filled.People),
+    Inbox("inbox",com.priority.crm.R.string.nav_inbox,Icons.Outlined.Inbox,Icons.Filled.Inbox),
+    Calls("calls",com.priority.crm.R.string.nav_calls,Icons.Outlined.Call,Icons.Filled.Call),
+    More("more",com.priority.crm.R.string.nav_more,Icons.Outlined.GridView,Icons.Filled.GridView);
     companion object {
         /** Maps any route to the tab that owns it, so detail screens keep their tab highlighted. */
         fun of(route:String?):Tab = when{
@@ -91,16 +92,11 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
     val entry by nav.currentBackStackEntryAsState()
     val current=Tab.of(entry?.destination?.route)
     val data by vm.data.collectAsStateWithLifecycle()
+    val access by vm.access.collectAsStateWithLifecycle()
+    val allowedRoutes=remember(data,access){com.priority.crm.NavigationRules.visibleTabRoutes(data,access)}
     val unread=data.threads.count{it.unread}
     val wide=isWide()
-    val visibleTabs=remember(data){
-        Tab.entries.filter{t->when(t){
-            Tab.Leads->data.isModuleEnabled("leads")
-            Tab.Inbox->data.isModuleEnabled("inbox")
-            Tab.Calls->data.isModuleEnabled("calls")
-            else->true
-        }}
-    }
+    val visibleTabs=remember(allowedRoutes){Tab.entries.filter{it.route in allowedRoutes}}
     fun go(tab:Tab){
         // Re-selecting the current tab returns to that tab's first screen (standard bottom-navigation behaviour).
         if(tab==current&&entry?.destination?.route!=tab.route){
@@ -114,9 +110,10 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
         Row(Modifier.fillMaxSize()){
             NavigationRail(containerColor=Color.White,modifier=Modifier.testTag("nav-rail")){
                 Spacer(Modifier.height(12.dp))
-                visibleTabs.forEach{tab->
-                    NavigationRailItem(selected=current==tab,onClick={go(tab)},label={Text(tab.label)},
-                        icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,tab.label)}},
+                    visibleTabs.forEach{tab->
+                    val label=stringResource(tab.labelRes)
+                    NavigationRailItem(selected=current==tab,onClick={go(tab)},label={Text(label)},
+                        icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,label)}},
                         modifier=Modifier.testTag("tab-"+tab.route),
                         colors=NavigationRailItemDefaults.colors(indicatorColor=Brand.Pale,selectedIconColor=Brand.GreenDark,selectedTextColor=Brand.GreenDark))
                 }
@@ -130,8 +127,9 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
             bottomBar={
                 NavigationBar(containerColor=Color.White,tonalElevation=0.dp,modifier=Modifier.testTag("bottom-nav")){
                     visibleTabs.forEach{tab->
-                        NavigationBarItem(selected=current==tab,onClick={go(tab)},label={Text(tab.label)},
-                            icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,tab.label)}},
+                        val label=stringResource(tab.labelRes)
+                        NavigationBarItem(selected=current==tab,onClick={go(tab)},label={Text(label)},
+                            icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,label)}},
                             modifier=Modifier.testTag("tab-"+tab.route),
                             colors=NavigationBarItemDefaults.colors(indicatorColor=Brand.Pale,selectedIconColor=Brand.GreenDark,selectedTextColor=Brand.GreenDark))
                     }

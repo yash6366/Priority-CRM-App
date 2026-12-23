@@ -387,6 +387,87 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 var schema = fileURLToPath(new URL("../drizzle/", import.meta.url));
 var context = new AsyncLocalStorage();
+function splitSqlStatements(source) {
+  const statements = [];
+  let start = 0, i = 0, quote = "", dollar = "", lineComment = false, blockDepth = 0;
+  while (i < source.length) {
+    const c = source[i], n = source[i + 1];
+    if (lineComment) {
+      if (c === "\n") lineComment = false;
+      i++;
+      continue;
+    }
+    if (blockDepth) {
+      if (c === "/" && n === "*") {
+        blockDepth++;
+        i += 2;
+        continue;
+      }
+      if (c === "*" && n === "/") {
+        blockDepth--;
+        i += 2;
+        continue;
+      }
+      i++;
+      continue;
+    }
+    if (dollar) {
+      if (source.startsWith(dollar, i)) {
+        i += dollar.length;
+        dollar = "";
+      } else i++;
+      continue;
+    }
+    if (quote) {
+      if (quote === "'" && c === "\\") {
+        i += Math.min(2, source.length - i);
+        continue;
+      }
+      if (c === quote) {
+        if (n === quote) {
+          i += 2;
+          continue;
+        }
+        quote = "";
+      }
+      i++;
+      continue;
+    }
+    if (c === "-" && n === "-") {
+      lineComment = true;
+      i += 2;
+      continue;
+    }
+    if (c === "/" && n === "*") {
+      blockDepth = 1;
+      i += 2;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      i++;
+      continue;
+    }
+    if (c === "$") {
+      const match = source.slice(i).match(/^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/);
+      if (match) {
+        dollar = match[0];
+        i += dollar.length;
+        continue;
+      }
+    }
+    if (c === ";") {
+      const statement = source.slice(start, i).trim();
+      if (statement) statements.push(statement);
+      start = i + 1;
+    }
+    i++;
+  }
+  const tail = source.slice(start).trim();
+  if (tail) statements.push(tail);
+  if (quote || dollar || blockDepth) throw new Error("Unterminated SQL quote or comment in migration.");
+  return statements;
+}
 function postgres(sql, values = []) {
   let i = 0;
   let query = sql.replace(/\?/g, () => `$${++i}`).replace(/json_extract\(data,'\$\.([a-zA-Z0-9_]+)'\)/g, "(data::jsonb ->> '$1')").replaceAll("INSERT OR IGNORE INTO", "INSERT INTO").replaceAll("(data::jsonb ->> 'enabled')=1", "(data::jsonb -> 'enabled')='true'::jsonb").replaceAll("coalesce((data::jsonb ->> 'comment'),0)=0", "coalesce((data::jsonb -> 'comment'),'false'::jsonb)='false'::jsonb");
@@ -477,7 +558,7 @@ async function openStorage({
     await transaction(async () => {
       await query("SELECT pg_advisory_xact_lock(1347568468, 1)");
       if (await db.prepare("SELECT 1 FROM migrations WHERE file=?").bind(file2).first()) return;
-      const statements = (await readFile2(join2(schema, file2), "utf8")).split(";").map((s) => s.trim()).filter(Boolean);
+      const statements = splitSqlStatements(await readFile2(join2(schema, file2), "utf8"));
       for (const statement of statements) await query(statement);
       await query("INSERT INTO migrations VALUES(?)", [file2]);
     });
@@ -22082,11 +22163,33 @@ async function load({ all, owner, member, userId, studioConfig = null }) {
 var deny = (ok, what = "Your access does not allow this. Ask the owner to update your permissions.") => check2(ok, what);
 
 // server/handler.mjs
+import { createHash as createHash3, createHmac, randomBytes as randomBytes2, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 var str = external_exports.string().trim().max(220);
 var required2 = str.min(1);
 var id = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 var time3 = external_exports.number().int().min(1).max(9e12);
 var body = external_exports.string().trim().min(1).max(5e3);
+var cursorLifetime = 90 * 864e5;
+var signSyncCursor = (payload, secret2) => {
+  const body3 = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = createHmac("sha256", secret2).update(body3).digest("base64url");
+  return body3 + "." + sig;
+};
+var readSyncCursor = (token, secret2, now) => {
+  try {
+    if (typeof token !== "string" || token.length > 4096) return null;
+    const [body3, signature, extra] = token.split(".");
+    if (!body3 || !signature || extra) return null;
+    const expected = Buffer.from(createHmac("sha256", secret2).update(body3).digest("base64url"));
+    const actual = Buffer.from(signature);
+    if (actual.length !== expected.length || !timingSafeEqual2(actual, expected)) return null;
+    const value = JSON.parse(Buffer.from(body3, "base64url").toString("utf8"));
+    if (!Number.isSafeInteger(value.seq) || value.seq < 0 || !Number.isFinite(value.at) || now - value.at > cursorLifetime || value.at > now + 6e4) return null;
+    return value;
+  } catch {
+    return null;
+  }
+};
 var schemas = {
   lead: external_exports.object({
     name: required2,
@@ -22320,6 +22423,21 @@ async function handle(env, user, x) {
     const p = await find(businessId);
     return p?.kind === "profile" ? p.config.owner : "Owner";
   };
+  const userSummary = async () => ({
+    userId: user.userId,
+    owner,
+    email: email4,
+    canPublish,
+    realtimeAvailable: Boolean(env.REALTIME_AVAILABLE),
+    aiAvailable: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN || env.OPENAI_API_KEY),
+    aiGateway: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN),
+    aiTranscribeAvailable: !!env.OPENAI_API_KEY,
+    localAI: !!env.LOCAL_AI,
+    name: owner ? await ownerName() : member.name,
+    role: owner ? "Owner" : member.role,
+    memberId: gate.access.memberId,
+    access: describe3(gate.access)
+  });
   if (x.op === "voice")
     return voice({
       x,
@@ -22339,6 +22457,91 @@ async function handle(env, user, x) {
       ownerName,
       gate
     });
+  if (x.op === "android_sync") {
+    const secretValue = randomBytes2(32).toString("base64url");
+    await stmt("INSERT INTO sync_metadata(id,value) VALUES('cursor-secret',?) ON CONFLICT(id) DO NOTHING", secretValue).run();
+    const secret2 = (await one("SELECT value FROM sync_metadata WHERE id='cursor-secret'"))?.value;
+    check2(secret2, "Incremental sync is not initialized.");
+    const policy2 = createHash3("sha256").update(JSON.stringify({
+      userId: user.userId,
+      access: { ...gate.access, teamIds: [...gate.access.teamIds || []].sort() },
+      modules: studioConfig.modules
+    })).digest("hex");
+    const maximum = Number((await one("SELECT COALESCE(MAX(seq),0) AS seq FROM sync_changes"))?.seq || 0);
+    const parsed = readSyncCursor(x.cursor, secret2, now);
+    const valid2 = parsed && parsed.userId === user.userId && parsed.policy === policy2 && parsed.seq <= maximum;
+    const cursorFor = (seq) => signSyncCursor({ seq, userId: user.userId, policy: policy2, at: now }, secret2);
+    const channels = await all("SELECT name,account,label,verified FROM channels");
+    const summary = await userSummary();
+    if (!valid2 || x.snapshot === true) {
+      const rows = await all(
+        owner ? "SELECT * FROM records WHERE id>? ORDER BY id LIMIT 401" : "SELECT * FROM records WHERE kind<>'blueprint' AND id>? ORDER BY id LIMIT 401",
+        x.after ? id.parse(x.after) : ""
+      );
+      const more2 = rows.length > 400;
+      return {
+        reset: !valid2,
+        snapshot: true,
+        records: rows.slice(0, 400).map(unpack).filter(gate.visible),
+        removed: [],
+        next: more2 ? rows[399].id : null,
+        more: false,
+        cursor: valid2 ? x.cursor : cursorFor(maximum),
+        channels,
+        user: summary
+      };
+    }
+    const changes = await all("SELECT seq,record_id,kind,before_scope,deleted FROM sync_changes WHERE seq>? ORDER BY seq LIMIT 401", parsed.seq);
+    const more = changes.length > 400;
+    const page = changes.slice(0, 400);
+    const ids = [...new Set(page.map((change) => change.record_id))];
+    const currentRows = ids.length ? await all(`SELECT * FROM records WHERE id IN (${ids.map(() => "?").join(",")})`, ...ids) : [];
+    const current = new Map(currentRows.map((row2) => [row2.id, unpack(row2)]));
+    const records = /* @__PURE__ */ new Map();
+    const removed = /* @__PURE__ */ new Set();
+    const revoked = /* @__PURE__ */ new Set();
+    for (const change of page) {
+      const row2 = current.get(change.record_id);
+      if (row2 && gate.visible(row2)) {
+        records.set(row2.id, row2);
+        removed.delete(row2.id);
+        revoked.delete(row2.id);
+      } else {
+        let before = change.before_scope;
+        if (typeof before === "string") {
+          try {
+            before = JSON.parse(before);
+          } catch {
+            before = null;
+          }
+        }
+        if (before && gate.visible({ id: change.record_id, kind: change.kind, ...before })) {
+          records.delete(change.record_id);
+          if (row2) revoked.add(change.record_id);
+          else removed.add(change.record_id);
+        }
+      }
+    }
+    const nextSeq = more ? Number(page.at(-1)?.seq || parsed.seq) : maximum;
+    const prune = await stmt(
+      "INSERT INTO sync_metadata(id,value) VALUES('sync-pruned',?) ON CONFLICT(id) DO UPDATE SET value=excluded.value WHERE sync_metadata.value::bigint < ? RETURNING id",
+      String(now),
+      String(now - 864e5)
+    ).first();
+    if (prune) await stmt("DELETE FROM sync_changes WHERE changed<?", now - cursorLifetime).run();
+    return {
+      reset: false,
+      snapshot: false,
+      records: [...records.values()],
+      removed: [...removed],
+      revoked: [...revoked],
+      next: null,
+      more,
+      cursor: cursorFor(nextSeq),
+      channels,
+      user: summary
+    };
+  }
   if (x.op === "start" || x.op === "load") {
     const rows = await all(
       owner ? "SELECT * FROM records WHERE id>? ORDER BY id LIMIT 401" : "SELECT * FROM records WHERE kind<>'blueprint' AND id>? ORDER BY id LIMIT 401",
@@ -22808,6 +23011,7 @@ var files = new Map(
 var localOps = [
   "start",
   "load",
+  "android_sync",
   "save",
   "batch",
   "studio",

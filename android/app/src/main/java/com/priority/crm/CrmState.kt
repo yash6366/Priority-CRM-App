@@ -73,7 +73,10 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
         .map{rows->CrmData(rows.mapNotNull{try{JSONObject(it.json)}catch(_:Exception){null}})}
         .flowOn(Dispatchers.Default).stateIn(viewModelScope,SharingStarted.Eagerly,CrmData.EMPTY)
     val loaded=MutableStateFlow(false)
-    val pending:StateFlow<List<Pending>> = db.flatMapLatest{it.dao().pendingFlow()}.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    val pending:StateFlow<List<Pending>> = combine(db.flatMapLatest{it.dao().pendingFlow()},session){items,s->
+        val scope=s?.let{WorkspaceBinding.scope(it)}
+        if(scope==null)items else items.filter{it.ownerScope==scope}
+    }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
     val access:StateFlow<Access> = combine(profile,session){u,s->Access.from(u,s?.identity.orEmpty())}.stateIn(viewModelScope,SharingStarted.Eagerly,Access.from(null,""))
 
     private val callback=object:ConnectivityManager.NetworkCallback(){
@@ -89,9 +92,17 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO){
             CrmDatabase.get(ctx)
             Sync.loadState(ctx)
-            val saved=Vault(ctx).load()
+            val vault=Vault(ctx)
+            val saved=vault.load()
+            RecordingRetention.schedule(ctx)
+            // Upgrade legacy v2 outbox rows while their encrypted saved session still proves ownership.
+            if(saved!=null && vault.lastIdentity()==saved.identity && (vault.lastOrigin()==null||vault.lastOrigin()==saved.origin)){
+                vault.save(saved)
+                WorkspaceBinding.scope(saved).let{CrmDatabase.get(ctx).dao().bindUnscoped(it)}
+            }
             if(saved!=null && saved.expiry<=System.currentTimeMillis()) Sync.lockOut(ctx,"Your session expired. Sign in again to continue; unsynced changes are kept.")
             else { SessionStore.set(saved); if(saved!=null) Profile.load(ctx) }
+            (saved?.let{WorkspaceBinding.scope(it)}?:vault.lastScope())?.let{RecordingRetention.cleanup(ctx,it)}
             ready.value=true
         }
         viewModelScope.launch{ data.drop(1).first(); loaded.value=true }
@@ -146,11 +157,26 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
                 withContext(Dispatchers.IO){Sync.lock.withLock{
                     val vault=Vault(ctx)
                     val previous=vault.lastIdentity()
+                    val previousOrigin=vault.lastOrigin()
+                    val previousScope=vault.lastScope()
+                    val nextScope=WorkspaceBinding.scope(next)
                     val dao=CrmDatabase.get(ctx).dao()
-                    if(previous!=null && previous!=next.identity){
-                        require(dao.pending().isEmpty()){"This phone holds unsynced changes from ${vault.lastEmail()?:"another employee"}. They must sign in to sync, or use Clear local data."}
+                    val queued=dao.pending()
+                    val recordsExist=dao.allRecords().isNotEmpty()
+                    val legacyUnknownScope=queued.any{it.ownerScope.isBlank()}
+                    val sameSavedAccount=WorkspaceBinding.canAdoptUnscoped(previous,previousOrigin,previousScope,next)
+                    require(!legacyUnknownScope || sameSavedAccount){
+                        "Some queued changes predate workspace binding, so their CRM origin cannot be verified. Sign in to the original account or clear local data before switching."
+                    }
+                    if(legacyUnknownScope && sameSavedAccount)dao.bindUnscoped(nextScope)
+                    val workspaceChanged=WorkspaceBinding.needsReset(previous,previousOrigin,recordsExist||queued.isNotEmpty(),next)
+                    if(workspaceChanged){
+                        require(queued.isEmpty()){"This phone holds unsynced changes or recordings from ${vault.lastEmail()?:"another employee"}. Sign in to that same workspace to sync, or choose Clear local data before switching. No queued data was sent."
+                        }
+                        Sync.cancel(ctx)
                         Sync.purge(ctx)
-                    } else if(previous==null) dao.clearRecords()
+                    }
+                    require(dao.pending().all{it.ownerScope==nextScope}){"Queued work belongs to another CRM workspace or employee. Clear local data before continuing."}
                     vault.save(next)
                     Sync.record(ctx,locked="")
                 }}

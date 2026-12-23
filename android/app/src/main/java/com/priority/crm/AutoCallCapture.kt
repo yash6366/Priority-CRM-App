@@ -11,9 +11,15 @@ import java.util.UUID
 /** Opt-in import of device call metadata and dialer-created recording files. */
 object AutoCallCapture {
     val lock=Mutex()
-    private const val PREFS="crm_auto_call_capture"
+    private const val PREFS="crm_auto_call_capture_"
     private val prefsLock=Any()
-    private fun prefs(ctx:Context)=SecurePrefs(ctx,PREFS)
+    // Consents and seen-recording markers belong to one employee at one CRM origin.
+    private fun prefs(ctx:Context):SecurePrefs {
+        val scope=Vault(ctx).scopeId().orEmpty()
+        val suffix=if(scope.isBlank())"signed_out" else java.security.MessageDigest.getInstance("SHA-256")
+            .digest(scope.toByteArray()).take(12).joinToString(""){"%02x".format(it)}
+        return SecurePrefs(ctx,PREFS+suffix)
+    }
     fun logEnabled(ctx:Context)=prefs(ctx).get("log_enabled")=="yes"
     fun audioEnabled(ctx:Context)=prefs(ctx).get("audio_enabled")=="yes"
     fun setLogEnabled(ctx:Context,on:Boolean){prefs(ctx).put("log_enabled",if(on)"yes" else "no");if(on)prefs(ctx).put("cursor",System.currentTimeMillis().toString())}

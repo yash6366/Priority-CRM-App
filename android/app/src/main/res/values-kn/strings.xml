@@ -1,0 +1,11 @@
+<resources>
+    <string name="nav_home">ಮುಖಪುಟ</string>
+    <string name="nav_leads">ಗ್ರಾಹಕರು</string>
+    <string name="nav_inbox">ಸಂದೇಶಗಳು</string>
+    <string name="nav_calls">ಕರೆಗಳು</string>
+    <string name="nav_more">ಇನ್ನಷ್ಟು</string>
+    <string name="language_label">ಅಪ್ಲಿಕೇಶನ್ ಭಾಷೆ</string>
+    <string name="language_english">ಇಂಗ್ಲಿಷ್</string>
+    <string name="language_kannada">ಕನ್ನಡ</string>
+    <string name="language_hindi">ಹಿಂದಿ</string>
+</resources>

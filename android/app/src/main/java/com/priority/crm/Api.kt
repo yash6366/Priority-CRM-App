@@ -72,6 +72,9 @@ class Api(private val origin:String,private val cookie:String="") {
         }while(after.isNotEmpty())
         return Snapshot(all,user,channels)
     }
+    /** Workspace-bound server cursor; a missing/expired cursor asks the server for a full page snapshot. */
+    fun syncPage(cursor:String?=null,after:String="",snapshot:Boolean=false):JSONObject=
+        crm(JSONObject().put("op","android_sync").put("cursor",cursor?:JSONObject.NULL).put("after",after).put("snapshot",snapshot))
     fun records():List<Record> = snapshot().records
     fun remove(id:String,rev:Int)=crm(JSONObject().put("op","remove").put("id",id).put("rev",rev))
     fun export(kind:String)=crm(JSONObject().put("op","export").put("kind",kind))

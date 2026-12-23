@@ -1,0 +1,11 @@
+<resources>
+    <string name="nav_home">होम</string>
+    <string name="nav_leads">ग्राहक</string>
+    <string name="nav_inbox">संदेश</string>
+    <string name="nav_calls">कॉल</string>
+    <string name="nav_more">और</string>
+    <string name="language_label">ऐप की भाषा</string>
+    <string name="language_english">अंग्रेज़ी</string>
+    <string name="language_kannada">कन्नड़</string>
+    <string name="language_hindi">हिंदी</string>
+</resources>

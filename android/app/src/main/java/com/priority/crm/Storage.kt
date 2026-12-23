@@ -42,6 +42,7 @@ data class Pending(
     @ColumnInfo(defaultValue="''") val state:String="",
     @ColumnInfo(defaultValue="0") val attempts:Int=0,
     @ColumnInfo(defaultValue="0") val updated:Long=0,
+    @ColumnInfo(defaultValue="''") val ownerScope:String="",
 )
 @Dao interface CrmDao {
     @Query("SELECT * FROM records ORDER BY kind,id") fun observe():Flow<List<Record>>
@@ -58,6 +59,7 @@ data class Pending(
     @Query("UPDATE outbox SET error=:message,state=:state,attempts=attempts+1,updated=:now WHERE id=:id") suspend fun error(id:String,message:String,state:String="rejected",now:Long=System.currentTimeMillis())
     @Query("UPDATE outbox SET error='',state='',updated=:now WHERE id=:id") suspend fun clearError(id:String,now:Long=System.currentTimeMillis())
     @Query("DELETE FROM outbox WHERE id=:id") suspend fun remove(id:String)
+    @Query("UPDATE outbox SET ownerScope=:scope WHERE ownerScope=''") suspend fun bindUnscoped(scope:String):Int
     @Query("DELETE FROM records") suspend fun clearRecords()
     @Query("DELETE FROM outbox") suspend fun clearOutbox()
     @Insert(onConflict=OnConflictStrategy.REPLACE) fun importRecords(records:List<Record>)
@@ -71,13 +73,17 @@ data class Pending(
  * - From version 2 every change ships an explicit [Migration] in [CrmDatabase.MIGRATIONS]; schemas are
  *   exported to app/schemas and destructive fallback is never enabled, so queued offline edits survive upgrades.
  */
-@Database(entities=[Record::class,Pending::class],version=2,exportSchema=true)
+@Database(entities=[Record::class,Pending::class],version=3,exportSchema=true)
 abstract class CrmDatabase:RoomDatabase() {
     abstract fun dao():CrmDao
     companion object {
         const val NAME="priority-crm-secure.db"
         const val LEGACY_NAME="priority-crm.db"
-        val MIGRATIONS:Array<androidx.room.migration.Migration> = emptyArray()
+        val MIGRATIONS:Array<androidx.room.migration.Migration> = arrayOf(object:androidx.room.migration.Migration(2,3){
+            override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase){
+                db.execSQL("ALTER TABLE outbox ADD COLUMN ownerScope TEXT NOT NULL DEFAULT ''")
+            }
+        })
         @Volatile private var instance:CrmDatabase?=null
         fun get(ctx:Context):CrmDatabase=instance?:synchronized(this) {
             instance?:open(ctx.applicationContext).also{instance=it}
@@ -224,7 +230,7 @@ class Vault(private val ctx:Context) {
         val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.ENCRYPT_MODE,key())}
         val json=JSONObject().put("origin",s.origin).put("cookie",s.cookie).put("email",s.email).put("identity",s.identity).put("expiry",s.expiry)
         val data=c.iv+c.doFinal(json.toString().toByteArray())
-        check(prefs.edit().putString("session",Base64.encodeToString(data,Base64.NO_WRAP)).putString("last_identity",s.identity).putString("last_email",s.email).commit())
+        check(prefs.edit().putString("session",Base64.encodeToString(data,Base64.NO_WRAP)).putString("last_identity",s.identity).putString("last_email",s.email).putString("last_origin",s.origin).putString("last_scope",WorkspaceBinding.scope(s)).commit())
         SessionStore.set(s)
     }
     fun load():Session? = try {
@@ -239,10 +245,28 @@ class Vault(private val ctx:Context) {
     /** Identity of the last signed-in employee; kept after sign-out so queued work is only replayed for them. */
     fun lastIdentity():String?=prefs.getString("last_identity",null)
     fun lastEmail():String?=prefs.getString("last_email",null)
+    fun lastOrigin():String?=prefs.getString("last_origin",null)
+    fun lastScope():String?=prefs.getString("last_scope",null)
+    fun scopeId():String?=load()?.let{WorkspaceBinding.scope(it)}
     /** Ends the session but keeps the identity marker (session expiry / revocation). */
     fun clear(){prefs.edit().remove("session").commit();SessionStore.set(null)}
     /** Forgets everything including the identity marker (explicit "clear local data"). */
     fun forget(){prefs.edit().clear().commit();SessionStore.set(null)}
+}
+
+/** Pure workspace ownership rules shared by login and regression tests. */
+object WorkspaceBinding {
+    fun scope(session:Session):String=java.security.MessageDigest.getInstance("SHA-256")
+        .digest((session.origin.trimEnd('/')+"\n"+session.identity).toByteArray())
+        .joinToString(""){"%02x".format(it.toInt() and 255)}
+    fun sameAccount(lastIdentity:String?,lastOrigin:String?,next:Session)=
+        lastIdentity==next.identity && lastOrigin==next.origin
+    fun needsReset(lastIdentity:String?,lastOrigin:String?,hasLocalData:Boolean,next:Session)=
+        (lastIdentity!=null&&lastIdentity!=next.identity) ||
+            (lastOrigin!=null&&lastOrigin!=next.origin) ||
+            ((lastOrigin==null||lastIdentity==null)&&hasLocalData)
+    fun canAdoptUnscoped(lastIdentity:String?,lastOrigin:String?,lastScope:String?,next:Session)=
+        sameAccount(lastIdentity,lastOrigin,next) && lastScope==scope(next)
 }
 
 /** Process-wide session state shared by the UI and background workers. */

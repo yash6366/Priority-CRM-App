@@ -18,6 +18,19 @@ import java.util.concurrent.TimeUnit
 
 data class SyncState(val running:Boolean=false,val lastSuccess:Long=0,val lastError:String="",val lockedReason:String="")
 
+object SyncCursorStore {
+    private const val PREF="crm_sync_cursor"
+    fun get(ctx:Context,scope:String):String?{
+        return try{
+            val raw=SecurePrefs(ctx,PREF).get("cursor")?:return null
+            val j=JSONObject(raw)
+            j.optString("cursor").takeIf{j.optString("scope")==scope&&it.isNotBlank()}
+        }catch(_:Exception){null}
+    }
+    fun put(ctx:Context,scope:String,cursor:String){SecurePrefs(ctx,PREF).put("cursor",JSONObject().put("scope",scope).put("cursor",cursor).toString())}
+    fun clear(ctx:Context){SecurePrefs(ctx,PREF).clear()}
+}
+
 /** Cached employee profile (name, role, resolved permissions) and linked channels from the last load. */
 object Profile {
     val user=MutableStateFlow<JSONObject?>(null)
@@ -44,6 +57,10 @@ object Sync {
         w.enqueueUniqueWork("crm-now",ExistingWorkPolicy.APPEND_OR_REPLACE,OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build())
         w.enqueueUniquePeriodicWork("crm-periodic",ExistingPeriodicWorkPolicy.KEEP,PeriodicWorkRequestBuilder<SyncWorker>(15,TimeUnit.MINUTES).setConstraints(constraints).build())
+    }
+    fun cancel(ctx:Context){
+        val w=WorkManager.getInstance(ctx)
+        w.cancelUniqueWork("crm-now");w.cancelUniqueWork("crm-periodic")
     }
     fun loadState(ctx:Context){
         val p=ctx.getSharedPreferences("sync_status",Context.MODE_PRIVATE)
@@ -73,19 +90,21 @@ object Sync {
      * coalesced into a single outbox entry that keeps the first edit's revision and server base copy.
      */
     suspend fun enqueue(ctx:Context,data:JSONObject,op:String="save")=withContext(Dispatchers.IO){lock.withLock{
-        requireNotNull(Vault(ctx).load()){"Sign in again"}
+        val session=requireNotNull(Vault(ctx).load()){"Sign in again"}
+        val scope=WorkspaceBinding.scope(session)
         val db=CrmDatabase.get(ctx);val dao=db.dao()
         val id=data.getString("id");val kind=data.getString("kind")
         db.withTransaction{
             val cached=dao.get(id)
             val existing=dao.pendingFor(id).firstOrNull{it.operation==op}
             if(existing!=null){
+                require(existing.ownerScope==scope){"This queued change belongs to another CRM workspace or employee."}
                 val payload=JSONObject(existing.payload)
                 payload.put("data",Outbox.coalesce(payload.getJSONObject("data"),data))
                 dao.update(existing.copy(payload=payload.toString(),updated=System.currentTimeMillis()))
             }else{
                 val base=cached?.let{JSONObject(it.json)}?.takeUnless{it.optBoolean("pendingSync")}?.let(::clean).orEmpty()
-                dao.enqueue(Pending(UUID.randomUUID().toString(),op,payload(op,data).toString(),record=id,base=base))
+                dao.enqueue(Pending(UUID.randomUUID().toString(),op,payload(op,data).toString(),record=id,base=base,ownerScope=scope))
             }
             val server=cached?.let{JSONObject(it.json)}
             dao.upsert(listOf(Record(id,kind,Outbox.overlay(server,data).toString())))
@@ -95,10 +114,13 @@ object Sync {
 
     /** Queues a deletion. A record created offline and never synced is simply dropped locally. */
     suspend fun enqueueRemove(ctx:Context,row:JSONObject)=withContext(Dispatchers.IO){lock.withLock{
+        val session=requireNotNull(Vault(ctx).load()){"Sign in again"}
+        val scope=WorkspaceBinding.scope(session)
         val db=CrmDatabase.get(ctx);val dao=db.dao()
         val id=row.getString("id")
         db.withTransaction{
             val queued=dao.pendingFor(id)
+            require(queued.all{it.ownerScope==scope}){"This queued change belongs to another CRM workspace or employee."}
             val neverSynced=queued.any{it.operation in setOf("save","studio") && it.base.isEmpty() &&
                 JSONObject(it.payload).optJSONObject("data")?.optInt("rev",0)==0}
             queued.forEach{pending->
@@ -108,7 +130,7 @@ object Sync {
             if(!neverSynced){
                 val base=queued.firstOrNull{it.base.isNotEmpty()}?.base?:clean(row)
                 val rev=JSONObject(base).optInt("rev",row.optInt("rev"))
-                dao.enqueue(Pending(UUID.randomUUID().toString(),"remove",JSONObject().put("id",id).put("rev",rev).put("kind",row.optString("kind")).toString(),record=id,base=base))
+                dao.enqueue(Pending(UUID.randomUUID().toString(),"remove",JSONObject().put("id",id).put("rev",rev).put("kind",row.optString("kind")).toString(),record=id,base=base,ownerScope=scope))
             }
             dao.deleteRecord(id)
         }
@@ -117,8 +139,10 @@ object Sync {
 
     /** Resolves a conflict: the reapplied payload is based on the server copy and its revision. */
     suspend fun resolve(ctx:Context,pendingId:String,data:JSONObject)=withContext(Dispatchers.IO){lock.withLock{
+        val scope=Vault(ctx).scopeId()?:error("Sign in again")
         val db=CrmDatabase.get(ctx);val dao=db.dao()
         val p=dao.pendingItem(pendingId)?:return@withLock
+        require(p.ownerScope==scope){"This queued change belongs to another CRM workspace or employee."}
         val server=p.server.takeIf{it.isNotEmpty()}?.let{JSONObject(it)}
         db.withTransaction{
             val body=if(p.operation=="remove")data else payload(p.operation,data)
@@ -130,8 +154,10 @@ object Sync {
 
     /** Discards a queued item and restores the last known server copy in the cache. */
     suspend fun discard(ctx:Context,pendingId:String)=withContext(Dispatchers.IO){lock.withLock{
+        val scope=Vault(ctx).scopeId()?:error("Sign in again")
         val db=CrmDatabase.get(ctx);val dao=db.dao()
         val p=dao.pendingItem(pendingId)?:return@withLock
+        require(p.ownerScope==scope){"This queued change belongs to another CRM workspace or employee."}
         db.withTransaction{
             dao.remove(p.id)
             val restore=p.server.ifEmpty{p.base}
@@ -143,7 +169,12 @@ object Sync {
         if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
     }}
 
-    suspend fun retry(ctx:Context,pendingId:String)=withContext(Dispatchers.IO){lock.withLock{CrmDatabase.get(ctx).dao().clearError(pendingId)};schedule(ctx)}
+    suspend fun retry(ctx:Context,pendingId:String)=withContext(Dispatchers.IO){lock.withLock{
+        val scope=Vault(ctx).scopeId()?:error("Sign in again")
+        val dao=CrmDatabase.get(ctx).dao();val p=dao.pendingItem(pendingId)?:return@withLock
+        require(p.ownerScope==scope){"This queued change belongs to another CRM workspace or employee."}
+        dao.clearError(pendingId)
+    };schedule(ctx)}
 
     /**
      * Session ended (expired, signed out elsewhere, or access revoked). Customer data is removed from the
@@ -161,9 +192,11 @@ object Sync {
     }
     /** Explicit "clear local data": removes everything including queued edits and recordings. */
     suspend fun purge(ctx:Context) {
+        cancel(ctx)
         val db=CrmDatabase.get(ctx)
         db.withTransaction{db.dao().clearOutbox();db.dao().clearRecords()}
         File(ctx.filesDir,"recordings").deleteRecursively()
+        SyncCursorStore.clear(ctx)
         Reminders.clear(ctx)
         Profile.clear(ctx)
         ctx.getSharedPreferences("crm_caller_id",Context.MODE_PRIVATE).edit().clear().apply()
@@ -186,7 +219,12 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
             Sync.state.value=Sync.state.value.copy(running=true)
             val api=Api(session.origin,session.cookie)
             val db=CrmDatabase.get(ctx);val dao=db.dao()
+            val activeScope=WorkspaceBinding.scope(session)
             try {
+                if(Vault(ctx).lastScope()!=null && Vault(ctx).lastScope()!=activeScope){
+                    Sync.lockOut(ctx,"Local CRM workspace changed. Sign in again to verify this account.")
+                    return@withLock Result.failure()
+                }
                 val who=api.auth("status").optJSONObject("user")
                 if(who==null){
                     Sync.lockOut(ctx,"Your session ended or your access was changed. Sign in again; unsynced changes are kept on this phone.")
@@ -196,28 +234,55 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     Vault(ctx).forget();Sync.purge(ctx);return@withLock Result.failure()
                 }
                 ctx.getSharedPreferences(Reminders.PREF,Context.MODE_PRIVATE).edit().putString("owner_identity",if(who.optBoolean("owner"))session.identity else "").apply()
-                val first=api.snapshot()
-                Profile.save(ctx,first.user,first.channels)
-                val remote=first.records.associateBy{it.id}.toMutableMap()
-                val retentionDays=first.records.firstOrNull{it.id==CrmData.STUDIO_CONFIG_ID}
+                val pull=pull(api,dao,activeScope)
+                val remote=pull.records
+                Profile.save(ctx,pull.user,pull.channels)
+                val retentionDays=remote[CrmData.STUDIO_CONFIG_ID]
                     ?.let{runCatching{JSONObject(it.json).getJSONObject("config").getJSONObject("security").optInt("retentionDays",365)}.getOrDefault(365)}
                     ?.coerceIn(30,3650)?:365
+                RecordingRetention.persist(ctx,activeScope,retentionDays)
                 val cutoff=System.currentTimeMillis()-retentionDays*86_400_000L
-                for(p in dao.pending())if(p.file.isNotEmpty()&&p.created<cutoff){
+                for(p in dao.pending())if(p.ownerScope==activeScope&&p.file.isNotEmpty()&&p.created<cutoff){
                     File(ctx.filesDir,"recordings/"+p.file).delete()
                     dao.error(p.id,"Pending recording was removed by the workspace retention policy.","rejected")
                 }
+                for(id in pull.revoked){
+                    for(p in dao.pendingFor(id))if(p.ownerScope==activeScope){
+                        if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
+                        dao.remove(p.id)
+                    }
+                    remote.remove(id)
+                }
+                purgeNoLongerVisiblePending(ctx,dao,activeScope,remote)
+                val beforePending=dao.pending().filter{it.ownerScope==activeScope&&it.state.isEmpty()}.map{it.id}
                 for(p in dao.pending()){
                     val current=dao.pendingItem(p.id)?:continue
                     if(current.state.isNotEmpty())continue
+                    if(current.ownerScope!=activeScope){
+                        dao.error(current.id,"Queued change is not bound to this CRM workspace and employee. Clear local data or sign back into its original account.","rejected")
+                        continue
+                    }
                     process(ctx,api,dao,current,remote)
                 }
-                val fresh=api.snapshot()
-                Profile.save(ctx,fresh.user,fresh.channels)
-                val rows=fresh.records.associateBy{it.id}.toMutableMap()
+                val changed=beforePending.any{dao.pendingItem(it)==null}
+                var cursor=pull.cursor
+                if(pull.reset||changed){
+                    val after=pullDelta(api,cursor,remote,activeScope)
+                    cursor=after.cursor
+                    Profile.save(ctx,after.user,after.channels)
+                    if(after.reset)purgeNoLongerVisiblePending(ctx,dao,activeScope,remote)
+                    for(id in after.revoked){
+                        for(p in dao.pendingFor(id))if(p.ownerScope==activeScope){
+                            if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
+                            dao.remove(p.id)
+                        }
+                        remote.remove(id)
+                    }
+                }
+                val rows=remote.toMutableMap()
                 db.withTransaction{
                     for(p in dao.pending()){
-                        // Conflicts get the freshest server copy for comparison.
+                        if(p.ownerScope!=activeScope)continue
                         if(p.state=="conflict" && p.record.isNotEmpty())rows[p.record]?.let{if(p.server!=it.json)dao.update(p.copy(server=it.json))}
                         when(p.operation){
                             "remove"->rows.remove(p.record)
@@ -230,6 +295,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     }
                     dao.clearRecords();dao.upsert(rows.values.toList())
                 }
+                SyncCursorStore.put(ctx,activeScope,cursor)
                 Sync.record(ctx,success=System.currentTimeMillis(),error="",locked="")
                 Reminders.schedule(ctx)
                 Result.success()
@@ -242,6 +308,101 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
             catch(e:Exception){Sync.record(ctx,error=e.message?:"Sync failed");Result.failure()}
             finally{Sync.state.value=Sync.state.value.copy(running=false)}
         }
+    }
+
+    private data class Pull(val records:MutableMap<String,Record>,val cursor:String,val reset:Boolean,val revoked:Set<String>,val user:JSONObject?,val channels:JSONArray?)
+    private fun addRecords(target:MutableMap<String,Record>,j:JSONObject){
+        val rows=j.optJSONArray("records")?:JSONArray()
+        for(i in 0 until rows.length()){
+            val row=rows.getJSONObject(i);target[row.getString("id")]=Record(row.getString("id"),row.getString("kind"),row.toString())
+        }
+    }
+    private fun applyDelta(target:MutableMap<String,Record>,j:JSONObject):Set<String>{
+        addRecords(target,j)
+        val removed=j.optJSONArray("removed")?:JSONArray()
+        for(i in 0 until removed.length())target.remove(removed.getString(i))
+        val revoked=j.optJSONArray("revoked")?:JSONArray()
+        val ids=(0 until revoked.length()).map{revoked.getString(it)}.toSet()
+        ids.forEach(target::remove)
+        return ids
+    }
+    private suspend fun purgeNoLongerVisiblePending(ctx:Context,dao:CrmDao,scope:String,remote:Map<String,Record>){
+        for(p in dao.pending())if(p.ownerScope==scope&&p.record.isNotEmpty()&&p.record !in remote&&p.base.isNotBlank()){
+            if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
+            dao.remove(p.id)
+        }
+    }
+    private suspend fun pull(api:Api,dao:CrmDao,scope:String):Pull{
+        val saved=SyncCursorStore.get(applicationContext,scope)
+        var page=api.syncPage(saved)
+        var reset=page.optBoolean("reset")
+        val cursor=page.getString("cursor")
+        val remote=if(reset)mutableMapOf() else dao.allRecords().associateBy{it.id}.toMutableMap()
+        if(!reset){
+            for(p in dao.pending())if(p.ownerScope==scope){
+                if(p.state=="conflict"&&p.server.isNotBlank())remote[p.record]=Record(p.record,JSONObject(p.server).optString("kind"),p.server)
+                else if(p.operation in setOf("save","studio","remove")){
+                    if(p.base.isNotBlank()){val base=JSONObject(p.base);remote[p.record]=Record(p.record,base.optString("kind"),p.base)}else remote.remove(p.record)
+                }
+            }
+        }
+        val revoked=mutableSetOf<String>()
+        var next=page.optString("next")
+        var currentCursor=cursor
+        if(reset){
+            addRecords(remote,page)
+            while(next.isNotBlank()){
+                page=api.syncPage(cursor,after=next,snapshot=true)
+                addRecords(remote,page)
+                next=page.optString("next")
+            }
+        }else{
+            revoked+=applyDelta(remote,page)
+            while(page.optBoolean("more")){
+                page=api.syncPage(currentCursor)
+                currentCursor=page.getString("cursor")
+                if(page.optBoolean("reset")){
+                    reset=true;remote.clear();revoked.clear();addRecords(remote,page)
+                    next=page.optString("next")
+                    while(next.isNotBlank()){
+                        page=api.syncPage(currentCursor,after=next,snapshot=true);addRecords(remote,page);next=page.optString("next")
+                    }
+                    break
+                }
+                revoked+=applyDelta(remote,page)
+            }
+        }
+        return Pull(remote,currentCursor,reset,revoked,page.optJSONObject("user"),page.optJSONArray("channels"))
+    }
+    private suspend fun pullDelta(api:Api,cursor:String,remote:MutableMap<String,Record>,scope:String):Pull{
+        var current=cursor
+        var page=api.syncPage(current)
+        val revoked=mutableSetOf<String>()
+        var reset=page.optBoolean("reset")
+        if(reset){
+            remote.clear();addRecords(remote,page)
+            var next=page.optString("next")
+            while(next.isNotBlank()){
+                page=api.syncPage(current,after=next,snapshot=true);addRecords(remote,page);next=page.optString("next")
+            }
+            return Pull(remote,current,true,revoked,page.optJSONObject("user"),page.optJSONArray("channels"))
+        }
+        do{
+            current=page.getString("cursor")
+            revoked+=applyDelta(remote,page)
+            if(page.optBoolean("more")){
+                page=api.syncPage(current)
+                if(page.optBoolean("reset")){
+                    reset=true;remote.clear();revoked.clear();addRecords(remote,page)
+                    var next=page.optString("next")
+                    while(next.isNotBlank()){
+                        page=api.syncPage(page.getString("cursor"),after=next,snapshot=true);addRecords(remote,page);next=page.optString("next")
+                    }
+                    current=page.getString("cursor");break
+                }
+            } else break
+        }while(true)
+        return Pull(remote,current,reset,revoked,page.optJSONObject("user"),page.optJSONArray("channels"))
     }
 
     private suspend fun process(ctx:Context,api:Api,dao:CrmDao,p:Pending,remote:MutableMap<String,Record>){

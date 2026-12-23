@@ -163,17 +163,17 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
             if(!canEdit)Text("Your access does not allow editing this lead.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
         }
         if(!l.optBoolean("archived"))Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            if(access.can("calls","create"))FilledTonalButton(onClick={dialog="call"}){Icon(Icons.AutoMirrored.Filled.PhoneCallback,null);Spacer(Modifier.width(6.dp));Text("Log call")}
-            if(access.can("tasks","create"))FilledTonalButton(onClick={nav.navigate(Routes.taskEdit(lead=id))}){Icon(Icons.Filled.EventAvailable,null);Spacer(Modifier.width(6.dp));Text("Follow-up")}
-            if(access.can("leads","create"))FilledTonalButton(onClick={dialog="note"},modifier=Modifier.testTag("add-note")){Icon(Icons.AutoMirrored.Filled.Notes,null);Spacer(Modifier.width(6.dp));Text("Note")}
-            if(l.optString("channel")!="Other"&&data.messages[id]!=null)FilledTonalButton(onClick={nav.navigate(Routes.thread(id))}){Icon(Icons.AutoMirrored.Filled.Message,null);Spacer(Modifier.width(6.dp));Text("Messages")}
+            if(data.isModuleEnabled("calls")&&access.can("calls","create"))FilledTonalButton(onClick={dialog="call"}){Icon(Icons.AutoMirrored.Filled.PhoneCallback,null);Spacer(Modifier.width(6.dp));Text("Log call")}
+            if(data.isModuleEnabled("tasks")&&access.can("tasks","create"))FilledTonalButton(onClick={nav.navigate(Routes.taskEdit(lead=id))}){Icon(Icons.Filled.EventAvailable,null);Spacer(Modifier.width(6.dp));Text("Follow-up")}
+            if(data.isModuleEnabled("leads")&&access.can("leads","create"))FilledTonalButton(onClick={dialog="note"},modifier=Modifier.testTag("add-note")){Icon(Icons.AutoMirrored.Filled.Notes,null);Spacer(Modifier.width(6.dp));Text("Note")}
+            if(data.isModuleEnabled("inbox")&&access.can("inbox","read")&&l.optString("channel")!="Other"&&data.messages[id]!=null)FilledTonalButton(onClick={nav.navigate(Routes.thread(id))}){Icon(Icons.AutoMirrored.Filled.Message,null);Spacer(Modifier.width(6.dp));Text("Messages")}
         }
         if(l.optString("phone").isNotBlank())CrmCard{
             Text("Call customer",style=MaterialTheme.typography.titleSmall)
             CheckRow(authorized,{authorized=it},"I am authorised to contact this customer.")
             if(BuildConfig.CALL_LOG_ENABLED&&AutoCallCapture.audioEnabled(ctx))CheckRow(recordingConsent,{recordingConsent=it},"Customer agreed to recording and CRM import.")
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Button(enabled=allowed&&authorized,onClick={try{if(recordingConsent)AutoCallCapture.consent(ctx,l.optString("phone"));Phone.dial(ctx,l.optString("phone"))}catch(e:Exception){vm.say(e.message?:"Dialer unavailable")}}){Icon(Icons.Filled.Call,null);Spacer(Modifier.width(6.dp));Text("SIM dialer")}
+                Button(enabled=allowed&&authorized&&runCatching{Rules.phone(l.optString("phone"))}.isSuccess,onClick={try{Phone.dial(ctx,l.optString("phone"));if(recordingConsent)AutoCallCapture.consent(ctx,l.optString("phone"))}catch(e:Exception){vm.say(e.message?:"Dialer unavailable")}}){Icon(Icons.Filled.Call,null);Spacer(Modifier.width(6.dp));Text("SIM dialer")}
                 if(BuildConfig.CALL_LOG_ENABLED)OutlinedButton(onClick={
                     if(ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)==PackageManager.PERMISSION_GRANTED)vm.run{history=withContext(Dispatchers.IO){Phone.history(ctx,l.optString("phone"))};if(history.isEmpty())vm.say("No calls with this number in the last 30 days")}
                     else permission.launch(Manifest.permission.READ_CALL_LOG)

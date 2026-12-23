@@ -74,14 +74,22 @@ Screenshots are in `android/build/qa-apk/` (QA builds allow screenshots; normal 
 
 | Suite | Command | Result |
 |---|---|---|
-| Node backend/API/access/retention | `npm.cmd test` | 38/38 pass. Includes workflow visibility, direct call-review authorization, shared limiter and retention regressions. |
+| Node backend/API/access/retention | `npm.cmd test` | 41/41 pass. Includes workflow visibility, direct call-review authorization, shared limiter, retention, and Android incremental-sync endpoint regressions. |
 | Web and server production bundle | `node tools/build.mjs` | Success; `dist/static/ui.js`, CSS and `dist/server.mjs` rebuilt from current source. |
-| Android standard/internal unit tests | `gradlew.bat testStandardDebugUnitTest testInternalDebugUnitTest` | Passed for both flavors on current source. |
-| Android standard/internal debug APKs | `gradlew.bat assembleStandardDebug assembleInternalDebug` | Passed on current source. |
-| Android standard/internal release APKs | `gradlew.bat assembleStandardRelease assembleInternalRelease` | Passed as unsigned release builds; production keystore not configured. |
-| Instrumentation / Compose UI | `gradlew.bat connectedStandardDebugAndroidTest connectedInternalDebugAndroidTest` | Test APKs compiled, execution blocked: Gradle reported `No connected devices!`. |
+| Android standard/internal unit tests | `gradlew.bat testStandardDebugUnitTest testInternalDebugUnitTest` | Passed on the final Android source; both variants compiled and unit tests passed. |
+| Android standard/internal debug APKs | `gradlew.bat assembleStandardDebug assembleInternalDebug` | Passed on the final Android source. |
+| Android standard/internal release APKs | `gradlew.bat assembleStandardRelease assembleInternalRelease -PcrmAllowUnsignedRelease=true` | Both minified unsigned QA APKs passed. Without the explicit property, standard release failed at `preStandardReleaseBuild` with the intended signing-credentials error. |
+| Instrumentation / Compose UI | `compileStandardDebugAndroidTestKotlin compileInternalDebugAndroidTestKotlin`; `connectedStandardDebugAndroidTest connectedInternalDebugAndroidTest` | Both test APKs compiled. Execution blocked: Gradle reported `No connected devices!`. |
 | Interactive web acceptance | Local QA build at `http://127.0.0.1:4391` | Sign-in page, configured branding and form controls loaded in Chrome. Authenticated CRUD and permission flows were not driven in-browser; API regressions cover server enforcement. |
-| Physical-device calling / dialer imports | Requires a physical Android phone and supported dialer | Not run in this session. |
+| Physical-device calling / dialer imports | Requires a physical Android phone and supported dialer | Not run. `adb devices -l` returned no devices. |
+
+The final backend rerun after adding the Android cursor/delta/tombstone test passed **41/41**. `node tools/build.mjs` also passed after the operation was renamed to `android_sync`. Those results supersede the earlier 38/38 row for current backend source.
+
+## Native SIM calling boundaries
+
+Lead calling and the calls dial pad use `ACTION_DIAL`: Android opens the system dialer with a validated number, and the employee reviews and presses Call. The app does not use `ACTION_CALL`, place a call in the background, or control SIM routing. The system dialer may offer SIM1/SIM2 selection depending on the device, carrier and saved default. Lead calls are blocked for opted-out or archived leads and require an employee authorization confirmation; the free dial pad also requires that confirmation. Dialer launch errors are surfaced to the employee. Call-history access is internal-flavor-only and needs runtime permission. Recording import is optional and limited to files exposed by a supported dialer; CRM does not capture cellular audio.
+
+The latest Kotlin changes scoped recording-import consent and asset deduplication to the current workspace/employee and only save recording consent after Android accepts the dialer handoff. Both debug flavors compile and pass unit tests, but calling and recording have not been verified on a physical device.
 
 No production deployment or live-provider calls were performed.
 

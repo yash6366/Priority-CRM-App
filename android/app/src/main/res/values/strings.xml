@@ -1,0 +1,11 @@
+<resources>
+    <string name="nav_home">Home</string>
+    <string name="nav_leads">Leads</string>
+    <string name="nav_inbox">Inbox</string>
+    <string name="nav_calls">Calls</string>
+    <string name="nav_more">More</string>
+    <string name="language_label">App language</string>
+    <string name="language_english">English</string>
+    <string name="language_kannada">Kannada</string>
+    <string name="language_hindi">Hindi</string>
+</resources>

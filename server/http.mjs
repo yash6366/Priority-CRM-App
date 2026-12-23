@@ -25,6 +25,7 @@ const files = new Map(
 const localOps = [
   "start",
   "load",
+  "android_sync",
   "save",
   "batch",
   "studio",

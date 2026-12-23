@@ -53,7 +53,7 @@ fun CallsScreen(vm:CrmViewModel,nav:NavHostController){
         (query.isBlank()||(data.leadName(c.optString("lead")).orEmpty()+c.optString("outcome")+c.optString("note")+c.optString("agent")).contains(query,true))
     }
     ScreenFrame(vm,nav,"Calls",subtitle="${data.calls.size} logged",actions={
-        if(access.can("calls","read"))IconButton(onClick={dialpad=true},modifier=Modifier.testTag("open-dialpad")){
+        if(data.isModuleEnabled("calls")&&access.can("calls","create"))IconButton(onClick={dialpad=true},modifier=Modifier.testTag("open-dialpad")){
             Icon(Icons.Filled.Dialpad,"Open dialpad")
         }
     }){
@@ -73,19 +73,21 @@ fun CallsScreen(vm:CrmViewModel,nav:NavHostController){
                     trailing={Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)}){nav.navigate(Routes.call(c.optString("id")))}
             }
         }
-        if(dialpad)DialpadDialog(onDismiss={dialpad=false},onCall={number->
-            try{Phone.dial(ctx,number);dialpad=false}
+        if(dialpad)DialpadDialog(onDismiss={dialpad=false},onCall={number,recordingConsent->
+            try{Phone.dial(ctx,number);if(recordingConsent)AutoCallCapture.consent(ctx,number);dialpad=false;true}
             catch(e:Exception){vm.say(e.message?:"Phone dialer unavailable")}
+                false
         })
     }
 }
 
 @Composable
-private fun DialpadDialog(onDismiss:()->Unit,onCall:(String)->Unit){
+private fun DialpadDialog(onDismiss:()->Unit,onCall:(String,Boolean)->Boolean){
     val ctx=LocalContext.current
     var number by rememberSaveable{mutableStateOf("")}
+    var authorized by rememberSaveable{mutableStateOf(false)}
     var recordingConsent by rememberSaveable{mutableStateOf(false)}
-    val keys=listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
+    val keys=listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "" to "", "0" to "+", "" to "")
     AlertDialog(
         onDismissRequest=onDismiss,
         title={Text("Dial a number")},
@@ -109,7 +111,8 @@ private fun DialpadDialog(onDismiss:()->Unit,onCall:(String)->Unit){
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         row.forEach{(digit,letters)->
                             OutlinedButton(
-                                onClick={if(number.length<24)number+=digit},
+                                onClick={if(digit.isNotEmpty()&&number.length<24)number+=digit},
+                                enabled=digit.isNotEmpty(),
                                 modifier=Modifier.weight(1f).height(56.dp).testTag("dialpad-key-$digit"),
                                 contentPadding=PaddingValues(2.dp)
                             ){
@@ -121,12 +124,13 @@ private fun DialpadDialog(onDismiss:()->Unit,onCall:(String)->Unit){
                         }
                     }
                 }
+                CheckRow(authorized,{authorized=it},"I am authorised to contact this customer.")
                 if(BuildConfig.CALL_LOG_ENABLED&&AutoCallCapture.audioEnabled(ctx))CheckRow(recordingConsent,{recordingConsent=it},"Customer agreed to recording and CRM import.")
                 Text("Your phone's dialer opens so you can review and place the call.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             }
         },
         confirmButton={
-            Button(enabled=number.count(Char::isDigit)>=8,onClick={if(recordingConsent)AutoCallCapture.consent(ctx,number);onCall(number)},modifier=Modifier.testTag("dialpad-call")){
+            Button(enabled=authorized&&runCatching{Rules.phone(number)}.isSuccess,onClick={if(onCall(number,recordingConsent))onDismiss()},modifier=Modifier.testTag("dialpad-call")){
                 Icon(Icons.Filled.Call,null);Spacer(Modifier.width(6.dp));Text("Call")
             }
         },

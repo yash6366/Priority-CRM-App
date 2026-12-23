@@ -1,6 +1,6 @@
 # Priority CRM — Production Release Checklist & Runbook
 
-**Target Release:** `v1.1.0` (Android `versionCode = 3`, Web/Server `1.0.0`)  
+**Target Release:** `v1.1.0` (Android `versionCode = 4`, `versionName = 1.1.0`; Web/Server `1.0.0`)
 **Working-tree verification:** 23 Dec 2026  
 **Deployment status:** Not deployed. Obtain owner authorization before any production action.
 
@@ -16,11 +16,12 @@ Before applying schema or code changes:
 
 ## 2. Database migrations
 
-Review and apply all unapplied migrations in order: `0003_config_studio.sql`, `0004_shared_rate_limits.sql`, and `0005_recording_retention.sql`. Startup applies unapplied `.sql` files in `drizzle/`.
+Review and apply all unapplied migrations in order, including `0006_android_sync_journal.sql`. Startup applies unapplied `.sql` files in `drizzle/`.
 
 - 0003 creates automation history and import job tables.
 - 0004 creates the PostgreSQL shared fixed-window `rate_limits` table and index. All instances must use the same database for shared limits.
 - 0005 creates the maintenance lease table used to coordinate retention sweeps.
+- 0006 creates the metadata-only record change journal and sync cursor secret storage for Android incremental synchronization. It does not copy record payloads into the journal.
 
 These migrations add tables/indexes and do not rewrite existing records. Keep the tables on application rollback; the old application can ignore them. Restore the pre-migration database backup only for a deliberate full data rollback.
 
@@ -54,7 +55,7 @@ After review, obtain explicit owner authorization, then deploy to Vercel or upda
 
 ## 5. Android signing and device acceptance
 
-Never commit keystores or passwords. Configure `CRM_KEYSTORE_PATH`, `CRM_KEYSTORE_PASSWORD`, `CRM_KEY_ALIAS` and `CRM_KEY_PASSWORD`, then build the approved release variant. Verify on physical single-SIM and dual-SIM phones: native dialer behavior, authorized call history, recording import where the dialer exposes files, consent and retention behavior, sync and account switching. Do not promise recording support on unsupported dialers.
+Never commit keystores or passwords. Configure `CRM_KEYSTORE_PATH`, `CRM_KEYSTORE_PASSWORD`, `CRM_KEY_ALIAS` and `CRM_KEY_PASSWORD`, then build the approved release variant. Release tasks fail without these credentials. `-PcrmAllowUnsignedRelease=true` is for local, non-distributable QA only. Verify on physical single-SIM and dual-SIM phones: native dialer behavior, authorized call history, recording import where the dialer exposes files, consent and retention behavior, sync and account switching. Do not promise recording support on unsupported dialers.
 
 ## 6. Rollback
 

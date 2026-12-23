@@ -13,10 +13,15 @@ import java.util.UUID
 data class HistoryCall(val date:Long,val duration:Long,val direction:String,val outcome:String,val number:String="")
 data class DialerRecording(val uri:Uri,val name:String,val date:Long,val duration:Long,val size:Long)
 object Phone {
+    /** Opens the platform dialer. The employee reviews the number and presses Call there. */
     fun dial(ctx:Context,number:String) {
+        val normalized=Rules.phone(number)
         // Android's native dialer owns SIM selection, including SIM1/SIM2
         // selection on multi-SIM devices.
-        ctx.startActivity(Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",Rules.phone(number),null)))
+        val intent=Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",normalized,null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { ctx.startActivity(intent) }
+        catch(e:Exception) { throw IllegalStateException("Android could not open a phone dialer. Check that a dialer app is installed and enabled.",e) }
     }
     // Only a user-requested scan, on the internal build, restricted to the selected lead.
     fun history(ctx:Context,number:String):List<HistoryCall> {

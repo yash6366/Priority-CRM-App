@@ -1,6 +1,7 @@
 package com.priority.crm.ui
 
 import android.Manifest
+import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Intent
 import android.net.Uri
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,10 +56,10 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
                 }
             }
             SectionTitle("Work")
-            if(access.can("tasks","read"))item(Icons.Filled.EventAvailable,"Follow-ups","${data.tasks.count{!it.optBoolean("done")}} open","more-tasks"){nav.navigate(Routes.TASKS)}
-            if(access.can("leads","read"))item(Icons.Filled.ViewKanban,"Pipeline","Leads by stage","more-pipeline"){nav.navigate(Routes.PIPELINE)}
-            if(access.can("workflows","read"))item(Icons.Filled.AccountTree,"Workflows","${data.workflows.size} installed","more-workflows"){nav.navigate(Routes.WORKFLOWS)}
-            if(access.can("social","read"))item(Icons.Filled.CalendarMonth,"Social planner","${data.posts.count{it.optLong("published")==0L}} unpublished","more-social"){nav.navigate(Routes.SOCIAL)}
+            if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item(Icons.Filled.EventAvailable,"Follow-ups","${data.tasks.count{!it.optBoolean("done")}} open","more-tasks"){nav.navigate(Routes.TASKS)}
+            if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(Icons.Filled.ViewKanban,"Pipeline","Leads by stage","more-pipeline"){nav.navigate(Routes.PIPELINE)}
+            if(data.isModuleEnabled("workflows")&&access.can("workflows","read"))item(Icons.Filled.AccountTree,"Workflows","${data.workflows.size} installed","more-workflows"){nav.navigate(Routes.WORKFLOWS)}
+            if(data.isModuleEnabled("social")&&access.can("social","read"))item(Icons.Filled.CalendarMonth,"Social planner","${data.posts.count{it.optLong("published")==0L}} unpublished","more-social"){nav.navigate(Routes.SOCIAL)}
             SectionTitle("App")
             item(Icons.Filled.Sync,"Sync & offline queue",if(pending.isEmpty())"Everything synced" else "${pending.size} queued","more-sync"){nav.navigate(Routes.SYNC)}
             item(Icons.Filled.Settings,"Profile & settings","Notifications, permissions, account","more-profile"){nav.navigate(Routes.PROFILE)}
@@ -74,6 +76,8 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
     val access by vm.access.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    var language by remember{mutableStateOf(AppLanguage.current(ctx))}
+    var languageMenu by remember{mutableStateOf(false)}
     var reminders by remember{mutableStateOf(vm.remindersEnabled())}
     var callerId by remember{mutableStateOf(vm.callerIdEnabled())}
     var autoCallLog by remember{mutableStateOf(AutoCallCapture.logEnabled(ctx)&&ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)==android.content.pm.PackageManager.PERMISSION_GRANTED)}
@@ -100,6 +104,23 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
     }
     ScreenFrame(vm,nav,"Profile & settings",back=true){
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).widthIn(max=720.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            CrmCard{
+                Text(stringResource(com.priority.crm.R.string.language_label),style=MaterialTheme.typography.titleMedium)
+                Box {
+                    OutlinedButton(onClick={languageMenu=true},modifier=Modifier.testTag("language-selector")){
+                        Text(ctx.getString(when(language){"kn"->com.priority.crm.R.string.language_kannada;"hi"->com.priority.crm.R.string.language_hindi;else->com.priority.crm.R.string.language_english}))
+                    }
+                    DropdownMenu(expanded=languageMenu,onDismissRequest={languageMenu=false}){
+                        listOf("en" to com.priority.crm.R.string.language_english,"kn" to com.priority.crm.R.string.language_kannada,"hi" to com.priority.crm.R.string.language_hindi).forEach{(code,label)->
+                            DropdownMenuItem(text={Text(ctx.getString(label))},onClick={
+                                languageMenu=false
+                                if(language!=code){AppLanguage.set(ctx,code);language=code;(ctx as? Activity)?.recreate()}
+                            },modifier=Modifier.testTag("language-$code"))
+                        }
+                    }
+                }
+                Text("UI language is separate from call transcription language.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+            }
             CrmCard{
                 Text("Employee",style=MaterialTheme.typography.titleMedium)
                 KeyValue("Name",profile?.optString("name").orEmpty());KeyValue("Email",session?.email.orEmpty());KeyValue("Role",profile?.optString("role").orEmpty())

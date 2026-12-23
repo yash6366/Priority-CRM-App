@@ -14,6 +14,34 @@ import { createHash } from "node:crypto";
 const schema = fileURLToPath(new URL("../drizzle/", import.meta.url));
 const context = new AsyncLocalStorage();
 
+/** Split migrations without breaking semicolons in quoted SQL, comments or dollar-quoted functions. */
+export function splitSqlStatements(source) {
+  const statements=[];let start=0,i=0,quote="",dollar="",lineComment=false,blockDepth=0;
+  while(i<source.length){
+    const c=source[i],n=source[i+1];
+    if(lineComment){if(c==="\n")lineComment=false;i++;continue;}
+    if(blockDepth){if(c==="/"&&n==="*"){blockDepth++;i+=2;continue;}if(c==="*"&&n==="/"){blockDepth--;i+=2;continue;}i++;continue;}
+    if(dollar){if(source.startsWith(dollar,i)){i+=dollar.length;dollar="";}else i++;continue;}
+    if(quote){
+      if(quote==="'"&&c==="\\"){i+=Math.min(2,source.length-i);continue;}
+      if(c===quote){if(n===quote){i+=2;continue;}quote="";}
+      i++;continue;
+    }
+    if(c==="-"&&n==="-"){lineComment=true;i+=2;continue;}
+    if(c==="/"&&n==="*"){blockDepth=1;i+=2;continue;}
+    if(c==="'"||c==='"'){quote=c;i++;continue;}
+    if(c==="$"){
+      const match=source.slice(i).match(/^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/);
+      if(match){dollar=match[0];i+=dollar.length;continue;}
+    }
+    if(c===";"){const statement=source.slice(start,i).trim();if(statement)statements.push(statement);start=i+1;}
+    i++;
+  }
+  const tail=source.slice(start).trim();if(tail)statements.push(tail);
+  if(quote||dollar||blockDepth)throw new Error("Unterminated SQL quote or comment in migration.");
+  return statements;
+}
+
 function postgres(sql, values = []) {
   let i = 0;
   let query = sql.replace(/\?/g, () => `$${++i}`)
@@ -105,7 +133,7 @@ export async function openStorage({
       // Serialize schema changes and recheck after acquiring the transaction lock.
       await query("SELECT pg_advisory_xact_lock(1347568468, 1)");
       if ((await db.prepare("SELECT 1 FROM migrations WHERE file=?").bind(file).first())) return;
-      const statements = (await readFile(join(schema, file), "utf8")).split(";").map((s) => s.trim()).filter(Boolean);
+    const statements = splitSqlStatements(await readFile(join(schema, file), "utf8"));
       for (const statement of statements) await query(statement);
       await query("INSERT INTO migrations VALUES(?)", [file]);
     });

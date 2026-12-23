@@ -13,8 +13,8 @@ android {
         applicationId = providers.gradleProperty("crmApplicationId").getOrElse("com.priority.crm")
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0"
+        versionCode = 4
+        versionName = "1.1.0"
         resValue("string", "app_name", providers.gradleProperty("crmAppName").getOrElse("Priority CRM"))
         buildConfigField("String", "CRM_BACKEND_URL", "\"${crmBackendUrl.trimEnd('/')}\"")
         // FLAG_SECURE stays on for every distributed build; QA screenshot builds pass -PcrmAllowScreenshots=true.
@@ -60,6 +60,19 @@ android {
         }
     }
     packaging { resources { excludes += setOf("META-INF/LICENSE.md", "META-INF/LICENSE-notice.md") } }
+}
+// Release tasks must use an explicitly configured keystore. Unsigned outputs are
+// available only when the caller labels the build as local QA with this property.
+tasks.matching { it.name.startsWith("pre") && it.name.endsWith("ReleaseBuild") }.configureEach {
+    doFirst {
+        val allowUnsignedQa = providers.gradleProperty("crmAllowUnsignedRelease").orNull == "true"
+        val releaseSigning = android.signingConfigs.getByName("release")
+        val signingReady = releaseSigning.storeFile != null && !releaseSigning.storePassword.isNullOrBlank() &&
+            !releaseSigning.keyAlias.isNullOrBlank() && !releaseSigning.keyPassword.isNullOrBlank()
+        check(signingReady || allowUnsignedQa) {
+            "Release signing credentials are required. Configure CRM_KEYSTORE_PATH, CRM_KEYSTORE_PASSWORD, CRM_KEY_ALIAS and CRM_KEY_PASSWORD; use -PcrmAllowUnsignedRelease=true only for a non-distributable local QA build."
+        }
+    }
 }
 kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {

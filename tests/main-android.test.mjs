@@ -70,6 +70,22 @@ test("native HTTPS API contract, PostgreSQL migrations, offline create and revis
   assert.equal(task.code,200,JSON.stringify(task.body));
   await request("/api/auth",{action:"logout"});assert.equal((await crm({op:"load"})).code,401);
 });
+test("Android incremental sync resets safely, returns changed records and deletion tombstones",async t=>{
+  const {request,crm,password}=await fixture(t);
+  assert.equal((await request("/api/auth",{action:"login",email:"qa@example.invalid",password})).code,200);
+  const first=await crm({op:"android_sync"});
+  assert.equal(first.code,200,JSON.stringify(first.body));assert.equal(first.body.reset,true);assert.ok(first.body.cursor);
+  const saved=await crm({op:"save",data:{...lead,id:"sync-lead"}});assert.equal(saved.code,200,JSON.stringify(saved.body));
+  const task=await crm({op:"save",data:{id:"sync-task",kind:"task",lead:"sync-lead",title:"Remove for tombstone",due:Date.now()+10000,done:false,owner:"me"}});assert.equal(task.code,200,JSON.stringify(task.body));
+  const created=await crm({op:"android_sync",cursor:first.body.cursor});
+  assert.equal(created.code,200,JSON.stringify(created.body));assert.equal(created.body.reset,false);
+  assert.equal(created.body.records.find(r=>r.id==="sync-lead").rev,1);
+  const edited=await crm({op:"save",data:{...saved.body.saved[0],stage:"Qualified"}});assert.equal(edited.code,200,JSON.stringify(edited.body));
+  const update=await crm({op:"android_sync",cursor:created.body.cursor});assert.equal(update.body.records.find(r=>r.id==="sync-lead").stage,"Qualified");
+  const deletion=await crm({op:"remove",id:"sync-task",rev:task.body.saved[0].rev});assert.equal(deletion.code,200,JSON.stringify(deletion.body));
+  const removed=await crm({op:"android_sync",cursor:update.body.cursor});assert.ok(removed.body.removed.includes("sync-task"));
+  const invalid=await crm({op:"android_sync",cursor:removed.body.cursor+"x"});assert.equal(invalid.body.reset,true);
+});
 test("native call record upload consent, 4 MB cap, fingerprint, playback, local AI gate",async t=>{
   const {request,crm,voice}=await fixture(t,{model:"mock",whisper:"/models/test.pt"});
   assert.equal((await request("/api/auth",{action:"status"})).body.localAI,true);

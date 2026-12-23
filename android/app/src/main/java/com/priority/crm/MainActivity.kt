@@ -1,6 +1,7 @@
 package com.priority.crm
 
 import android.os.Bundle
+import android.content.Context
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -10,6 +11,7 @@ import com.priority.crm.ui.CrmApp
 
 class MainActivity:ComponentActivity() {
     private val vm:CrmViewModel by viewModels()
+    override fun attachBaseContext(newBase:Context){super.attachBaseContext(AppLanguage.wrap(newBase))}
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         cacheDir.listFiles()?.filter{(it.name.startsWith("review-")&&it.name.endsWith(".audio"))||it.name.startsWith("upload-")}?.forEach{it.delete()}
