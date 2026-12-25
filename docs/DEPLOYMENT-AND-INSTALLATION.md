@@ -19,6 +19,10 @@ Run all SQL migrations in [`drizzle/`](file:///d:/Priority/Priority-CRM/drizzle/
 2. `0001_old_inhumans.sql` — `passes` table for invite/activation codes
 3. `0002_accounts.sql` — `accounts`, `sessions`, `access` tables
 4. `0003_config_studio.sql` — `automation_runs` and `import_jobs` tables
+5. `0004_shared_rate_limits.sql` — shared rate limits
+6. `0005_recording_retention.sql` — recording retention
+7. `0006_android_sync_journal.sql` and `0007_sync_commit_order.sql` — Android sync
+8. `0008_ai_voice.sql` — AI Voice (see [the AI Voice guide](ai-voice/INSTALL.md))
 
 Migrations are automatically applied at startup by [`server/storage.mjs`](file:///d:/Priority/Priority-CRM/server/storage.mjs) when connecting to PostgreSQL.
 

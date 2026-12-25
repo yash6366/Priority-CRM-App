@@ -29,6 +29,7 @@ import {
   applyIndustryPreset,
 } from "../config-studio.mjs";
 import { tones } from "../workflows.mjs";
+import { VOICE_PERMISSIONS, defaultVoiceFlags } from "../voice-config.mjs";
 
 const TABS = [
   ["presets", "Industry Presets", Sparkles],
@@ -170,37 +171,37 @@ export default function ConfigStudioPanel() {
         <div className="panel">
           <h3>Company & Application Branding</h3>
           <div className="grid2">
-            <Field label="Company name">
+            <Field name="Company name">
               <input value={draft.branding.companyName} onChange={(e) => setDraft({ ...draft, branding: { ...draft.branding, companyName: e.target.value } })} />
             </Field>
-            <Field label="Application name">
+            <Field name="Application name">
               <input value={draft.branding.appName} onChange={(e) => setDraft({ ...draft, branding: { ...draft.branding, appName: e.target.value } })} />
             </Field>
-            <Field label="Login tagline">
+            <Field name="Login tagline">
               <input value={draft.branding.loginTagline} onChange={(e) => setDraft({ ...draft, branding: { ...draft.branding, loginTagline: e.target.value } })} />
             </Field>
-            <Field label="Custom domain">
+            <Field name="Custom domain">
               <input placeholder="crm.yourcompany.com" value={draft.branding.customDomain} onChange={(e) => setDraft({ ...draft, branding: { ...draft.branding, customDomain: e.target.value } })} />
             </Field>
-            <Field label="Logo URL (optional)">
+            <Field name="Logo URL (optional)">
               <input placeholder="https://..." value={draft.branding.logoUrl} onChange={(e) => setDraft({ ...draft, branding: { ...draft.branding, logoUrl: e.target.value } })} />
             </Field>
-            <Field label="Favicon URL (optional)">
+            <Field name="Favicon URL (optional)">
               <input placeholder="https://..." value={draft.branding.faviconUrl} onChange={(e) => setDraft({ ...draft, branding: { ...draft.branding, faviconUrl: e.target.value } })} />
             </Field>
-            <Field label="Contact email">
+            <Field name="Contact email">
               <input value={draft.branding.contactEmail} onChange={(e) => setDraft({ ...draft, branding: { ...draft.branding, contactEmail: e.target.value } })} />
             </Field>
-            <Field label="Contact phone">
+            <Field name="Contact phone">
               <input value={draft.branding.contactPhone} onChange={(e) => setDraft({ ...draft, branding: { ...draft.branding, contactPhone: e.target.value } })} />
             </Field>
-            <Field label="Default theme">
-              <Select value={draft.branding.themeDefault} onChange={(e) => setDraft({ ...draft, branding: { ...draft.branding, themeDefault: e.target.value } })}>
+            <Field name="Default theme">
+              <Select value={draft.branding.themeDefault} onChange={(value) => setDraft({ ...draft, branding: { ...draft.branding, themeDefault: value } })}>
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
               </Select>
             </Field>
-            <Field label="Primary brand colour">
+            <Field name="Primary brand colour">
               <div className="row gap">
                 {tones.map((c) => (
                   <button
@@ -276,20 +277,20 @@ export default function ConfigStudioPanel() {
           </div>
           <h4>Add Custom Field</h4>
           <div className="grid3">
-            <Field label="Field label">
+            <Field name="Field label">
               <input value={newField.label} onChange={(e) => setNewField({ ...newField, label: e.target.value })} />
             </Field>
-            <Field label="Type">
-              <Select value={newField.type} onChange={(e) => setNewField({ ...newField, type: e.target.value })}>
+            <Field name="Type">
+              <Select value={newField.type} onChange={(value) => setNewField({ ...newField, type: value })}>
                 {CUSTOM_FIELD_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
               </Select>
             </Field>
-            <Field label="Section">
+            <Field name="Section">
               <input value={newField.section} onChange={(e) => setNewField({ ...newField, section: e.target.value })} />
             </Field>
           </div>
           {["Dropdown", "MultiSelect"].includes(newField.type) && (
-            <Field label="Options (comma-separated)">
+            <Field name="Options (comma-separated)">
               <input value={newField.options} onChange={(e) => setNewField({ ...newField, options: e.target.value })} />
             </Field>
           )}
@@ -352,15 +353,15 @@ export default function ConfigStudioPanel() {
             </div>
           ))}
           <div className="grid3" style={{ marginTop: 12 }}>
-            <Field label="New stage name">
+            <Field name="New stage name">
               <input value={newStage.name} onChange={(e) => setNewStage({ ...newStage, name: e.target.value })} />
             </Field>
-            <Field label="Colour">
-              <Select value={newStage.color} onChange={(e) => setNewStage({ ...newStage, color: e.target.value })}>
+            <Field name="Colour">
+              <Select value={newStage.color} onChange={(value) => setNewStage({ ...newStage, color: value })}>
                 {tones.map((c) => <option key={c} value={c}>{c}</option>)}
               </Select>
             </Field>
-            <Field label="Mandatory field keys (optional)">
+            <Field name="Mandatory field keys (optional)">
               <input placeholder="e.g. cf_monthly_budget" value={newStage.requiredFields} onChange={(e) => setNewStage({ ...newStage, requiredFields: e.target.value })} />
             </Field>
           </div>
@@ -401,8 +402,8 @@ export default function ConfigStudioPanel() {
                       style={{ maxWidth: 160 }}
                       value={r.scope}
                       disabled={r.name === "Owner"}
-                      onChange={(e) => {
-                        const next = draft.roles.map((item, i) => (i === idx ? { ...item, scope: e.target.value } : item));
+                      onChange={(value) => {
+                        const next = draft.roles.map((item, i) => (i === idx ? { ...item, scope: value } : item));
                         setDraft({ ...draft, roles: next });
                       }}
                     >
@@ -452,6 +453,27 @@ export default function ConfigStudioPanel() {
                     })}
                   </div>
                 )}
+                {r.name !== "Owner" && draft.modules.aivoice?.enabled && (
+                  <details>
+                    <summary>AI Voice permissions</summary>
+                    <div className="row wrap gap" style={{ marginTop: 8, fontSize: 13 }}>
+                      {VOICE_PERMISSIONS.map(([key, label]) => (
+                        <label key={key} className="row" style={{ gap: 5 }}>
+                          <input
+                            type="checkbox"
+                            checked={!!r.voice?.[key]}
+                            disabled={key !== "view" && !r.voice?.view}
+                            onChange={(e) => {
+                              const voice = { ...(r.voice || defaultVoiceFlags(r.name)), [key]: e.target.checked };
+                              setDraft({ ...draft, roles: draft.roles.map((item, i) => (i === idx ? { ...item, voice } : item)) });
+                            }}
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </div>
             ))}
           </div>
@@ -464,7 +486,7 @@ export default function ConfigStudioPanel() {
             <Select
               style={{ maxWidth: 160 }}
               value={newRole.scope}
-              onChange={(e) => setNewRole({ ...newRole, scope: e.target.value })}
+              onChange={(value) => setNewRole({ ...newRole, scope: value })}
             >
               <option value="own">Own records</option>
               <option value="team">Team records</option>
@@ -479,7 +501,7 @@ export default function ConfigStudioPanel() {
                   ...draft,
                   roles: [
                     ...draft.roles,
-                    { id: "role_" + Date.now(), name: n, scope: newRole.scope, system: false, modules: defaultRoleModules(newRole.scope) },
+                    { id: "role_" + Date.now(), name: n, scope: newRole.scope, system: false, modules: defaultRoleModules(newRole.scope), voice: defaultVoiceFlags(n) },
                   ],
                 });
                 setNewRole({ name: "", scope: "own" });
@@ -569,26 +591,26 @@ export default function ConfigStudioPanel() {
           </div>
           <h4>Add Automation Rule</h4>
           <div className="grid2">
-            <Field label="Rule name">
+            <Field name="Rule name">
               <input value={newAuto.name} onChange={(e) => setNewAuto({ ...newAuto, name: e.target.value })} />
             </Field>
-            <Field label="Trigger">
-              <Select value={newAuto.trigger} onChange={(e) => setNewAuto({ ...newAuto, trigger: e.target.value })}>
+            <Field name="Trigger">
+              <Select value={newAuto.trigger} onChange={(value) => setNewAuto({ ...newAuto, trigger: value })}>
                 <option value="lead_created">Lead created</option>
                 <option value="stage_changed">Stage changed</option>
                 <option value="task_overdue">Task overdue</option>
                 <option value="call_logged">Call logged</option>
               </Select>
             </Field>
-            <Field label="Action">
-              <Select value={newAuto.action} onChange={(e) => setNewAuto({ ...newAuto, action: e.target.value })}>
+            <Field name="Action">
+              <Select value={newAuto.action} onChange={(value) => setNewAuto({ ...newAuto, action: value })}>
                 <option value="create_task">Create task</option>
                 <option value="send_notification">Send notification</option>
                 <option value="assign_owner">Assign owner</option>
                 <option value="set_stage">Set stage</option>
               </Select>
             </Field>
-            <Field label="Task / Notification text">
+            <Field name="Task / Notification text">
               <input value={newAuto.actionText} onChange={(e) => setNewAuto({ ...newAuto, actionText: e.target.value })} />
             </Field>
           </div>
@@ -643,7 +665,7 @@ export default function ConfigStudioPanel() {
               </label>
             ))}
             <div className="grid2" style={{ marginTop: 8 }}>
-              <Field label="Data retention (days)">
+              <Field name="Data retention (days)">
                 <input
                   type="number"
                   min="30"
@@ -652,7 +674,7 @@ export default function ConfigStudioPanel() {
                   onChange={(e) => setDraft({ ...draft, security: { ...draft.security, retentionDays: Number(e.target.value) || 365 } })}
                 />
               </Field>
-              <Field label="Recording authorization">
+              <Field name="Recording authorization">
                 <label className="row gap" style={{ paddingTop: 8 }}>
                   <input
                     type="checkbox"

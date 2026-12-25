@@ -30,7 +30,8 @@
   --radius: 15px;
   --sh: 0 1px 3px #14273806;
 }
-[data-theme="dark"] {
+[data-theme="dark"],
+body:has([data-theme="dark"]) {
   --ink: #e8eef4;
   --sub: #9aa7b6;
   --line: #27323f;
@@ -52,6 +53,72 @@
 [data-theme="dark"] select,
 [data-theme="dark"] textarea {
   background: #0f151c;
+  color: var(--ink);
+  border-color: var(--line);
+}
+[data-theme="dark"] .tabs,
+[data-theme="dark"] th {
+  background: #1b2530;
+  color: var(--sub);
+}
+[data-theme="dark"] .tabs button {
+  color: var(--sub);
+}
+[data-theme="dark"] .tabs .active {
+  background: #2a3745;
+  color: var(--ink);
+}
+[data-theme="dark"] td {
+  border-color: var(--line);
+}
+[data-theme="dark"] .link,
+[data-theme="dark"] .mode,
+[data-theme="dark"] aside nav .active {
+  color: #56cfae;
+}
+[data-theme="dark"] .search,
+[data-theme="dark"] .mode {
+  background: #0f151c;
+  border-color: var(--line);
+}
+[data-theme="dark"] nav button,
+[data-theme="dark"] nav button svg,
+[data-theme="dark"] .legend span,
+[data-theme="dark"] .kt {
+  color: var(--sub);
+}
+[data-theme="dark"] nav button.current,
+[data-theme="dark"] nav button.current svg {
+  color: #56cfae;
+}
+[data-theme="dark"] nav button.current {
+  background: #12332c;
+}
+[data-theme="dark"] .lane {
+  background: #121a22;
+}
+[data-theme="dark"] .notice {
+  background: #16232c;
+  color: #b9c8d4;
+}
+[data-theme="dark"] .mode.live {
+  border-color: #1f5a4b;
+  color: #56cfae;
+}
+[data-theme="dark"] .search kbd,
+[data-theme="dark"] .bubble,
+[data-theme="dark"] .nextstep {
+  background: #1b2530;
+  color: var(--ink);
+  border-color: var(--line);
+}
+[data-theme="dark"] .filter,
+[data-theme="dark"] .select select,
+[data-theme="dark"] .field select,
+[data-theme="dark"] .modalbody input[type="file"],
+[data-theme="dark"] .kpi,
+[data-theme="dark"] .btn {
+  background: #1b2530;
   color: var(--ink);
   border-color: var(--line);
 }

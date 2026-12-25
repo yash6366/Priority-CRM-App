@@ -9,6 +9,7 @@ import {
   STUDIO_CONFIG_ID,
   normalizeStudioConfig,
 } from "../app/config-studio.mjs";
+import { MAIN_WORKSPACE, workspaceOf } from "../app/voice-config.mjs";
 const valid = (fn, ...args) => {
   try {
     return fn(...args);
@@ -77,17 +78,22 @@ export async function studio({
       "Choose the original workflow.",
     );
     const data = valid(validEntry, r, b.config);
+    const linked = data.lead ? await find(data.lead) : null;
+    const workspace = old ? workspaceOf(old) : gate?.access.workspace || workspaceOf(linked);
     if (data.lead)
       check(
-        (await find(data.lead))?.kind === "lead",
+        linked?.kind === "lead" && workspaceOf(linked) === workspace,
         "Choose an existing contact.",
       );
-    if (data.owner !== "me")
+    if (data.owner !== "me") {
+      const person = await find(data.owner);
       check(
-        (await find(data.owner))?.kind === "member",
+        person?.kind === "member" && workspaceOf(person) === workspace,
         "Choose a team member.",
       );
+    }
     row = { ...row, board: b.id, ...data };
+    if (workspace !== MAIN_WORKSPACE) row.workspace = workspace;
     if (!old && gate)
       check(gate.inScope(row), "Assign new records to yourself or your team.");
   }

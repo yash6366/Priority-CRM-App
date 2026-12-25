@@ -60,6 +60,10 @@ data class Pending(
     @Query("UPDATE outbox SET error='',state='',updated=:now WHERE id=:id") suspend fun clearError(id:String,now:Long=System.currentTimeMillis())
     @Query("DELETE FROM outbox WHERE id=:id") suspend fun remove(id:String)
     @Query("UPDATE outbox SET ownerScope=:scope WHERE ownerScope=''") suspend fun bindUnscoped(scope:String):Int
+    @Query("SELECT * FROM voice_cache") fun voiceFlow():Flow<List<VoiceCache>>
+    @Query("SELECT * FROM voice_cache") suspend fun voice():List<VoiceCache>
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun putVoice(v:VoiceCache)
+    @Query("DELETE FROM voice_cache") suspend fun clearVoice()
     @Query("DELETE FROM records") suspend fun clearRecords()
     @Query("DELETE FROM outbox") suspend fun clearOutbox()
     @Insert(onConflict=OnConflictStrategy.REPLACE) fun importRecords(records:List<Record>)
@@ -73,7 +77,7 @@ data class Pending(
  * - From version 2 every change ships an explicit [Migration] in [CrmDatabase.MIGRATIONS]; schemas are
  *   exported to app/schemas and destructive fallback is never enabled, so queued offline edits survive upgrades.
  */
-@Database(entities=[Record::class,Pending::class],version=3,exportSchema=true)
+@Database(entities=[Record::class,Pending::class,VoiceCache::class],version=4,exportSchema=true)
 abstract class CrmDatabase:RoomDatabase() {
     abstract fun dao():CrmDao
     companion object {
@@ -82,6 +86,10 @@ abstract class CrmDatabase:RoomDatabase() {
         val MIGRATIONS:Array<androidx.room.migration.Migration> = arrayOf(object:androidx.room.migration.Migration(2,3){
             override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase){
                 db.execSQL("ALTER TABLE outbox ADD COLUMN ownerScope TEXT NOT NULL DEFAULT ''")
+            }
+        },object:androidx.room.migration.Migration(3,4){
+            override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS `voice_cache` (`id` TEXT NOT NULL, `ownerScope` TEXT NOT NULL, `json` TEXT NOT NULL, `fetched` INTEGER NOT NULL, PRIMARY KEY(`id`))")
             }
         })
         @Volatile private var instance:CrmDatabase?=null

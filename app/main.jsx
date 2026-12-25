@@ -6,6 +6,7 @@ import "./styles/globals.css";
 import "./styles/calls.css";
 import "./styles/studio.css";
 import "./styles/login.css";
+import "./styles/voice.css";
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/service-worker.js", { scope: "/" }).catch(() => {});

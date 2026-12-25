@@ -87,6 +87,21 @@ class SyncQueueTest {
         assertEquals("Access revoked",Sync.state.value.lockedReason)
     }
 
+    @Test fun signOutAndRevocationRemoveTheAiVoiceCopy()=runBlocking{
+        val copy=VoiceCache(AiVoice.CACHE_ID,requireNotNull(Vault(ctx).scopeId()),"{}",1)
+        dao.putVoice(copy);Sync.lockOut(ctx,"Access revoked");assertTrue(dao.voice().isEmpty())
+        dao.putVoice(copy);Sync.purge(ctx);assertTrue(dao.voice().isEmpty())
+    }
+
+    @Test fun aiVoiceCopyIsRemovedWhenThePermissionIsWithdrawn()=runBlocking{
+        val scope=requireNotNull(Vault(ctx).scopeId());val on=JSONObject("""{"modules":{"aivoice":{"enabled":true}}}""")
+        val yes=Access.from(JSONObject("""{"memberId":"qa-user","access":{"voice":{"view":true}}}"""),"qa-user");val no=Access.from(JSONObject("""{"memberId":"qa-user","access":{"voice":{}}}"""),"qa-user")
+        val offline=Api("https://crm.invalid","x")
+        dao.putVoice(VoiceCache(AiVoice.CACHE_ID,scope,"{}",1))
+        AiVoice.refresh(ctx,offline,scope,yes,on);assertEquals("offline keeps the copy",1,dao.voice().size)
+        AiVoice.refresh(ctx,offline,scope,no,on);assertTrue(dao.voice().isEmpty())
+    }
+
     @Test fun conflictResolutionReappliesOnLatestRevision()=runBlocking{
         Sync.enqueue(ctx,edit("stage" to "Qualified"))
         val p=dao.pending().single()

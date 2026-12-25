@@ -1,0 +1,15 @@
+// AI Voice data for the owner's backup. Credentials, private address hashes and one-time tokens stay behind,
+// and audio stays in private storage. Knowledge search entries are rebuilt from the documents.
+const TABLES = [
+  "voice_workspaces", "voice_provider_policies", "voice_providers", "voice_agents", "voice_agent_versions", "voice_agent_settings",
+  "voice_knowledge_documents", "voice_agent_knowledge", "voice_phone_numbers", "voice_campaigns", "voice_campaign_leads", "voice_call_queue",
+  "voice_consents", "voice_suppression_list", "voice_calls", "voice_transcripts", "voice_summaries", "voice_recordings", "voice_appointments",
+  "voice_usage", "voice_billing", "voice_lead_sources", "voice_audit_logs",
+];
+const PRIVATE = /secret|hash|token/;
+export async function exportVoice(all) {
+  const out = {};
+  for (const table of TABLES)
+    out[table] = (await all(`SELECT * FROM ${table} LIMIT 20000`)).map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !PRIVATE.test(key))));
+  return out;
+}

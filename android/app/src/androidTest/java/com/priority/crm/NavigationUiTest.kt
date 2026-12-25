@@ -92,6 +92,37 @@ class NavigationUiTest {
         open("more-channels","Channels")
     }
 
+    @Test fun aiVoiceIsHiddenUntilTheModuleAndPermissionAllowIt()=runBlocking<Unit>{
+        compose.waitUntil(10_000){compose.onAllNodesWithTag("tab-more").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("tab-more").performClick()
+        compose.onNodeWithTag("more-ai-voice").assertDoesNotExist()
+        val scope=requireNotNull(Vault(ctx).scopeId());val dao=CrmDatabase.get(ctx).dao()
+        dao.upsert(listOf(Record(CrmData.STUDIO_CONFIG_ID,"studio_config","""{"id":"${CrmData.STUDIO_CONFIG_ID}","kind":"studio_config","config":{"modules":{"aivoice":{"enabled":true}}}}""")))
+        dao.putVoice(VoiceCache(AiVoice.CACHE_ID,scope,"""{"workspace":"Synthetic","permissions":{},"simulation":{"calls":6},"live":{"calls":0},"attention":{},"campaigns":[],"appointments":[],
+            "calls":[{"id":"k1","lead":"lead-1","leadName":"Synthetic Caller","mode":"simulation","direction":"outbound","status":"completed","outcome":"handoff","startedAt":1700000000000,"seconds":20,"handoff":"requested","summary":"Wants a quote","reviewed":false}]}""",System.currentTimeMillis()))
+        Profile.save(ctx,org.json.JSONObject("""{"owner":false,"name":"QA","memberId":"qa-user","access":{"scope":"all","modules":{},"voice":{"view":true}}}"""),org.json.JSONArray())
+        compose.waitUntil(5_000){compose.onAllNodesWithTag("more-ai-voice").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("more-ai-voice").performScrollTo().performClick()
+        compose.waitUntil(5_000){compose.onAllNodesWithTag("voice-request-k1").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("voice-list").performScrollToNode(hasTestTag("voice-simulation"))
+        compose.onNodeWithTag("voice-list").performScrollToNode(hasTestTag("voice-sim-note"))
+        compose.onAllNodesWithText("Calls").filterToOne(hasAnyAncestor(hasTestTag("voice-tabs"))).performClick()
+        compose.onNodeWithText("AI summary, not checked").assertIsDisplayed()
+        Profile.save(ctx,org.json.JSONObject("""{"owner":false,"name":"QA","memberId":"qa-user","access":{"scope":"all","modules":{},"voice":{}}}"""),org.json.JSONArray())
+        compose.waitUntil(5_000){compose.onAllNodesWithText("AI Voice is not available").fetchSemanticsNodes().isNotEmpty()}
+    }
+
+    @Test fun aiVoiceNoticeOpensUnderMoreAndLeavesHomeReachable()=runBlocking<Unit>{
+        compose.waitUntil(10_000){compose.onAllNodesWithTag("tab-home").fetchSemanticsNodes().isNotEmpty()}
+        CrmDatabase.get(ctx).dao().upsert(listOf(Record(CrmData.STUDIO_CONFIG_ID,"studio_config","""{"id":"${CrmData.STUDIO_CONFIG_ID}","kind":"studio_config","config":{"modules":{"aivoice":{"enabled":true}}}}""")))
+        Profile.save(ctx,org.json.JSONObject("""{"owner":false,"name":"QA","memberId":"qa-user","access":{"scope":"all","modules":{},"voice":{"view":true}}}"""),org.json.JSONArray())
+        ctx.startActivity(android.content.Intent(ctx,MainActivity::class.java).putExtra(AiVoice.EXTRA,true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        compose.waitUntil(10_000){compose.onAllNodesWithTag("voice-refresh").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("tab-home").performClick()
+        compose.waitUntil(5_000){compose.onAllNodesWithTag("voice-refresh").fetchSemanticsNodes().isEmpty()}
+        compose.onNodeWithTag("home").assertIsDisplayed()
+    }
+
     @Test fun leadsScreenOpensCsvImportDialog(){
         compose.waitUntil(10_000){compose.onAllNodesWithTag("tab-leads").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("tab-leads").performClick()

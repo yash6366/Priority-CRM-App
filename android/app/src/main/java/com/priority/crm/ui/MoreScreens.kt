@@ -44,6 +44,8 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
     val session by vm.session.collectAsStateWithLifecycle()
     val access by vm.access.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val voiceAllowed by vm.voiceAllowed.collectAsStateWithLifecycle()
+    val voice by vm.voice.collectAsStateWithLifecycle()
     val name=profile?.optString("name")?.takeIf{it.isNotBlank()}?:session?.email.orEmpty()
     @Composable fun item(icon:ImageVector,title:String,sub:String,tag:String,onClick:()->Unit)=ListRow(title,sub,modifier=Modifier.testTag(tag),leading={Icon(icon,null,tint=Brand.Green)},trailing={Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)},onClick=onClick)
     ScreenFrame(vm,nav,"More"){
@@ -59,6 +61,7 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
             if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item(Icons.Filled.EventAvailable,"Follow-ups","${data.tasks.count{!it.optBoolean("done")}} open","more-tasks"){nav.navigate(Routes.TASKS)}
             if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(Icons.Filled.ViewKanban,"Pipeline","Leads by stage","more-pipeline"){nav.navigate(Routes.PIPELINE)}
             if(data.isModuleEnabled("workflows")&&access.can("workflows","read"))item(Icons.Filled.AccountTree,"Workflows","${data.workflows.size} installed","more-workflows"){nav.navigate(Routes.WORKFLOWS)}
+            if(voiceAllowed)item(Icons.Filled.SupportAgent,"AI Voice",(voice?.let{it.requests.size+it.undecided.size}?:0).let{if(it>0)"$it waiting for a person" else "Calls, campaigns and appointments"},"more-ai-voice"){nav.navigate(Routes.AI_VOICE)}
             if(data.isModuleEnabled("social")&&access.can("social","read"))item(Icons.Filled.CalendarMonth,"Social planner","${data.posts.count{it.optLong("published")==0L}} unpublished","more-social"){nav.navigate(Routes.SOCIAL)}
             if(data.isModuleEnabled("reports")&&access.can("leads","read"))item(Icons.Filled.Assessment,"Sales reports","Pipeline, conversion and team performance","more-reports"){nav.navigate(Routes.REPORTS)}
             if(access.owner)item(Icons.Filled.Tune,"CRM Studio","Branding, modules, workflows and dashboard","more-studio"){nav.navigate(Routes.STUDIO)}

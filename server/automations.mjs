@@ -1,5 +1,6 @@
 // Server-side workflow automation engine with idempotency, loop prevention, and execution history.
 import { STUDIO_CONFIG_ID, defaultStudioConfig } from "../app/config-studio.mjs";
+import { workspaceOf } from "../app/voice-config.mjs";
 
 /**
  * Evaluates and executes matching automation rules for a saved record.
@@ -67,6 +68,12 @@ export async function runAutomations({
     if (rule.conditionStage && record.stage !== rule.conditionStage) continue;
     if (rule.conditionService && record.service !== rule.conditionService) continue;
 
+    // A rule aimed at one workspace's employee must not touch another workspace's records.
+    if (rule.actionTarget && rule.actionTarget !== "me" && rule.action !== "set_stage") {
+      const target = await find(rule.actionTarget);
+      if (target?.kind === "member" && workspaceOf(target) !== workspaceOf(record)) continue;
+    }
+
     const rev = record.rev || 1;
     // Overdue is a one-time transition per task, even when another task edit later
     // increments its record revision. Other automations remain revision-scoped.
@@ -103,6 +110,7 @@ export async function runAutomations({
           owner: ownerId,
           created: now,
           updated: now,
+          ...(record.workspace ? { workspace: record.workspace } : {}),
         };
         queries.push(insert(tRec));
         createdRecords.push({ ...tRec, rev: 1 });

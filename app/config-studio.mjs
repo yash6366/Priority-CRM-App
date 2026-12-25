@@ -1,6 +1,8 @@
 // Universal Configuration Studio schema, validation, module dependencies, and industry presets.
 // Shared between the web app, Node backend, and configuration export/import.
 
+import { defaultVoiceFlags, normalizeVoiceFlags } from "./voice-config.mjs";
+
 export const STUDIO_CONFIG_ID = "priority_studio_config";
 
 export const CUSTOM_FIELD_TYPES = [
@@ -28,6 +30,8 @@ export const MODULE_CATALOG = [
   { key: "social", label: "Social planner", order: 7, dependsOn: [] },
   { key: "reports", label: "Reports", order: 8, dependsOn: [] },
   { key: "ai", label: "AI assistant", order: 9, dependsOn: [] },
+  // Optional: installations that never switch this on behave exactly as before.
+  { key: "aivoice", label: "AI Voice", order: 10, dependsOn: ["leads"], optional: true },
 ];
 
 export const DASHBOARD_WIDGETS = [
@@ -58,7 +62,7 @@ const allowModFlags = (...allowed) => ({
   export: allowed.includes("export"),
 });
 export const defaultRoleModules = (scopeOrRole = "Sales") => {
-  if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || scopeOrRole === "all") {
+  if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || scopeOrRole === "Business Owner" || scopeOrRole === "all") {
     return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullCallFlags(), inbox: fullModFlags(), social: fullModFlags(), workflows: fullModFlags() };
   }
   if (scopeOrRole === "Social media") {
@@ -71,6 +75,9 @@ export const defaultRoleModules = (scopeOrRole = "Sales") => {
       workflows: allowModFlags("read"),
     };
   }
+  if (["Accounts", "Client"].includes(scopeOrRole)) {
+    return { leads: allowModFlags("read"), tasks: allowModFlags("read"), calls: allowModFlags(), inbox: allowModFlags(), social: allowModFlags(), workflows: allowModFlags() };
+  }
   return {
     leads: allowModFlags("create", "read", "edit"),
     tasks: allowModFlags("create", "read", "edit"),
@@ -80,6 +87,21 @@ export const defaultRoleModules = (scopeOrRole = "Sales") => {
     workflows: allowModFlags("create", "read", "edit"),
   };
 };
+
+/** Roles available on every installation. They can be reconfigured but not removed. */
+const SYSTEM_ROLES = [
+  ["role_owner", "Owner", "all"],
+  ["role_manager", "Manager", "all"],
+  ["role_sales", "Sales", "own"],
+  ["role_social", "Social media", "own"],
+  ["role_business_owner", "Business Owner", "all"],
+  ["role_team_leader", "Team Leader", "team"],
+  ["role_sales_executive", "Sales Executive", "own"],
+  ["role_telecaller", "Telecaller", "own"],
+  ["role_accounts", "Accounts", "all"],
+  ["role_client", "Client", "all"],
+];
+const systemRoles = () => SYSTEM_ROLES.map(([id, name, scope]) => ({ id, name, scope, system: true, modules: defaultRoleModules(name), voice: defaultVoiceFlags(name) }));
 
 export function defaultStudioConfig() {
   return {
@@ -102,7 +124,7 @@ export function defaultStudioConfig() {
     modules: Object.fromEntries(
       MODULE_CATALOG.map((m) => [
         m.key,
-        { enabled: true, label: m.label, order: m.order, dependsOn: [...m.dependsOn] },
+        { enabled: !m.optional, label: m.label, order: m.order, dependsOn: [...m.dependsOn] },
       ]),
     ),
     leadFields: [
@@ -134,12 +156,7 @@ export function defaultStudioConfig() {
         stages: DEFAULT_PIPELINE_STAGES.map((s) => ({ ...s })),
       },
     ],
-    roles: [
-      { id: "role_owner", name: "Owner", scope: "all", system: true, modules: defaultRoleModules("Owner") },
-      { id: "role_manager", name: "Manager", scope: "all", system: true, modules: defaultRoleModules("Manager") },
-      { id: "role_sales", name: "Sales", scope: "own", system: true, modules: defaultRoleModules("Sales") },
-      { id: "role_social", name: "Social media", scope: "own", system: true, modules: defaultRoleModules("Social media") },
-    ],
+    roles: systemRoles(),
     dashboard: {
       defaultPeriod: "30d",
       widgets: DASHBOARD_WIDGETS.map((w, idx) => ({
@@ -187,7 +204,7 @@ export function resolveModules(rawModules = {}) {
   for (const m of MODULE_CATALOG) {
     const incoming = rawModules[m.key] || {};
     out[m.key] = {
-      enabled: incoming.enabled !== false,
+      enabled: m.optional ? incoming.enabled === true : incoming.enabled !== false,
       label: typeof incoming.label === "string" && incoming.label.trim() ? incoming.label.trim().slice(0, 40) : m.label,
       order: Number.isFinite(Number(incoming.order)) ? Number(incoming.order) : m.order,
       dependsOn: [...m.dependsOn],
@@ -278,7 +295,7 @@ export function normalizeStudioConfig(raw) {
 
   const accessMods = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
   const roles = Array.isArray(raw.roles) && raw.roles.length
-    ? raw.roles.slice(0, 20).map((r, ri) => {
+    ? raw.roles.slice(0, 30).map((r, ri) => {
         const name = cleanStr(r.name, 40) || "Role";
         const scope = name === "Owner" ? "all" : ["own", "team", "all"].includes(r.scope) ? r.scope : "own";
         const baseMods = defaultRoleModules(name === "Owner" || name === "Manager" ? "Manager" : name);
@@ -310,11 +327,14 @@ export function normalizeStudioConfig(raw) {
           id: cleanStr(r.id, 40) || `role_${ri + 1}`,
           name,
           scope,
-          system: r.system === true || ["Owner", "Manager", "Sales", "Social media"].includes(name),
+          system: SYSTEM_ROLES.some(([, n]) => n === name),
           modules: mods,
+          voice: normalizeVoiceFlags(r.voice, name),
         };
       })
     : def.roles;
+  // Installations saved before these roles existed receive them with their default permissions.
+  for (const role of def.roles) if (!roles.some((r) => r.name === role.name)) roles.push(role);
 
   const dashIn = raw.dashboard && typeof raw.dashboard === "object" ? raw.dashboard : def.dashboard;
   const widgetsIn = Array.isArray(dashIn.widgets) && dashIn.widgets.length ? dashIn.widgets : def.dashboard.widgets;

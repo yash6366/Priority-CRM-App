@@ -64,6 +64,8 @@ object Routes {
     const val TEAM="team"
     const val QUICK_REPLIES="quick-replies"
     const val CHANNELS="channels"
+    const val AI_VOICE="ai-voice"
+    const val AI_VOICE_CALL="ai-voice-call/{id}"; fun aiVoiceCall(id:String)="ai-voice-call/$id"
 }
 
 /** Width classes used to adapt layouts: compact phones, medium (rail), expanded (two panes). */
@@ -97,6 +99,14 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
     val current=Tab.of(entry?.destination?.route)
     val data by vm.data.collectAsStateWithLifecycle()
     val access by vm.access.collectAsStateWithLifecycle()
+    val openVoice by vm.openVoice.collectAsStateWithLifecycle()
+    val voiceAllowed by vm.voiceAllowed.collectAsStateWithLifecycle()
+    LaunchedEffect(openVoice,voiceAllowed){if(openVoice&&voiceAllowed){
+        vm.openVoice.value=false
+        // Opened under More, where it lives; on top of Home it would be restored each time Home is tapped.
+        nav.navigate(Tab.More.route){popUpTo(nav.graph.findStartDestination().id){saveState=true};launchSingleTop=true}
+        nav.navigate(Routes.AI_VOICE){launchSingleTop=true}
+    }}
     val allowedRoutes=remember(data,access){com.priority.crm.NavigationRules.visibleTabRoutes(data,access)}
     fun label(tab:Tab):String{
         val module=when(tab){Tab.Leads->"leads";Tab.Inbox->"inbox";Tab.Calls->"calls";else->""}
@@ -175,6 +185,8 @@ private fun Graph(vm:CrmViewModel,nav:NavHostController){
         composable(Routes.TEAM){TeamScreen(vm,nav)}
         composable(Routes.QUICK_REPLIES){QuickRepliesScreen(vm,nav)}
         composable(Routes.CHANNELS){ChannelsScreen(vm,nav)}
+        composable(Routes.AI_VOICE){AiVoiceScreen(vm,nav)}
+        composable(Routes.AI_VOICE_CALL){AiVoiceCallScreen(vm,nav,it.arguments?.getString("id").orEmpty())}
     }
 }
 

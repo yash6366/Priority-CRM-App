@@ -23,7 +23,10 @@ data class Access(
     val team:String,
     val modules:Map<String,ModuleAccess>,
     val callReview:CallReviewAccess=CallReviewAccess(),
+    val voice:Set<String> = emptySet(),
 ) {
+    /** AI Voice permission. Servers without the module send none, which means no access. */
+    fun canVoice(action:String)=action in voice
     fun module(name:String)=modules[name]?:ModuleAccess.FULL
     fun can(module:String,action:String):Boolean { val m=module(module); return when(action){"create"->m.create;"read"->m.read;"edit"->m.edit;"delete"->m.delete;"export"->m.export;else->false} }
     val scopeLabel get()=when(scope){"own"->"Own records";"team"->if(team.isBlank())"Team records" else "Team records · $team";else->"All business records"}
@@ -42,7 +45,8 @@ data class Access(
                 scope=access?.optString("scope","all")?:"all",
                 team=access?.optString("team").orEmpty(),
                 modules=MODULES.associateWith{ModuleAccess.from(mods?.optJSONObject(it))},
-                callReview=CallReviewAccess.from(mods?.optJSONObject("calls"))
+                callReview=CallReviewAccess.from(mods?.optJSONObject("calls")),
+                voice=access?.optJSONObject("voice")?.let{v->v.keys().asSequence().filter{v.optBoolean(it)}.toSet()}.orEmpty()
             )
         }
     }

@@ -20,6 +20,7 @@ object Reminders {
     const val PREF="crm_reminders"
     const val CHANNEL="crm_followups"
     const val ID=1001
+    const val VOICE_CHANNEL="crm_ai_voice"
     fun permitted(ctx:Context):Boolean = Build.VERSION.SDK_INT<33 || ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
     fun optIn(ctx:Context,enabled:Boolean){
         ctx.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().putBoolean("enabled",enabled).apply()
@@ -39,6 +40,22 @@ object Reminders {
         WorkManager.getInstance(ctx).cancelUniqueWork("crm-reminder-now")
         ctx.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().clear().apply()
         ctx.getSystemService(NotificationManager::class.java).cancel(ID)
+        ctx.getSystemService(NotificationManager::class.java).cancel(AiVoice.NOTIFICATION)
+    }
+    /** Announces AI Voice notices that arrived since the last sync. No customer details on the lock screen. */
+    fun voiceNotices(ctx:Context,unread:Set<String>){
+        val pref=ctx.getSharedPreferences(PREF,Context.MODE_PRIVATE)
+        if(!pref.getBoolean("enabled",false)||!permitted(ctx))return
+        val fresh=unread-pref.getStringSet("voice_seen",emptySet()).orEmpty()
+        pref.edit().putStringSet("voice_seen",unread).apply()
+        val manager=ctx.getSystemService(NotificationManager::class.java)
+        if(unread.isEmpty()){manager.cancel(AiVoice.NOTIFICATION);return}
+        if(fresh.isEmpty())return
+        manager.createNotificationChannel(NotificationChannel(VOICE_CHANNEL,"AI Voice results",NotificationManager.IMPORTANCE_DEFAULT))
+        val intent=PendingIntent.getActivity(ctx,AiVoice.NOTIFICATION,Intent(ctx,MainActivity::class.java).putExtra(AiVoice.EXTRA,true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(AiVoice.NOTIFICATION,Notification.Builder(ctx,VOICE_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Priority CRM AI Voice").setContentText("${fresh.size} new result(s) or request(s). Open CRM to review.")
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(intent).build())
     }
     fun notify(ctx:Context,count:Int){
         if(!permitted(ctx))return

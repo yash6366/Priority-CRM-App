@@ -38,24 +38,30 @@ class Api(private val origin:String,private val cookie:String="") {
     fun auth(action:String)=request("/api/auth",JSONObject().put("action",action)).json
     fun auth(payload:JSONObject)=request("/api/auth",payload).json
     fun crm(payload:JSONObject)=request("/api/crm",payload).json
+    fun aiVoice(action:String,x:JSONObject=JSONObject())=crm(x.put("op","aivoice").put("action",action))
+    /** AI call audio, kept in memory only. */
+    fun aiVoiceRecording(id:String):ByteArray=audio("/api/crm",JSONObject().put("op","aivoice").put("action","recording_audio").put("id",id))
     fun voice(payload:JSONObject)=request("/api/voice",payload).json
     fun upload(id:String,version:Int,ext:String,file:File)=request("/api/voice?call=$id&v=$version&ext=$ext",null,file).json
     fun downloadAudio(ctx:Context,id:String,version:Int,destination:File,action:String="audio") {
-        val c=(URL(origin+"/api/voice").openConnection() as HttpURLConnection).apply {
+        try{destination.writeBytes(DataKey.seal(ctx,audio("/api/voice",JSONObject().put("action",action).put("id",id).put("version",version))))}
+        catch(e:Exception){destination.delete();throw e}
+    }
+    private fun audio(path:String,payload:JSONObject):ByteArray {
+        val c=(URL(origin+path).openConnection() as HttpURLConnection).apply {
             requestMethod="POST";connectTimeout=15000;readTimeout=30000;instanceFollowRedirects=false;doOutput=true
             setRequestProperty("Origin",origin);setRequestProperty("X-Priority","1");setRequestProperty("Cookie",cookie);setRequestProperty("Content-Type","application/json")
         }
         try {
-            c.outputStream.use{it.write(JSONObject().put("action",action).put("id",id).put("version",version).toString().toByteArray())}
+            c.outputStream.use{it.write(payload.toString().toByteArray())}
             if(c.responseCode!=200)throw ApiError(c.responseCode,"Recording not available to this account")
             require(c.contentType?.startsWith("audio/")==true){"Invalid audio response"}
-            val plain=c.inputStream.use{input->ByteArrayOutputStream().use{out->
+            return c.inputStream.use{input->ByteArrayOutputStream().use{out->
                 var size=0L;val buf=ByteArray(8192)
                 while(true){val n=input.read(buf);if(n<0)break;size+=n;require(size<=Rules.MAX_AUDIO_BYTES){"Recording exceeds limit"};out.write(buf,0,n)}
                 out.toByteArray()
             }}
-            destination.writeBytes(DataKey.seal(ctx,plain))
-        }catch(e:Exception){destination.delete();throw e}finally{c.disconnect()}
+        }finally{c.disconnect()}
     }
     data class Snapshot(val records:List<Record>,val user:JSONObject?,val channels:org.json.JSONArray?)
     fun snapshot():Snapshot {

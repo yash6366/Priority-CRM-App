@@ -44,7 +44,22 @@ if (cmd === "recover") {
       token: process.env.NEON_AI_GATEWAY_TOKEN,
     },
     localAI: localConfig(),
+    dedicated: true,
   });
+  // Queued calls, reconciliation and retention. One pass at a time; other processes are kept apart by row locks.
+  let running = false;
+  const jobs = setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      await server.runVoiceJobs();
+    } catch (error) {
+      console.error("Voice jobs failed", { code: error.code || "", name: error.name, message: error.message });
+    } finally {
+      running = false;
+    }
+  }, 5000);
+  jobs.unref();
   server.listen(port, host, () => {
     console.log("Priority CRM " + uri.origin);
     void (async () => {
@@ -56,10 +71,11 @@ if (cmd === "recover") {
     );
   });
   for (const sig of ["SIGINT", "SIGTERM"])
-    process.once(sig, () =>
+    process.once(sig, () => {
+      clearInterval(jobs);
       server.close(async () => {
         await storage.close();
         process.exit(0);
-      }),
-    );
+      });
+    });
 } else throw Error("Choose start or recover.");

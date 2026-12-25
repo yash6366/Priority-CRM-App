@@ -31,6 +31,7 @@ import {
   PanelLeftClose,
   Radio,
   BriefcaseBusiness,
+  Bot,
   ShieldCheck,
   Download,
 } from "lucide-react";
@@ -57,6 +58,8 @@ import {
   Connections,
 } from "./components/pages";
 import Studio, { WorkflowDesk } from "./components/studio";
+import AiVoice from "./components/ai-voice";
+import { MAIN_WORKSPACE, workspaceOf } from "./voice-config.mjs";
 import Forms from "./components/forms";
 import { clearInstallPrompt, subscribeInstallPrompt } from "./pwa.mjs";
 import { createRealtimeClient } from "@neon/realtime/client";
@@ -71,6 +74,7 @@ const menu = [
       ["Workflows", Layers3],
       ["Tasks", SquareCheckBig],
       ["Calls", Phone],
+      ["AI Voice", Bot],
     ],
   ],
   [
@@ -106,10 +110,13 @@ async function api(data) {
   if (!r.ok) throw Error(result.error || "Could not save. Please refresh.");
   return result;
 }
+// Records that belong to one business. The Super Admin sees one workspace at a time.
+const tenantKinds = new Set(["lead", "member", "task", "call", "note", "msg", "workitem", "post"]);
 const sorted = (a, b) => b.created - a.created;
 export default function App({ signedIn, externalEnabled }) {
   const [now, tick] = useState(0),
-    [data, setData] = useState([]),
+    [allData, setData] = useState([]),
+    [workspace, chooseWorkspace] = useState(() => localStorage.getItem("crm_workspace") || MAIN_WORKSPACE),
     [live, setLive] = useState(null),
     [page, setPage] = useState("Dashboard"),
     [opts, setOpts] = useState({}),
@@ -130,6 +137,15 @@ export default function App({ signedIn, externalEnabled }) {
     return subscribeInstallPrompt(setInstallPrompt);
   }, []);
   const today = startOfDay(now);
+  const superAdmin = !!live?.user?.owner;
+  const data = useMemo(
+    () => (superAdmin ? allData.filter((r) => !tenantKinds.has(r.kind) || workspaceOf(r) === workspace) : allData),
+    [allData, superAdmin, workspace],
+  );
+  function setWorkspace(id) {
+    chooseWorkspace(id);
+    localStorage.setItem("crm_workspace", id);
+  }
   const identity = live?.user || signedIn;
   const profile = data.find((r) => r.kind === "profile");
   const studioRecord = data.find((r) => r.kind === "studio_config");
@@ -392,9 +408,11 @@ export default function App({ signedIn, externalEnabled }) {
     const ids = new Set(saved.map((r) => r.id));
     setData((prev) => [...saved, ...prev.filter((r) => !ids.has(r.id))]);
   }
+  // New leads and members belong to the workspace on screen; the server checks it.
+  const place = (row) => (superAdmin && workspace !== MAIN_WORKSPACE && !row.rev && ["lead", "member"].includes(row.kind) ? { ...row, workspace } : row);
   function save(row, success = "Saved", after) {
     return run(async () => {
-      const saved = (await api({ op: "save", data: row })).saved;
+      const saved = (await api({ op: "save", data: place(row) })).saved;
       merge(saved);
       close();
       if (success) notify(success);
@@ -537,6 +555,9 @@ export default function App({ signedIn, externalEnabled }) {
     busy,
     error,
     user,
+    workspace,
+    setWorkspace,
+    place,
     connections,
     external,
     exportLeads,
@@ -591,7 +612,7 @@ export default function App({ signedIn, externalEnabled }) {
             </span>
             <div className="grow">
               <b>{company.name}</b>
-              <small>Live workspace</small>
+              <small>{superAdmin && workspace !== MAIN_WORKSPACE ? "Client workspace open" : "Live workspace"}</small>
             </div>
             <ChevronsUpDown size={15} />
           </button>
@@ -606,9 +627,11 @@ export default function App({ signedIn, externalEnabled }) {
                 Inbox: "inbox",
                 "Social planner": "social",
                 Reports: "reports",
+                "AI Voice": "aivoice",
               };
               const visibleLinks = links.filter(([n]) => {
                 if (n === "CRM Studio") return user.owner;
+                if (n === "AI Voice") return studioConfig.modules?.aivoice?.enabled === true && (user.owner || user.access?.voice?.view);
                 const k = modKey[n];
                 return !k || studioConfig.modules?.[k]?.enabled !== false;
               });
@@ -722,6 +745,12 @@ export default function App({ signedIn, externalEnabled }) {
                 </button>
               </div>
             )}
+            {superAdmin && workspace !== MAIN_WORKSPACE && page !== "AI Voice" && (
+              <div className="notice">
+                You are viewing a client workspace.{" "}
+                <button className="btn" onClick={() => setWorkspace(MAIN_WORKSPACE)}>Back to main workspace</button>
+              </div>
+            )}
             {page === "Dashboard" ? (
               <Dashboard />
             ) : page === "Inbox" ? (
@@ -736,6 +765,8 @@ export default function App({ signedIn, externalEnabled }) {
               <Tasks />
             ) : page === "Calls" ? (
               <Calls />
+            ) : page === "AI Voice" && studioConfig.modules?.aivoice?.enabled ? (
+              <AiVoice />
             ) : page === "Social planner" ? (
               <Planner />
             ) : page === "Quick replies" ? (

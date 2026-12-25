@@ -8,7 +8,7 @@ import { openStorage } from "../../server/storage.mjs";
 import { accounts } from "../../server/accounts.mjs";
 import { webServer } from "../../server/http.mjs";
 
-export async function backend(t, { external = false } = {}) {
+export async function backend(t, { external = false, dedicated = false } = {}) {
   const pg = new PGlite();
   await pg.waitReady;
   const query = async (input, params = []) => {
@@ -21,7 +21,7 @@ export async function backend(t, { external = false } = {}) {
   storage.CHANNEL_KEY = randomBytes(32).toString("base64");
   const auth = accounts(storage, { business: "QA business", workflows: [] });
   const origin = "https://crm.test";
-  const server = webServer({ storage, auth, origin, external });
+  const server = webServer({ storage, auth, origin, external, dedicated });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => { server.closeAllConnections(); await new Promise((r) => server.close(r)); await storage.close(); });
@@ -38,6 +38,7 @@ export async function backend(t, { external = false } = {}) {
         });
         req.on("error", reject); req.end(JSON.stringify(body));
       }),
+      voice: async (action, x = {}) => self.request("/api/crm", { op: "aivoice", action, ...x }),
       crm: (x) => self.request("/api/crm", x),
       auth: (x) => self.request("/api/auth", x),
     };
@@ -57,6 +58,7 @@ export async function backend(t, { external = false } = {}) {
     c.member = m.body.saved[0];
     return c;
   };
-  return { owner, staff, client, storage };
+  const env = () => server.environment();
+  return { owner, staff, client, storage, env, port, server };
 }
 export const lead = (id, owner, phone) => ({ kind: "lead", id, name: "Lead " + id, phone, service: "Repairs", channel: "Other", stage: "New", owner, value: 0, permission: "Unknown" });

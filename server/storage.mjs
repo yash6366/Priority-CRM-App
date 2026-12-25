@@ -58,6 +58,7 @@ export async function openStorage({
   direct = false,
   max = Number(process.env.PG_POOL_MAX || 8),
   poolOverride, // Optional injected pool for offline database tests.
+  migrations = schema, // Another folder only when testing an upgrade.
 } = {}) {
   const connectionString = direct
     ? process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL
@@ -126,14 +127,14 @@ export async function openStorage({
     }
   };
   await query("CREATE TABLE IF NOT EXISTS migrations (file text PRIMARY KEY)");
-  for (const file of (await readdir(schema)).filter((name) => /^\d+.*\.sql$/.test(name)).sort()) {
+  for (const file of (await readdir(migrations)).filter((name) => /^\d+.*\.sql$/.test(name)).sort()) {
     if ((await db.prepare("SELECT 1 FROM migrations WHERE file=?").bind(file).first())) continue;
     await transaction(async () => {
       // Vercel may start several function instances against a fresh database.
       // Serialize schema changes and recheck after acquiring the transaction lock.
       await query("SELECT pg_advisory_xact_lock(1347568468, 1)");
       if ((await db.prepare("SELECT 1 FROM migrations WHERE file=?").bind(file).first())) return;
-    const statements = splitSqlStatements(await readFile(join(schema, file), "utf8"));
+    const statements = splitSqlStatements(await readFile(join(migrations, file), "utf8"));
       for (const statement of statements) await query(statement);
       await query("INSERT INTO migrations VALUES(?)", [file]);
     });

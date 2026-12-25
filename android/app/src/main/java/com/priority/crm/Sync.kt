@@ -185,7 +185,7 @@ object Sync {
         Vault(ctx).clear()
         // A cursor is only valid for the cache it describes. Lockout clears that cache.
         SyncCursorStore.clear(ctx)
-        db.dao().clearRecords()
+        db.dao().clearRecords();db.dao().clearVoice()
         Reminders.clear(ctx)
         ctx.getSharedPreferences("crm_caller_id",Context.MODE_PRIVATE).edit().clear().apply()
         ctx.getSystemService(android.app.NotificationManager::class.java).cancel(1002)
@@ -196,7 +196,7 @@ object Sync {
     suspend fun purge(ctx:Context) {
         cancel(ctx)
         val db=CrmDatabase.get(ctx)
-        db.withTransaction{db.dao().clearOutbox();db.dao().clearRecords()}
+        db.withTransaction{db.dao().clearOutbox();db.dao().clearRecords();db.dao().clearVoice()}
         File(ctx.filesDir,"recordings").deleteRecursively()
         SyncCursorStore.clear(ctx)
         Reminders.clear(ctx)
@@ -298,8 +298,11 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     dao.clearRecords();dao.upsert(rows.values.toList())
                 }
                 SyncCursorStore.put(ctx,activeScope,cursor)
+                AiVoice.refresh(ctx,api,activeScope,Access.from(Profile.user.value,session.identity),
+                    remote[CrmData.STUDIO_CONFIG_ID]?.let{JSONObject(it.json).optJSONObject("config")},accessChanged=pull.reset||pull.revoked.isNotEmpty())
                 Sync.record(ctx,success=System.currentTimeMillis(),error="",locked="")
                 Reminders.schedule(ctx)
+                Reminders.voiceNotices(ctx,AiVoice.notices(rows.values.filter{it.kind=="notification"}.map{JSONObject(it.json)}).map{it.optString("id")}.toSet())
                 Result.success()
             }catch(e:ApiError){
                 if(e.status==401){

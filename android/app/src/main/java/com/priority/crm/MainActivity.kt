@@ -18,8 +18,12 @@ class MainActivity:ComponentActivity() {
         // Customer data on screen: block screenshots and the recents thumbnail. QA builds can lift this with -PcrmAllowScreenshots=true.
         if(!BuildConfig.ALLOW_SCREENSHOTS)window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
+        if(savedInstanceState==null)openFrom(intent)
         setContent{CrmApp(vm)}
     }
+    override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);openFrom(intent)}
+    /** Only chooses a screen; what it shows still depends on the signed-in employee. */
+    private fun openFrom(intent:android.content.Intent?){if(intent?.getBooleanExtra(AiVoice.EXTRA,false)==true)vm.openVoice.value=true}
     override fun onStart(){super.onStart();vm.onForeground()}
     override fun onStop(){Playback.stop();super.onStop()}
 }

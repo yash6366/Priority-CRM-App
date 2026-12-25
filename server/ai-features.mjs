@@ -161,10 +161,10 @@ export async function handleAi({ x, env, all, find, gate, audit, now, owner }) {
 
   if (action === "employee_insights") {
     check(owner || gate.access.scope === "all", "Manager or owner access required for team performance insights.");
-    const leads = (await all("SELECT * FROM records WHERE kind='lead'")).map((r) => JSON.parse(r.data));
-    const tasks = (await all("SELECT * FROM records WHERE kind='task'")).map((r) => JSON.parse(r.data));
-    const calls = (await all("SELECT * FROM records WHERE kind='call'")).map((r) => JSON.parse(r.data));
-    const members = (await all("SELECT * FROM records WHERE kind='member'")).map((r) => JSON.parse(r.data));
+    const leads = (await all("SELECT * FROM records WHERE kind='lead'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const tasks = (await all("SELECT * FROM records WHERE kind='task'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const calls = (await all("SELECT * FROM records WHERE kind='call'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const members = (await all("SELECT * FROM records WHERE kind='member'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
 
     const metrics = members.map((m) => {
       const mLeads = leads.filter((l) => l.owner === m.id);

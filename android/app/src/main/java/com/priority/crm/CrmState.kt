@@ -79,10 +79,19 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
     val access:StateFlow<Access> = combine(profile,session){u,s->Access.from(u,s?.identity.orEmpty())}.stateIn(viewModelScope,SharingStarted.Eagerly,Access.from(null,""))
 
+    val voiceAllowed:StateFlow<Boolean> = combine(access,data){a,d->AiVoice.allowed(a,d.studioConfig)}.stateIn(viewModelScope,SharingStarted.Eagerly,false)
+    val voice:StateFlow<VoiceSnapshot?> = combine(db.flatMapLatest{it.dao().voiceFlow()},session,voiceAllowed){rows,s,ok->
+        val scope=s?.let{WorkspaceBinding.scope(it)}
+        rows.firstOrNull{ok&&it.ownerScope==scope}?.let{VoiceSnapshot.parse(it.json,it.fetched)}
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope,SharingStarted.Eagerly,null)
+    /** Set by a tapped AI Voice notification; the shell opens the screen once access is known. */
+    val openVoice=MutableStateFlow(false)
+
     private val callback=object:ConnectivityManager.NetworkCallback(){
         override fun onAvailable(network:Network){online.value=true;if(session.value!=null){Sync.schedule(ctx);processCallCapture()}}
-        override fun onLost(network:Network){online.value=isOnline()}
-        override fun onCapabilitiesChanged(network:Network,caps:NetworkCapabilities){online.value=caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)||isOnline()}
+        // Default-network callback: lost means nothing replaced it. Asking for the active network here can still return the lost one.
+        override fun onLost(network:Network){online.value=false}
+        override fun onCapabilitiesChanged(network:Network,caps:NetworkCapabilities){online.value=caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}
     }
     private fun isOnline():Boolean{
         val cm=ctx.getSystemService(ConnectivityManager::class.java)
@@ -222,6 +231,19 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     fun discard(p:Pending)=run{Sync.discard(ctx,p.id);say("Queued change discarded")}
     fun retry(p:Pending)=run{Sync.retry(ctx,p.id);say("Retrying")}
     fun resolve(p:Pending,data:JSONObject,after:()->Unit)=run{Sync.resolve(ctx,p.id,data);say("Your changes will be reapplied to the latest version");after()}
+    /** AI Voice decisions need the server's current state, so they are never queued offline. */
+    fun voiceDecision(action:String,id:String,status:String,done:String)=run{
+        require(online.value){"Connect to the internet to do this."}
+        voiceCall{it.aiVoice(action,JSONObject().put("id",id).put("status",status))}
+        refreshVoiceNow();Sync.schedule(ctx);say(done)
+    }
+    fun refreshVoice()=run{require(online.value){"Offline. Showing the last saved copy."};refreshVoiceNow()}
+    private suspend fun refreshVoiceNow()=withContext(Dispatchers.IO){Sync.lock.withLock{
+        val s=session.value?:return@withLock
+        AiVoice.refresh(ctx,Api(s.origin,s.cookie),WorkspaceBinding.scope(s),access.value,data.value.studioConfig)
+    }}
+    /** One online AI Voice request; an ended session locks the app as it does during sync. */
+    suspend fun <T> voiceCall(block:(Api)->T):T=try{withContext(Dispatchers.IO){block(api())}}catch(e:ApiError){if(e.status==401)refreshStatus();throw e}
     fun setCallerId(on:Boolean){ctx.getSharedPreferences("crm_caller_id",Context.MODE_PRIVATE).edit().putBoolean("enabled",on).apply()}
     fun callerIdEnabled()=ctx.getSharedPreferences("crm_caller_id",Context.MODE_PRIVATE).getBoolean("enabled",false)
     fun remindersEnabled()=ctx.getSharedPreferences(Reminders.PREF,Context.MODE_PRIVATE).getBoolean("enabled",false)
@@ -240,7 +262,11 @@ object Playback {
     val playing=MutableStateFlow(false)
     fun play(ctx:android.content.Context,f:java.io.File,onError:()->Unit){
         stop();file=f
-        val plain=DataKey.open(ctx,f.readBytes())
+        start(DataKey.open(ctx,f.readBytes()),onError)
+    }
+    /** Plays audio that exists in memory only; nothing is written to storage. */
+    fun play(plain:ByteArray,onError:()->Unit){stop();start(plain,onError)}
+    private fun start(plain:ByteArray,onError:()->Unit){
         val data=object:android.media.MediaDataSource(){
             override fun getSize()=plain.size.toLong()
             override fun readAt(position:Long,buffer:ByteArray,offset:Int,size:Int):Int{

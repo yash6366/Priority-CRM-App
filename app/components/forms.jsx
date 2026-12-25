@@ -1,5 +1,6 @@
 import { AccessTools, SessionButtons } from "../auth";
 import { PhoneSetup } from "./voice";
+import { LeadVoice } from "./aivoice/lead";
 import { useState } from "react";
 import {
   Archive,
@@ -45,6 +46,7 @@ import {
   useCRM,
   Empty,
 } from "./ui";
+import { MAIN_WORKSPACE, workspaceOf } from "../voice-config.mjs";
 import { ownerOptions, SearchBox } from "./pages";
 import { TaskRow } from "./dashboard";
 function Foot({ label = "Save", remove, children }) {
@@ -87,6 +89,7 @@ function Edit({ kind, row, extra }) {
     go,
     connections,
     studioConfig,
+    workspace,
     company: { services },
   } = useCRM();
   const pipelineStages = studioConfig?.pipelines?.[0]?.stages?.map((s) => s.name) || stages;
@@ -436,6 +439,9 @@ function Edit({ kind, row, extra }) {
         {kind === "note" && area("body", "Internal note")}
         {kind === "member" && (
           <>
+            {user?.owner && workspaceOf(r.rev ? r : { workspace }) !== MAIN_WORKSPACE && (
+              <div className="notice span">This person belongs to the client workspace that is open and sees only its records.</div>
+            )}
             {input("name", "Full name", { required: true }, true)}
             {input(
               "email",
@@ -652,6 +658,7 @@ function Detail({ l }) {
             )}
           </div>
         )}
+        {!l.archived && <LeadVoice lead={l} />}
         {Array.isArray(l.stageHistory) && l.stageHistory.length > 0 && (
           <div className="notice" style={{ fontSize: 12 }}>
             <b>Stage history</b>
@@ -853,7 +860,7 @@ function Connect({ channel }) {
   );
 }
 function Import() {
-  const { run, api, merge, close, notify, allLeads, setError, busy } =
+  const { run, api, place, merge, close, notify, allLeads, setError, busy } =
     useCRM();
   const [raw, T] = useState("");
   let rows = [],
@@ -872,7 +879,7 @@ function Import() {
   });
   const commit = () =>
     run(async () => {
-      const saved = (await api({ op: "batch", rows: unique })).saved;
+      const saved = (await api({ op: "batch", rows: unique.map(place) })).saved;
       merge(saved);
       close();
       notify(saved.length + " leads imported");

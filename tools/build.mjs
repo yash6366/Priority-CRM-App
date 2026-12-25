@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { build } from "esbuild";
 import { mkdir, copyFile, writeFile, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -43,6 +44,13 @@ for (const f of [
 ])
   await copyFile("public/" + f, "dist/static/" + f);
 await copyFile("app/index.html", "dist/static/index.html");
+// Browsers keep the interface until the worker changes, so its cache is named after what was built.
+const shell = createHash("sha256");
+for (const f of ["index.html", "ui.js", "ui.css"]) shell.update(await readFile("dist/static/" + f));
+await writeFile(
+  "dist/static/service-worker.js",
+  (await readFile("public/service-worker.js", "utf8")).replace("priority-crm-shell-v4", "priority-crm-shell-" + shell.digest("hex").slice(0, 12)),
+);
 let licenses =
   "The bundled runtime includes these third-party works. Inter licence is in public/Inter-OFL.txt.\n";
 for (const lib of [

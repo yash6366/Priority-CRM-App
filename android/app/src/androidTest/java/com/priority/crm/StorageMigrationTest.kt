@@ -54,6 +54,23 @@ class StorageMigrationTest {
         assertNotNull(CrmDatabase.get(ctx).dao().get("x"))
     }
 
+    /** Builds version 3 from its exported schema, then opens it with the current app. */
+    @Test fun version3KeepsQueuedWorkWhenAiVoiceCacheIsAdded()=runBlocking{
+        CrmDatabase.get(ctx);CrmDatabase.resetForTest();ctx.deleteDatabase(CrmDatabase.NAME)
+        val schema=JSONObject(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets.open("com.priority.crm.CrmDatabase/3.json").bufferedReader().readText()).getJSONObject("database")
+        net.zetetic.database.sqlcipher.SQLiteDatabase.openOrCreateDatabase(ctx.getDatabasePath(CrmDatabase.NAME),DataKey.passphrase(ctx)!!,null,null).use{db->
+            val tables=schema.getJSONArray("entities")
+            for(i in 0 until tables.length())tables.getJSONObject(i).let{db.execSQL(it.getString("createSql").replace("\${TABLE_NAME}",it.getString("tableName")))}
+            val setup=schema.getJSONArray("setupQueries");for(i in 0 until setup.length())db.execSQL(setup.getString(i))
+            db.execSQL("INSERT INTO records VALUES('lead-1','lead','{\"id\":\"lead-1\"}')")
+            db.execSQL("INSERT INTO outbox(id,operation,payload,created,ownerScope) VALUES('p1','save','{}',1,'scope')")
+            db.version=3
+        }
+        val dao=CrmDatabase.get(ctx).dao()
+        assertNotNull(dao.get("lead-1"));assertEquals("scope",dao.pending().single().ownerScope);assertTrue(dao.voice().isEmpty())
+        dao.putVoice(VoiceCache(AiVoice.CACHE_ID,"scope","{}",5));assertEquals(5L,dao.voice().single().fetched)
+    }
+
     @Test fun securePrefsAreNotStoredInPlaintext(){
         SecurePrefs(ctx,"qa_secure").put("user","""{"name":"Synthetic Employee"}""")
         val raw=ctx.getSharedPreferences("qa_secure",Context.MODE_PRIVATE).getString("user","")!!

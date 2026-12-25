@@ -9,6 +9,10 @@ import { studio } from "./studio.mjs";
 import { voice } from "./voice.mjs";
 import { runAutomations } from "./automations.mjs";
 import { handleAi } from "./ai-features.mjs";
+import { aivoice, enrolNewLeads } from "./aivoice/index.mjs";
+import { exportVoice } from "./aivoice/export.mjs";
+import { vault } from "./vault.mjs";
+import { MAIN_WORKSPACE, workspaceOf } from "../app/voice-config.mjs";
 import { accessSchema, describe, load as accessFor, moduleOf, deny } from "./access.mjs";
 import { z } from "zod";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -116,42 +120,7 @@ const message = z.object({
   parameters: z.array(str).max(12).optional(),
 });
 const bytes = new TextEncoder(),
-  as64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))),
-  from64 = (s) => Uint8Array.from(atob(s), (v) => v.charCodeAt(0));
-async function vault(env, channel, value, read = false) {
-  check(
-    env.CHANNEL_KEY && Buffer.from(env.CHANNEL_KEY, "base64").length === 32,
-    "Set CHANNEL_KEY to a base64 encoded 32-byte secret before connecting accounts.",
-  );
-  const key = await crypto.subtle.importKey(
-    "raw",
-    from64(env.CHANNEL_KEY),
-    "AES-GCM",
-    false,
-    ["encrypt", "decrypt"],
-  );
-  const iv = read
-    ? from64(value.split(".")[0])
-    : crypto.getRandomValues(new Uint8Array(12));
-  const cfg = { name: "AES-GCM", iv, additionalData: bytes.encode(channel) };
-  if (read)
-    return JSON.parse(
-      new TextDecoder().decode(
-        await crypto.subtle.decrypt(cfg, key, from64(value.split(".")[1])),
-      ),
-    );
-  return (
-    as64(iv) +
-    "." +
-    as64(
-      await crypto.subtle.encrypt(
-        cfg,
-        key,
-        bytes.encode(JSON.stringify(value)),
-      ),
-    )
-  );
-}
+  as64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b)));
 const unpack = (r) =>
   r ? { ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev } : null;
 async function hash(s) {
@@ -252,7 +221,7 @@ export async function handle(env, user, x) {
     }
   }
   if (x.op === "access")
-    return { memberId: gate.access.memberId, access: describe(gate.access) };
+    return { memberId: gate.access.memberId, access: describe(gate.access), multi: gate.multi };
   const audit = (what, state = "saved", k = crypto.randomUUID()) =>
     stmt("INSERT INTO actions VALUES(?,?,?,?,?)", k, email, what, now, state);
   if (x.op === "notifications") {
@@ -319,9 +288,14 @@ export async function handle(env, user, x) {
   if (x.op === "backup") {
     check(owner, "Only the owner can create a workspace backup.");
     const records = (await all("SELECT * FROM records ORDER BY id LIMIT 20000")).map(unpack);
+    const aiVoice = await exportVoice(all);
     await audit("Created workspace backup").run();
-    return { format: "priority-crm-backup-v1", exportedAt: now, records };
+    return { format: "priority-crm-backup-v1", exportedAt: now, records, aiVoice };
   }
+  // Linked social accounts belong to the installation's own workspace.
+  const linkedHere = owner || gate.access.workspace === MAIN_WORKSPACE;
+  if (x.op === "aivoice")
+    return aivoice({ x, env, user, gate, email, now, find, insert, update, studioConfig, role: owner ? "Owner" : member.role });
   if (x.op === "studio")
     return studio({ x, db, owner, find, insert, update, audit, now, gate });
   if (x.op === "ai")
@@ -369,11 +343,12 @@ export async function handle(env, user, x) {
     await stmt("INSERT INTO sync_metadata(id,value) VALUES('cursor-secret',?) ON CONFLICT(id) DO NOTHING", secretValue).run();
     const secret = (await one("SELECT value FROM sync_metadata WHERE id='cursor-secret'"))?.value;
     check(secret, "Incremental sync is not initialized.");
-    const visibleLeadIds = gate.access.scope === "all"
+    const visibleLeadIds = gate.access.scope === "all" && !gate.multi
       ? []
       : (await all("SELECT id,data FROM records WHERE kind='lead'")).map((row) => unpack(row)).filter(gate.visible).map((lead) => lead.id).sort();
     const policy = createHash("sha256").update(JSON.stringify({
       userId: user.userId,
+      multi: gate.multi,
       access: { ...gate.access, teamIds: [...(gate.access.teamIds || [])].sort() },
       modules: studioConfig.modules,
       // Related calls, messages, notes, tasks and work items inherit lead scope.
@@ -384,7 +359,7 @@ export async function handle(env, user, x) {
     const parsed = readSyncCursor(x.cursor, secret, now);
     const valid = parsed && parsed.userId === user.userId && parsed.policy === policy && parsed.seq <= maximum;
     const cursorFor = (seq) => signSyncCursor({ seq, userId: user.userId, policy, at: now }, secret);
-    const channels = await all("SELECT name,account,label,verified FROM channels");
+    const channels = linkedHere ? await all("SELECT name,account,label,verified FROM channels") : [];
     const summary = await userSummary();
     if (!valid || x.snapshot === true) {
       const rows = await all(
@@ -460,9 +435,9 @@ export async function handle(env, user, x) {
       x.after ? id.parse(x.after) : "",
     );
     const more = rows.length > 400;
-    const channels = await all(
-      "SELECT name,account,label,verified FROM channels",
-    );
+    const channels = linkedHere
+      ? await all("SELECT name,account,label,verified FROM channels")
+      : [];
     return {
       records: rows.slice(0, 400).map(unpack).filter(gate.visible),
       next: more ? rows[399].id : null,
@@ -503,8 +478,20 @@ export async function handle(env, user, x) {
     await audit("Exported " + rows.length + " leads").run();
     return { records: rows };
   }
-  const validOwner = async (o) =>
-    o === "me" || (await find(o))?.kind === "member";
+  const validOwner = async (o, workspace) => {
+    if (o === "me") return true;
+    const m = await find(o);
+    return m?.kind === "member" && workspaceOf(m) === workspace;
+  };
+  // The workspace always comes from the signed-in account. Only the installation owner may name one,
+  // and it must exist; a record never moves between workspaces.
+  const workspaceFor = async (r, old) => {
+    if (old) return workspaceOf(old);
+    if (!owner) return gate.access.workspace;
+    if (!r.workspace || r.workspace === MAIN_WORKSPACE) return MAIN_WORKSPACE;
+    check(await one("SELECT id FROM voice_workspaces WHERE id=?", id.parse(r.workspace)), "Choose an existing workspace.");
+    return r.workspace;
+  };
   if (x.op === "save" || x.op === "batch") {
     const rows = x.op === "save" ? [x.data] : x.rows;
     check(
@@ -516,7 +503,8 @@ export async function handle(env, user, x) {
     const seen = new Set();
     if (x.op === "batch") {
       for (const r of await all(
-        "SELECT json_extract(data,'$.phone') AS p FROM records WHERE kind='lead'",
+        "SELECT json_extract(data,'$.phone') AS p FROM records WHERE kind='lead' AND coalesce(json_extract(data,'$.workspace'),'main')=?",
+        await workspaceFor(rows[0] || {}),
       ))
         if (r.p) seen.add(phone(r.p));
     }
@@ -544,12 +532,14 @@ export async function handle(env, user, x) {
       );
       check(!old?.published, "Published posts are read-only.");
       const data = schemas[kind].parse(r);
+      // Records about a customer live in the customer's workspace.
+      const workspace = owner && !old && data.lead ? workspaceOf(await find(data.lead)) : await workspaceFor(r, old);
       if (kind === "note") {
         data.author = old?.author || user.userId;
         data.authorName = old?.authorName || (owner ? await ownerName() : member.name);
       }
       if (["lead", "task"].includes(kind) && data.owner !== old?.owner)
-        check(await validOwner(data.owner), "Choose a team member to assign.");
+        check(await validOwner(data.owner, workspace), "Choose a team member to assign.");
       if (kind === "lead" && !!data.archived !== !!old?.archived)
         deny(gate.can("leads", "delete"), "Your access does not allow archiving leads.");
       if (kind === "call") {
@@ -595,9 +585,10 @@ export async function handle(env, user, x) {
         if (data.phone && x.op === "save")
           check(
             !(await one(
-              "SELECT id FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=? AND id<>?",
+              "SELECT id FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=? AND id<>? AND coalesce(json_extract(data,'$.workspace'),'main')=?",
               phone(data.phone),
               r.id,
+              workspace,
             )),
             "This number is already in Leads. Search for it before adding another.",
           );
@@ -644,11 +635,13 @@ export async function handle(env, user, x) {
           data.stageHistory = prevHistory;
         }
       }
-      if (data.lead)
+      if (data.lead) {
+        const linked = await find(data.lead);
         check(
-          (await find(data.lead))?.kind === "lead",
+          linked?.kind === "lead" && (owner || workspaceOf(linked) === workspace),
           "Choose an existing lead.",
         );
+      }
       if (module && ["note", "call"].includes(kind))
         deny(gate.leadInScope(data.lead), "This customer is outside your access.");
       const row = {
@@ -662,6 +655,7 @@ export async function handle(env, user, x) {
             ? Math.min(now, time.parse(r.created))
             : now),
       };
+      if (workspace !== MAIN_WORKSPACE) row.workspace = workspace;
       // New records must land inside the creator's scope; reassigning an existing record is an edit.
       if (module && !old) deny(gate.inScope({ ...row, loggedBy: user.userId, author: user.userId }), "Assign new records to yourself or your team.");
       changes.push(old ? update(row) : insert(row));
@@ -711,6 +705,9 @@ export async function handle(env, user, x) {
         if (autoRes?.createdRecords?.length) saved.push(...autoRes.createdRecords);
       }
     }
+    const newLeads = saved.filter((r) => r.kind === "lead" && r.rev === 1);
+    if (newLeads.length && studioConfig.modules?.aivoice?.enabled === true)
+      await enrolNewLeads(env, newLeads, email);
     return { saved };
   }
   if (x.op === "remove") {
@@ -763,6 +760,7 @@ export async function handle(env, user, x) {
     ]);
     return { ok: true };
   }
+  deny(linkedHere, "Linked accounts are managed by the agency workspace.");
   const channel = z.enum(networks).parse(x.channel);
   if (x.op === "disconnect") {
     check(owner, "Owner access required.");

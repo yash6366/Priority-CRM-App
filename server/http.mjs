@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { handle } from "./handler.mjs";
 import { check } from "./meta.mjs";
 import { MAX } from "./agent.mjs";
+import { handleHook } from "./aivoice/hooks.mjs";
+import { handleMedia } from "./aivoice/media.mjs";
+import { tick } from "./aivoice/calls.mjs";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 const staticDir = fileURLToPath(new URL("../dist/static/", import.meta.url));
 const files = new Map(
@@ -41,6 +44,8 @@ const localOps = [
   "automation_history",
   "backup",
   "ai",
+  // The voice service applies its own external-service checks to every provider.
+  "aivoice",
 ];
 const localCalls = [
   "read",
@@ -69,6 +74,7 @@ export function webServer({
   aiKey,
   aiGateway = null,
   localAI = null,
+  dedicated = false, // A long-running process: can hold live audio connections open.
 }) {
   const secure = origin.startsWith("https://");
   const cookie = secure ? "__Host-crm" : "crm";
@@ -98,6 +104,28 @@ export function webServer({
     : "";
   const limits = new Map();
   let working = 0;
+  const environment = async () => ({
+    DB: storage.DB,
+    BUCKET: storage.BUCKET,
+    CRM_OWNER_EMAIL: (await auth.host())?.email,
+    CHANNEL_KEY: storage.CHANNEL_KEY,
+    OPENAI_API_KEY: external ? aiKey : undefined,
+    NEON_AI_GATEWAY_BASE_URL: gatewayAvailable ? aiGateway?.baseUrl : undefined,
+    NEON_AI_GATEWAY_TOKEN: gatewayAvailable ? aiGateway?.token : undefined,
+    NEON_AI_GATEWAY_MODEL: process.env.NEON_AI_GATEWAY_MODEL,
+    LOCAL_AI: localAI,
+    REALTIME_AVAILABLE: !!realtime,
+    TRANSACTION: storage.transaction,
+    RATE_LIMIT: storage.consumeRateLimit,
+    EXTERNAL: external,
+    PUBLIC_ORIGIN: secure ? origin : "",
+    MEDIA_AVAILABLE: dedicated,
+    JOB_SECRET: process.env.CRM_JOB_SECRET || "",
+  });
+  const sourceOf = (req) =>
+    process.env.VERCEL === "1" || process.env.CRM_TRUST_PROXY_HEADERS === "enabled"
+      ? req.headers["x-real-ip"] || req.headers["x-forwarded-for"]?.split(",").at(-1).trim() || req.socket?.remoteAddress || "unknown"
+      : req.socket?.remoteAddress || "unknown";
   function limit(source) {
     const now = Date.now();
     for (const [k, x] of limits) if (x.until < now) limits.delete(k);
@@ -105,7 +133,7 @@ export function webServer({
     limits.set(source, x);
     return ++x.count <= 25 && working < 4;
   }
-  return http.createServer(
+  const server = http.createServer(
     { requestTimeout: 90000, headersTimeout: 15000 },
     async (req, res) => {
       let path = "";
@@ -159,9 +187,22 @@ export function webServer({
             themeDefault: b?.themeDefault === "dark" ? "dark" : "light",
           });
         }
+        if (path.startsWith("/api/hooks/")) {
+          // Provider callbacks have no session or browser origin; the hook authenticates each one itself.
+          if (!["GET", "POST"].includes(req.method)) return fail(405, "Not allowed.");
+          const r = await handleHook(await environment(), {
+            method: req.method,
+            path,
+            url: origin + req.url,
+            headers: req.headers,
+            raw: await body(req, 65536),
+            source: sourceOf(req),
+          });
+          return send(r.code, r.body, r.type);
+        }
         if (
           req.method !== "POST" ||
-          !["/api/auth", "/api/crm", "/api/voice"].includes(path)
+          !["/api/auth", "/api/crm", "/api/voice", "/api/aivoice"].includes(path)
         )
           return fail(404, "Not found.");
         if (req.headers.origin !== origin || req.headers["x-priority"] !== "1")
@@ -175,7 +216,7 @@ export function webServer({
         const actor = await auth.principal(token);
         if (!actor && path !== "/api/auth") return fail(401, "Sign in again.");
         const upload =
-          path === "/api/voice" &&
+          ["/api/voice", "/api/aivoice"].includes(path) &&
           req.headers["content-type"] === "application/octet-stream";
         const limitSize = upload
           ? MAX
@@ -190,7 +231,16 @@ export function webServer({
         )
           return fail(415, "Expected JSON.");
         const raw = await body(req, limitSize);
-        const x = upload
+        const x = upload && path === "/api/aivoice"
+          ? {
+              action: q.get("action"),
+              id: q.get("id") || undefined,
+              workspace: q.get("workspace") || undefined,
+              confirmed: req.headers["x-confirmed"] === "yes",
+              name: String(q.get("name") || "").slice(0, 200),
+              bytes: raw,
+            }
+          : upload
           ? {
               action: "upload",
               id: q.get("call"),
@@ -208,10 +258,7 @@ export function webServer({
           const expensive = ["setup", "activate", "login", "password"].includes(
             x.action,
           );
-          const trustedProxy = process.env.VERCEL === "1" || process.env.CRM_TRUST_PROXY_HEADERS === "enabled";
-          const source = trustedProxy
-            ? req.headers["x-real-ip"] || req.headers["x-forwarded-for"]?.split(",").at(-1).trim() || req.socket?.remoteAddress || "unknown"
-            : req.socket?.remoteAddress || "unknown";
+          const source = sourceOf(req);
           if (expensive) {
             const sharedAllowed = storage.consumeRateLimit
               ? await storage.consumeRateLimit(source, 25, 60000)
@@ -253,12 +300,13 @@ export function webServer({
           check(realtime, "Neon Realtime is not configured on this server.");
           // The sealed live query is unfiltered, so only employees with full read access may use it.
           const { access } = await handle(
-            { DB: storage.DB, CRM_OWNER_EMAIL: (await auth.host())?.email },
+            await environment(),
             actor,
             { op: "access" },
           );
           check(
             access.scope === "all" &&
+              (actor.owner || !(await storage.DB.prepare("SELECT 1 AS x FROM voice_workspaces WHERE id<>'main' LIMIT 1").first())) &&
               Object.values(access.modules).every((m) => m.read),
             "Live updates are not available for restricted access. Refresh to see changes.",
           );
@@ -273,6 +321,7 @@ export function webServer({
           });
         }
         if (path === "/api/voice") x.op = "voice";
+        else if (path === "/api/aivoice") x.op = "aivoice";
         else check(x.op !== "voice", "Use call settings.");
         check(
           external ||
@@ -285,22 +334,7 @@ export function webServer({
           "External services are disabled on this installation.",
         );
         const result = await handle(
-          {
-            DB: storage.DB,
-            BUCKET: storage.BUCKET,
-            CRM_OWNER_EMAIL: (await auth.host())?.email,
-            CHANNEL_KEY: storage.CHANNEL_KEY,
-            OPENAI_API_KEY: external ? aiKey : undefined,
-            NEON_AI_GATEWAY_BASE_URL: gatewayAvailable
-              ? aiGateway?.baseUrl
-              : undefined,
-            NEON_AI_GATEWAY_TOKEN: gatewayAvailable
-              ? aiGateway?.token
-              : undefined,
-            NEON_AI_GATEWAY_MODEL: process.env.NEON_AI_GATEWAY_MODEL,
-            LOCAL_AI: localAI,
-            REALTIME_AVAILABLE: !!realtime,
-          },
+          await environment(),
           actor,
           x,
         );
@@ -319,7 +353,8 @@ export function webServer({
           code: e.code || "",
           name: e.name || "Error",
           message: e.message || "Unknown request error",
-          path,
+          // Webhook and media addresses contain private keys.
+          path: /^\/api\/(hooks|media)\//.test(path) ? path.split("/").slice(0, 4).join("/") : path,
         });
         fail(
           500,
@@ -328,4 +363,19 @@ export function webServer({
       }
     },
   );
+  if (dedicated)
+    server.on("upgrade", async (req, socket, head) => {
+      socket.on("error", () => socket.destroy());
+      try {
+        if (req.headers.host !== new URL(origin).host || !req.url.startsWith("/api/media/")) return socket.destroy();
+        await handleMedia(await environment(), req, socket, head);
+      } catch (e) {
+        console.error("Media connection failed", { name: e.name, message: e.message });
+        socket.destroy();
+      }
+    });
+  /** Runs due voice work once. The dedicated server calls this on a timer. */
+  server.environment = environment;
+  server.runVoiceJobs = async () => tick(await environment());
+  return server;
 }
