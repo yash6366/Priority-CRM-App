@@ -60,6 +60,11 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
             if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(Icons.Filled.ViewKanban,"Pipeline","Leads by stage","more-pipeline"){nav.navigate(Routes.PIPELINE)}
             if(data.isModuleEnabled("workflows")&&access.can("workflows","read"))item(Icons.Filled.AccountTree,"Workflows","${data.workflows.size} installed","more-workflows"){nav.navigate(Routes.WORKFLOWS)}
             if(data.isModuleEnabled("social")&&access.can("social","read"))item(Icons.Filled.CalendarMonth,"Social planner","${data.posts.count{it.optLong("published")==0L}} unpublished","more-social"){nav.navigate(Routes.SOCIAL)}
+            if(data.isModuleEnabled("reports")&&access.can("leads","read"))item(Icons.Filled.Assessment,"Sales reports","Pipeline, conversion and team performance","more-reports"){nav.navigate(Routes.REPORTS)}
+            if(access.owner)item(Icons.Filled.Tune,"CRM Studio","Branding, modules, workflows and dashboard","more-studio"){nav.navigate(Routes.STUDIO)}
+            if(data.isModuleEnabled("inbox")&&access.can("inbox","read"))item(Icons.Filled.Forum,"Quick replies","Reusable, personalized message templates","more-quick-replies"){nav.navigate(Routes.QUICK_REPLIES)}
+            if(access.owner)item(Icons.Filled.Groups,"Team","Members, sign-in codes and workspace access","more-team"){nav.navigate(Routes.TEAM)}
+            if(access.owner)item(Icons.Filled.Link,"Channels","Connect and sync business messaging accounts","more-channels"){nav.navigate(Routes.CHANNELS)}
             SectionTitle("App")
             item(Icons.Filled.Sync,"Sync & offline queue",if(pending.isEmpty())"Everything synced" else "${pending.size} queued","more-sync"){nav.navigate(Routes.SYNC)}
             item(Icons.Filled.Settings,"Profile & settings","Notifications, permissions, account","more-profile"){nav.navigate(Routes.PROFILE)}

@@ -242,6 +242,15 @@ export async function handle(env, user, x) {
   }
   // Record scope and module permissions; enforced for every read and write below.
   const gate = await accessFor({ all, owner, member, userId: user.userId, studioConfig });
+  if (["start", "load", "android_sync"].includes(x.op) && studioConfig.automations?.some((rule) => rule?.enabled && rule.trigger === "task_overdue")) {
+    const overdueTasks = (await all(
+      "SELECT * FROM records WHERE kind='task' AND CAST(json_extract(data,'$.done') AS TEXT) IN ('false','0') AND CAST(json_extract(data,'$.due') AS BIGINT)<=? ORDER BY id LIMIT 500",
+      now,
+    )).map(unpack);
+    for (const task of overdueTasks) {
+      await runAutomations({ trigger: "task_overdue", record: task, previous: null, actorEmail: "system", now, find, insert, update, stmt });
+    }
+  }
   if (x.op === "access")
     return { memberId: gate.access.memberId, access: describe(gate.access) };
   const audit = (what, state = "saved", k = crypto.randomUUID()) =>
@@ -360,10 +369,16 @@ export async function handle(env, user, x) {
     await stmt("INSERT INTO sync_metadata(id,value) VALUES('cursor-secret',?) ON CONFLICT(id) DO NOTHING", secretValue).run();
     const secret = (await one("SELECT value FROM sync_metadata WHERE id='cursor-secret'"))?.value;
     check(secret, "Incremental sync is not initialized.");
+    const visibleLeadIds = gate.access.scope === "all"
+      ? []
+      : (await all("SELECT id,data FROM records WHERE kind='lead'")).map((row) => unpack(row)).filter(gate.visible).map((lead) => lead.id).sort();
     const policy = createHash("sha256").update(JSON.stringify({
       userId: user.userId,
       access: { ...gate.access, teamIds: [...(gate.access.teamIds || [])].sort() },
       modules: studioConfig.modules,
+      // Related calls, messages, notes, tasks and work items inherit lead scope.
+      // Reset a scoped client when reassignment changes the set of leads it can see.
+      visibleLeadIds,
     })).digest("hex");
     const maximum = Number((await one("SELECT COALESCE(MAX(seq),0) AS seq FROM sync_changes"))?.seq || 0);
     const parsed = readSyncCursor(x.cursor, secret, now);

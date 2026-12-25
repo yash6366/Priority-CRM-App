@@ -70,8 +70,33 @@ class NavigationUiTest {
     @Test fun profileShowsPermissionMatrix(){
         compose.waitUntil(10_000){compose.onAllNodesWithTag("tab-more").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("tab-more").performClick()
-        compose.onNodeWithTag("more-profile").performClick()
+        compose.onNodeWithTag("more-profile").performScrollTo().performClick()
+        compose.waitUntil(5_000){compose.onAllNodesWithTag("perm-leads").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("perm-leads").assertExists()
         compose.onNodeWithText("All business records").assertExists()
+    }
+
+    @Test fun ownerAdminScreensOpenFromMore(){
+        Profile.save(ctx,org.json.JSONObject().put("owner",true).put("name","QA Owner"),org.json.JSONArray())
+        compose.waitUntil(10_000){compose.onAllNodesWithTag("tab-more").fetchSemanticsNodes().isNotEmpty()}
+        fun open(tag:String,title:String){
+            compose.onNodeWithTag("tab-more").performClick()
+            compose.onNodeWithTag(tag).performScrollTo().performClick()
+            compose.waitUntil(5_000){compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()}
+            compose.onNodeWithText(title).assertExists()
+        }
+        open("more-reports","Sales reports")
+        open("more-studio","CRM Studio")
+        open("more-team","Team")
+        open("more-quick-replies","Quick replies")
+        open("more-channels","Channels")
+    }
+
+    @Test fun leadsScreenOpensCsvImportDialog(){
+        compose.waitUntil(10_000){compose.onAllNodesWithTag("tab-leads").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("tab-leads").performClick()
+        compose.onNodeWithTag("import-leads").performClick()
+        compose.onNodeWithText("Import leads").assertIsDisplayed()
+        compose.onNodeWithTag("choose-lead-csv").assertExists()
     }
 }

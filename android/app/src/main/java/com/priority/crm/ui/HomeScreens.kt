@@ -92,7 +92,7 @@ fun HomeScreen(vm:CrmViewModel,nav:NavHostController){
     val sync by vm.sync.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
     val name=profile?.optString("name")?.takeIf{it.isNotBlank()}?:session?.email.orEmpty()
-    val brand=data.profile?.optString("name")?.takeIf{it.isNotBlank()}?:"Priority CRM"
+    val brand=data.studioConfig?.optJSONObject("branding")?.optString("companyName")?.takeIf{it.isNotBlank()}?:data.profile?.optString("name")?.takeIf{it.isNotBlank()}?:"Priority CRM"
     val today=startOfToday();val tomorrow=today+86_400_000L
     val openTasks=data.tasks.filter{!it.optBoolean("done")}
     val overdue=openTasks.count{it.optLong("due") in 1 until today}
@@ -100,6 +100,17 @@ fun HomeScreen(vm:CrmViewModel,nav:NavHostController){
     val activeLeads=data.leads.filter{!it.optBoolean("archived") && it.optString("stage") !in setOf("Won","Lost")}
     val weekCalls=data.calls.count{it.optLong("created")>=today-6*86_400_000L}
     val unread=data.threads.count{it.unread}
+    val widgets=data.studioConfig?.optJSONObject("dashboard")?.optJSONArray("widgets")
+    fun widgetEnabled(id:String):Boolean{
+        if(widgets==null)return true
+        for(i in 0 until widgets.length()){val w=widgets.optJSONObject(i)?:continue;if(w.optString("id")==id)return w.optBoolean("enabled",true)}
+        return true
+    }
+    fun widgetOrder(id:String):Int{
+        if(widgets==null)return 99
+        for(i in 0 until widgets.length()){val w=widgets.optJSONObject(i)?:continue;if(w.optString("id")==id)return w.optInt("order",99)}
+        return 99
+    }
     val cols=if(isExpanded())4 else 2
     ScreenFrame(vm,nav,brand,subtitle="Hello, $name"){
         if(!loaded){LoadingState("Loading your CRM");return@ScreenFrame}
@@ -108,40 +119,32 @@ fun HomeScreen(vm:CrmViewModel,nav:NavHostController){
             return@ScreenFrame
         }
         LazyVerticalGrid(GridCells.Fixed(cols),contentPadding=PaddingValues(16.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.testTag("home")){
-            if(data.isModuleEnabled("leads")&&access.can("leads","read"))item{StatCard("Active leads",activeLeads.size.toString(),Icons.Filled.People,Brand.Blue,onClick={nav.navigate(Tab.Leads.route)})}
-            if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item{StatCard("Follow-ups today",dueToday.size.toString(),Icons.Filled.Event,Brand.Green,hint=if(overdue>0)"$overdue overdue" else null,onClick={nav.navigate(Routes.TASKS)})}
-            if(data.isModuleEnabled("calls")&&access.can("calls","read"))item{StatCard("Calls · 7 days",weekCalls.toString(),Icons.Filled.Call,Brand.Purple,onClick={nav.navigate(Tab.Calls.route)})}
-            if(data.isModuleEnabled("inbox")&&access.can("inbox","read"))item{StatCard("Unread messages",unread.toString(),Icons.Filled.Inbox,Brand.Warn,onClick={nav.navigate(Tab.Inbox.route)})}
-            if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(span={GridItemSpan(maxLineSpan)}){
-                CrmCard{
-                    Text("Pipeline",style=MaterialTheme.typography.titleMedium)
-                    Row(Modifier.fillMaxWidth().padding(vertical=10.dp).height(10.dp).clip(RoundedCornerShape(5.dp))){
-                        Brand.stages.forEach{s->val n=data.leads.count{!it.optBoolean("archived")&&it.optString("stage")==s};if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(Brand.stage(s).first))}
-                        if(data.leads.none{!it.optBoolean("archived")})Box(Modifier.weight(1f).fillMaxHeight().background(Brand.Line))
+            listOf("sales_performance","lead_conversion","employee_activity","followup_metrics","task_completion","pipeline_summary").sortedBy(::widgetOrder).forEach{widget->
+                if(!widgetEnabled(widget))return@forEach
+                when(widget){
+                    "sales_performance"->if(data.isModuleEnabled("leads")&&access.can("leads","read"))item{StatCard("Active leads",activeLeads.size.toString(),Icons.Filled.People,Brand.Blue,onClick={nav.navigate(Tab.Leads.route)})}
+                    "employee_activity"->{
+                        val showCalls=data.isModuleEnabled("calls")&&access.can("calls","read");val showInbox=data.isModuleEnabled("inbox")&&access.can("inbox","read")
+                        if(showCalls||showInbox)item{Column(verticalArrangement=Arrangement.spacedBy(8.dp)){if(showCalls)StatCard("Calls · 7 days",weekCalls.toString(),Icons.Filled.Call,Brand.Purple,onClick={nav.navigate(Tab.Calls.route)});if(showInbox)StatCard("Unread messages",unread.toString(),Icons.Filled.Inbox,Brand.Warn,onClick={nav.navigate(Tab.Inbox.route)})}}
                     }
-                    FlowRowStages(data.leads){nav.navigate(Routes.PIPELINE)}
-                    val wonValue=data.leads.filter{it.optString("stage")=="Won"}.sumOf{it.optDouble("value",0.0)}
-                    if(wonValue>0)Text("Won value · "+money(wonValue),style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                    "followup_metrics"->if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item{StatCard("Follow-ups today",dueToday.size.toString(),Icons.Filled.Event,Brand.Green,hint=if(overdue>0)"$overdue overdue" else null,onClick={nav.navigate(Routes.TASKS)})}
+                    "pipeline_summary"->if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(span={GridItemSpan(maxLineSpan)}){CrmCard{
+                        Text("Pipeline",style=MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth().padding(vertical=10.dp).height(10.dp).clip(RoundedCornerShape(5.dp))){Brand.stages.forEach{s->val n=data.leads.count{!it.optBoolean("archived")&&it.optString("stage")==s};if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(Brand.stage(s).first))};if(data.leads.none{!it.optBoolean("archived")})Box(Modifier.weight(1f).fillMaxHeight().background(Brand.Line))}
+                        FlowRowStages(data.leads){nav.navigate(Routes.PIPELINE)}
+                        val wonValue=data.leads.filter{it.optString("stage")=="Won"}.sumOf{it.optDouble("value",0.0)};if(wonValue>0)Text("Won value · "+money(wonValue),style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                    }}
+                    "task_completion"->if(data.isModuleEnabled("tasks")&&access.can("tasks","read")){
+                        item(span={GridItemSpan(maxLineSpan)}){SectionTitle("Today's follow-ups"){Row(verticalAlignment=Alignment.CenterVertically){if(access.can("tasks","create"))TextButton(onClick={nav.navigate(Routes.taskEdit())}){Icon(Icons.Filled.Add,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text("Add")};TextButton(onClick={nav.navigate(Routes.TASKS)}){Text("All")}}}}
+                        if(dueToday.isEmpty()&&overdue==0)item(span={GridItemSpan(maxLineSpan)}){CrmCard{Text("Nothing due today.",color=Brand.Sub)}}
+                        items(openTasks.filter{it.optLong("due")<tomorrow}.take(6),span={GridItemSpan(maxLineSpan)},key={"t"+it.optString("id")}){t->TaskRow(t,data,access.can("tasks","edit"),{vm.queue(taskEdit(t,done=it),done=if(it)"Follow-up completed" else "Follow-up reopened")}){nav.navigate(Routes.taskEdit(t.optString("id")))}}
+                    }
+                    "lead_conversion"->if(data.isModuleEnabled("leads")&&access.can("leads","read")){
+                        item(span={GridItemSpan(maxLineSpan)}){SectionTitle("Recent leads"){if(access.can("leads","create"))TextButton(onClick={nav.navigate(Routes.leadEdit())}){Text("New lead")}}}
+                        items(data.leads.filter{!it.optBoolean("archived")}.take(5),span={GridItemSpan(maxLineSpan)},key={"l"+it.optString("id")}){l->LeadRow(l,data){nav.navigate(Routes.lead(l.optString("id")))} }
+                    }
                 }
             }
-            if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item(span={GridItemSpan(maxLineSpan)}){
-                SectionTitle("Today's follow-ups"){
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        if(access.can("tasks","create"))TextButton(onClick={nav.navigate(Routes.taskEdit())}){
-                            Icon(Icons.Filled.Add,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text("Add")
-                        }
-                        TextButton(onClick={nav.navigate(Routes.TASKS)}){Text("All")}
-                    }
-                }
-            }
-            if(data.isModuleEnabled("tasks")&&access.can("tasks","read")&&dueToday.isEmpty()&&overdue==0)item(span={GridItemSpan(maxLineSpan)}){CrmCard{Text("Nothing due today.",color=Brand.Sub)}}
-            if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))items(openTasks.filter{it.optLong("due")<tomorrow}.take(6),span={GridItemSpan(maxLineSpan)},key={"t"+it.optString("id")}){t->
-                TaskRow(t,data,access.can("tasks","edit"),{vm.queue(taskEdit(t,done=it),done=if(it)"Follow-up completed" else "Follow-up reopened")}){nav.navigate(Routes.taskEdit(t.optString("id")))}
-            }
-            if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(span={GridItemSpan(maxLineSpan)}){
-                SectionTitle("Recent leads"){if(access.can("leads","create"))TextButton(onClick={nav.navigate(Routes.leadEdit())}){Text("New lead")}}
-            }
-            if(data.isModuleEnabled("leads")&&access.can("leads","read"))items(data.leads.filter{!it.optBoolean("archived")}.take(5),span={GridItemSpan(maxLineSpan)},key={"l"+it.optString("id")}){l->LeadRow(l,data){nav.navigate(Routes.lead(l.optString("id")))}}
             item(span={GridItemSpan(maxLineSpan)}){
                 Text("Last synced: "+(if(sync.lastSuccess>0)when_(sync.lastSuccess) else "not yet")+" · "+access.scopeLabel,style=MaterialTheme.typography.labelSmall,color=Brand.Sub,modifier=Modifier.padding(top=8.dp))
             }

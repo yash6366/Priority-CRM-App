@@ -183,6 +183,8 @@ object Sync {
     suspend fun lockOut(ctx:Context,reason:String){
         val db=CrmDatabase.get(ctx)
         Vault(ctx).clear()
+        // A cursor is only valid for the cache it describes. Lockout clears that cache.
+        SyncCursorStore.clear(ctx)
         db.dao().clearRecords()
         Reminders.clear(ctx)
         ctx.getSharedPreferences("crm_caller_id",Context.MODE_PRIVATE).edit().clear().apply()
@@ -326,6 +328,12 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
         ids.forEach(target::remove)
         return ids
     }
+    private fun nextPage(page:JSONObject,after:String):String{
+        if(page.isNull("next"))return ""
+        val next=page.optString("next")
+        require(next.isNotBlank()&&next>after){"Server returned a non-advancing snapshot page."}
+        return next
+    }
     private suspend fun purgeNoLongerVisiblePending(ctx:Context,dao:CrmDao,scope:String,remote:Map<String,Record>){
         for(p in dao.pending())if(p.ownerScope==scope&&p.record.isNotEmpty()&&p.record !in remote&&p.base.isNotBlank()){
             if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
@@ -347,14 +355,14 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
             }
         }
         val revoked=mutableSetOf<String>()
-        var next=page.optString("next")
+        var next=nextPage(page,"")
         var currentCursor=cursor
         if(reset){
             addRecords(remote,page)
             while(next.isNotBlank()){
                 page=api.syncPage(cursor,after=next,snapshot=true)
                 addRecords(remote,page)
-                next=page.optString("next")
+                next=nextPage(page,next)
             }
         }else{
             revoked+=applyDelta(remote,page)
@@ -363,9 +371,9 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                 currentCursor=page.getString("cursor")
                 if(page.optBoolean("reset")){
                     reset=true;remote.clear();revoked.clear();addRecords(remote,page)
-                    next=page.optString("next")
+                    next=nextPage(page,"")
                     while(next.isNotBlank()){
-                        page=api.syncPage(currentCursor,after=next,snapshot=true);addRecords(remote,page);next=page.optString("next")
+                        page=api.syncPage(currentCursor,after=next,snapshot=true);addRecords(remote,page);next=nextPage(page,next)
                     }
                     break
                 }
@@ -381,9 +389,9 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
         var reset=page.optBoolean("reset")
         if(reset){
             remote.clear();addRecords(remote,page)
-            var next=page.optString("next")
+            var next=nextPage(page,"")
             while(next.isNotBlank()){
-                page=api.syncPage(current,after=next,snapshot=true);addRecords(remote,page);next=page.optString("next")
+                page=api.syncPage(current,after=next,snapshot=true);addRecords(remote,page);next=nextPage(page,next)
             }
             return Pull(remote,current,true,revoked,page.optJSONObject("user"),page.optJSONArray("channels"))
         }
@@ -394,9 +402,9 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                 page=api.syncPage(current)
                 if(page.optBoolean("reset")){
                     reset=true;remote.clear();revoked.clear();addRecords(remote,page)
-                    var next=page.optString("next")
+                    var next=nextPage(page,"")
                     while(next.isNotBlank()){
-                        page=api.syncPage(page.getString("cursor"),after=next,snapshot=true);addRecords(remote,page);next=page.optString("next")
+                        page=api.syncPage(page.getString("cursor"),after=next,snapshot=true);addRecords(remote,page);next=nextPage(page,next)
                     }
                     current=page.getString("cursor");break
                 }

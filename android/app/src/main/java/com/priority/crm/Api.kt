@@ -36,6 +36,7 @@ class Api(private val origin:String,private val cookie:String="") {
         return Session(origin,token,who.getString("email"),who.getString("userId"),System.currentTimeMillis()+12*3600000)
     }
     fun auth(action:String)=request("/api/auth",JSONObject().put("action",action)).json
+    fun auth(payload:JSONObject)=request("/api/auth",payload).json
     fun crm(payload:JSONObject)=request("/api/crm",payload).json
     fun voice(payload:JSONObject)=request("/api/voice",payload).json
     fun upload(id:String,version:Int,ext:String,file:File)=request("/api/voice?call=$id&v=$version&ext=$ext",null,file).json

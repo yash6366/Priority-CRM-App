@@ -68,7 +68,9 @@ export async function runAutomations({
     if (rule.conditionService && record.service !== rule.conditionService) continue;
 
     const rev = record.rev || 1;
-    const dedupeKey = `${rule.id}:${record.id}:${trigger}:${rev}`;
+    // Overdue is a one-time transition per task, even when another task edit later
+    // increments its record revision. Other automations remain revision-scoped.
+    const dedupeKey = `${rule.id}:${record.id}:${trigger}:${trigger === "task_overdue" ? "once" : rev}`;
     const runId = "run_" + crypto.randomUUID();
     let detail = "";
     let status = "ok";

@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -60,6 +59,11 @@ object Routes {
     const val SYNC="sync"
     const val CONFLICT="conflict/{id}"; fun conflict(id:String)="conflict/$id"
     const val PROFILE="profile"
+    const val REPORTS="reports"
+    const val STUDIO="studio"
+    const val TEAM="team"
+    const val QUICK_REPLIES="quick-replies"
+    const val CHANNELS="channels"
 }
 
 /** Width classes used to adapt layouts: compact phones, medium (rail), expanded (two panes). */
@@ -94,6 +98,10 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
     val data by vm.data.collectAsStateWithLifecycle()
     val access by vm.access.collectAsStateWithLifecycle()
     val allowedRoutes=remember(data,access){com.priority.crm.NavigationRules.visibleTabRoutes(data,access)}
+    fun label(tab:Tab):String{
+        val module=when(tab){Tab.Leads->"leads";Tab.Inbox->"inbox";Tab.Calls->"calls";else->""}
+        return data.studioConfig?.optJSONObject("modules")?.optJSONObject(module)?.optString("label")?.takeIf{it.isNotBlank()}?:when(tab){Tab.Home->"Home";Tab.Leads->"Leads";Tab.Inbox->"Inbox";Tab.Calls->"Calls";Tab.More->"More"}
+    }
     val unread=data.threads.count{it.unread}
     val wide=isWide()
     val visibleTabs=remember(allowedRoutes){Tab.entries.filter{it.route in allowedRoutes}}
@@ -111,9 +119,9 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
             NavigationRail(containerColor=Color.White,modifier=Modifier.testTag("nav-rail")){
                 Spacer(Modifier.height(12.dp))
                     visibleTabs.forEach{tab->
-                    val label=stringResource(tab.labelRes)
-                    NavigationRailItem(selected=current==tab,onClick={go(tab)},label={Text(label)},
-                        icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,label)}},
+                    val tabLabel=label(tab)
+                    NavigationRailItem(selected=current==tab,onClick={go(tab)},label={Text(tabLabel)},
+                        icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,tabLabel)}},
                         modifier=Modifier.testTag("tab-"+tab.route),
                         colors=NavigationRailItemDefaults.colors(indicatorColor=Brand.Pale,selectedIconColor=Brand.GreenDark,selectedTextColor=Brand.GreenDark))
                 }
@@ -127,9 +135,9 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
             bottomBar={
                 NavigationBar(containerColor=Color.White,tonalElevation=0.dp,modifier=Modifier.testTag("bottom-nav")){
                     visibleTabs.forEach{tab->
-                        val label=stringResource(tab.labelRes)
-                        NavigationBarItem(selected=current==tab,onClick={go(tab)},label={Text(label)},
-                            icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,label)}},
+                        val tabLabel=label(tab)
+                        NavigationBarItem(selected=current==tab,onClick={go(tab)},label={Text(tabLabel)},
+                            icon={BadgedBox(badge={badge(tab)?.let{Badge{Text(it)}}}){Icon(if(current==tab)tab.selected else tab.icon,tabLabel)}},
                             modifier=Modifier.testTag("tab-"+tab.route),
                             colors=NavigationBarItemDefaults.colors(indicatorColor=Brand.Pale,selectedIconColor=Brand.GreenDark,selectedTextColor=Brand.GreenDark))
                     }
@@ -162,6 +170,11 @@ private fun Graph(vm:CrmViewModel,nav:NavHostController){
         composable(Routes.SYNC){SyncScreen(vm,nav)}
         composable(Routes.CONFLICT){ConflictScreen(vm,nav,it.arguments?.getString("id").orEmpty())}
         composable(Routes.PROFILE){ProfileScreen(vm,nav)}
+        composable(Routes.REPORTS){ReportsScreen(vm,nav)}
+        composable(Routes.STUDIO){ConfigStudioScreen(vm,nav)}
+        composable(Routes.TEAM){TeamScreen(vm,nav)}
+        composable(Routes.QUICK_REPLIES){QuickRepliesScreen(vm,nav)}
+        composable(Routes.CHANNELS){ChannelsScreen(vm,nav)}
     }
 }
 

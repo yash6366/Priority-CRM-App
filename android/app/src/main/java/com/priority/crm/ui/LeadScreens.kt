@@ -62,6 +62,7 @@ fun LeadsScreen(vm:CrmViewModel,nav:NavHostController){
     var owner by rememberSaveable{mutableStateOf("all")}
     var archived by rememberSaveable{mutableStateOf(false)}
     var selected by rememberSaveable{mutableStateOf<String?>(null)}
+    var importLeads by remember{mutableStateOf(false)}
     val expanded=isExpanded()
     val list=remember(data,query,stage,owner,archived,access){
         data.leads.filter{l->
@@ -73,7 +74,7 @@ fun LeadsScreen(vm:CrmViewModel,nav:NavHostController){
     }
     ScreenFrame(vm,nav,"Leads",subtitle="${list.size} shown · ${access.scopeLabel}",
         fab={if(access.can("leads","create"))ExtendedFloatingActionButton(onClick={nav.navigate(Routes.leadEdit())},icon={Icon(Icons.Filled.PersonAdd,null)},text={Text("New lead")},containerColor=Brand.Green,contentColor=androidx.compose.ui.graphics.Color.White,modifier=Modifier.testTag("fab-new-lead"))},
-        actions={IconButton(onClick={nav.navigate(Routes.PIPELINE)}){Icon(Icons.Filled.ViewKanban,"Pipeline")}}){
+        actions={if(access.can("leads","create"))IconButton(onClick={importLeads=true},modifier=Modifier.testTag("import-leads")){Icon(Icons.Filled.FileUpload,"Import leads")};IconButton(onClick={nav.navigate(Routes.PIPELINE)}){Icon(Icons.Filled.ViewKanban,"Pipeline")}}){
         Row(Modifier.fillMaxSize()){
             Column(Modifier.weight(1f).fillMaxHeight()){
                 Column(Modifier.padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -106,6 +107,7 @@ fun LeadsScreen(vm:CrmViewModel,nav:NavHostController){
             }
         }
     }
+    if(importLeads)LeadImportDialog(vm){importLeads=false}
 }
 
 @Composable
@@ -127,12 +129,26 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
     val id=l.optString("id")
     val status by vm.status.collectAsStateWithLifecycle()
     var dialog by remember(id){mutableStateOf("")}
-    var authorized by remember(id,l.optInt("rev")){mutableStateOf(false)}
-    var recordingConsent by remember(id,l.optInt("rev")){mutableStateOf(false)}
+    var authorized by remember(id,l.optString("phone")){mutableStateOf(false)}
+    var recordingConsent by remember(id,l.optString("phone")){mutableStateOf(false)}
     var history by remember(id){mutableStateOf<List<HistoryCall>>(emptyList())}
     var confirmArchive by remember(id){mutableStateOf(false)}
+    var aiSummary by remember(id){mutableStateOf<JSONObject?>(null)}
+    var aiFollowup by remember(id){mutableStateOf<JSONObject?>(null)}
+    var aiBusy by remember(id){mutableStateOf(false)}
     val allowed=l.optString("permission")!="Opted out"&&!l.optBoolean("archived")
     val canEdit=access.can("leads","edit")
+    fun requestLeadAi(action:String){
+        if(aiBusy)return
+        aiBusy=true
+        vm.run{
+            try{
+                val result=withContext(Dispatchers.IO){vm.api().crm(JSONObject().put("op","ai").put("action",action).put("leadId",id))}
+                if(action=="summarize_lead")aiSummary=result.optJSONObject("summary")?.let{JSONObject(it.toString()).put("_source",result.optString("source"))}
+                if(action=="suggest_followup")aiFollowup=result.optJSONObject("suggestion")?.let{JSONObject(it.toString()).put("_source",result.optString("source"))}
+            }finally{aiBusy=false}
+        }
+    }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
         if(granted)vm.run{history=withContext(Dispatchers.IO){Phone.history(ctx,l.optString("phone"))};if(history.isEmpty())vm.say("No calls with this number in the last 30 days")} else vm.say("Call history unavailable; log calls manually.")
     }
@@ -167,6 +183,30 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
             if(data.isModuleEnabled("tasks")&&access.can("tasks","create"))FilledTonalButton(onClick={nav.navigate(Routes.taskEdit(lead=id))}){Icon(Icons.Filled.EventAvailable,null);Spacer(Modifier.width(6.dp));Text("Follow-up")}
             if(data.isModuleEnabled("leads")&&access.can("leads","create"))FilledTonalButton(onClick={dialog="note"},modifier=Modifier.testTag("add-note")){Icon(Icons.AutoMirrored.Filled.Notes,null);Spacer(Modifier.width(6.dp));Text("Note")}
             if(data.isModuleEnabled("inbox")&&access.can("inbox","read")&&l.optString("channel")!="Other"&&data.messages[id]!=null)FilledTonalButton(onClick={nav.navigate(Routes.thread(id))}){Icon(Icons.AutoMirrored.Filled.Message,null);Spacer(Modifier.width(6.dp));Text("Messages")}
+        }
+        if(data.isModuleEnabled("ai")&&!l.optBoolean("archived"))CrmCard{
+            Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Filled.AutoAwesome,null,tint=Brand.Purple);Spacer(Modifier.width(8.dp));Text("AI assistance",style=MaterialTheme.typography.titleSmall)}
+            Text("Create an editable summary or follow-up draft from this lead’s CRM history.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Button(enabled=!aiBusy,onClick={requestLeadAi("summarize_lead")}){Text(if(aiBusy)"Working…" else "Conversation summary")}
+                OutlinedButton(enabled=!aiBusy,onClick={requestLeadAi("suggest_followup")}){Text("Follow-up draft")}
+            }
+            aiSummary?.let{s->
+                HorizontalDivider(color=Brand.Line)
+                Text(if(s.optString("_source")=="ai")"AI-generated summary" else "Context summary",style=MaterialTheme.typography.labelMedium,color=Brand.Sub)
+                listOf("Requirements" to "requirements","History" to "history","Objections" to "objections","Discussion" to "discussionPoints","Pending actions" to "pendingActions","Next steps" to "nextSteps").forEach{(label,key)->
+                    val value=s.optString(key)
+                    if(value.isNotBlank())Column{Text(label,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}
+                }
+            }
+            aiFollowup?.let{s->
+                HorizontalDivider(color=Brand.Line)
+                Text(if(s.optString("_source")=="ai")"AI-generated draft · review before sending" else "Template draft · review before sending",style=MaterialTheme.typography.labelMedium,color=Brand.Sub)
+                KeyValue("Suggested timing",s.optString("suggestedTiming"));KeyValue("Next action",s.optString("nextAction"))
+                var message by remember(id,s.optString("message")){mutableStateOf(s.optString("message"))}
+                OutlinedTextField(message,{message=it.take(1800)},label={Text("Editable message")},modifier=Modifier.fillMaxWidth().testTag("ai-followup-message"),minLines=3)
+                Text("Review and edit before sending in Inbox or WhatsApp.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+            }
         }
         if(l.optString("phone").isNotBlank())CrmCard{
             Text("Call customer",style=MaterialTheme.typography.titleSmall)

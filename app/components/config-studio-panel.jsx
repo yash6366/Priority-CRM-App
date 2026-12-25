@@ -576,6 +576,7 @@ export default function ConfigStudioPanel() {
               <Select value={newAuto.trigger} onChange={(e) => setNewAuto({ ...newAuto, trigger: e.target.value })}>
                 <option value="lead_created">Lead created</option>
                 <option value="stage_changed">Stage changed</option>
+                <option value="task_overdue">Task overdue</option>
                 <option value="call_logged">Call logged</option>
               </Select>
             </Field>

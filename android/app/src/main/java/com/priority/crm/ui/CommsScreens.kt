@@ -85,8 +85,8 @@ fun CallsScreen(vm:CrmViewModel,nav:NavHostController){
 private fun DialpadDialog(onDismiss:()->Unit,onCall:(String,Boolean)->Boolean){
     val ctx=LocalContext.current
     var number by rememberSaveable{mutableStateOf("")}
-    var authorized by rememberSaveable{mutableStateOf(false)}
-    var recordingConsent by rememberSaveable{mutableStateOf(false)}
+    var authorized by rememberSaveable(number){mutableStateOf(false)}
+    var recordingConsent by rememberSaveable(number){mutableStateOf(false)}
     val keys=listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "" to "", "0" to "+", "" to "")
     AlertDialog(
         onDismissRequest=onDismiss,
@@ -155,6 +155,8 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
     var consent by remember(id){mutableStateOf(false)}
     var cloudConsent by remember(id){mutableStateOf(false)}
     var note by remember(id){mutableStateOf("")}
+    var targetLanguage by remember(id){mutableStateOf("English")}
+    var translation by remember(id){mutableStateOf<JSONObject?>(null)}
     var pickTarget by remember{mutableStateOf<Pair<String,Int>?>(null)}
     var downloadTarget by remember{mutableStateOf<Pair<String,Int>?>(null)}
     val localAI=status?.optBoolean("localAI")==true;val cloudAI=status?.optBoolean("cloudAI")==true
@@ -174,7 +176,7 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
             withContext(Dispatchers.IO){Sync.lock.withLock{
                 require(Vault(ctx).load()?.identity==session?.identity){"Sign in again"}
                 val p=Phone.importRecording(ctx,uri,target.first,target.second)
-                try{CrmDatabase.get(ctx).dao().enqueue(p)}catch(e:Exception){File(ctx.filesDir,"recordings/"+p.file).delete();throw e}
+                try{CrmDatabase.get(ctx).dao().enqueue(p.copy(ownerScope=WorkspaceBinding.scope(Vault(ctx).load()?:error("Sign in again"))))}catch(e:Exception){File(ctx.filesDir,"recordings/"+p.file).delete();throw e}
             }}
             Sync.schedule(ctx);consent=false;vm.say("Recording stored encrypted and queued for upload.")
         }
@@ -246,6 +248,15 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
                             else if(cloudTranscribe)Button(enabled=consent&&cloudConsent,onClick={act("transcribe")}){Text("Transcribe with OpenAI")}
                         }
                         if(perms?.optBoolean("transcript")==true&&r.optString("transcript").isNotBlank())Text(r.optString("transcript"),style=MaterialTheme.typography.bodyMedium)
+                        if(perms?.optBoolean("transcript")==true&&cloudAI&&r.optString("transcript").isNotBlank()){
+                            Text("Translation keeps the original transcript unchanged.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                            CheckRow(cloudConsent,{cloudConsent=it},"I authorize cloud AI to process this transcript.")
+                            FilterRow(listOf("English","Hindi","Kannada").map{it to it},targetLanguage,{targetLanguage=it;translation=null})
+                            OutlinedButton(enabled=cloudConsent,onClick={vm.run{
+                                translation=withContext(Dispatchers.IO){vm.api().crm(JSONObject().put("op","ai").put("action","translate_transcript").put("transcript",r.optString("transcript")).put("targetLanguage",targetLanguage))}
+                            }}){Icon(Icons.Filled.Translate,null);Spacer(Modifier.width(6.dp));Text("Translate to $targetLanguage")}
+                            translation?.let{Text("Translation (${it.optString("targetLanguage")})\n${it.optString("translation")}",style=MaterialTheme.typography.bodyMedium,modifier=Modifier.testTag("call-translation"))}
+                        }
                         if(perms?.optBoolean("transcript")==true&&access.can("calls","edit")){
                             Field(note,{note=it},"Paste or correct transcript",lines=3)
                             OutlinedButton(enabled=consent&&note.isNotBlank(),onClick={act("text")}){Text("Save transcript")}
@@ -334,6 +345,7 @@ fun ThreadScreen(vm:CrmViewModel,nav:NavHostController,id:String){
     var templateName by remember(id){mutableStateOf("")}
     var language by remember(id){mutableStateOf("en")}
     var parameters by remember(id){mutableStateOf("")}
+    var quickReplyMenu by remember(id){mutableStateOf(false)}
     var commentId by remember(id){mutableStateOf("")}
     var nonce by remember(id){mutableStateOf(UUID.randomUUID().toString())}
     var confirm by remember{mutableStateOf<JSONObject?>(null)}
@@ -375,6 +387,14 @@ fun ThreadScreen(vm:CrmViewModel,nav:NavHostController,id:String){
                     if(allowedTemplate&&commentId.isEmpty())CheckRow(template,{template=it},"Approved WhatsApp template")
                     if(template){
                         Field(templateName,{templateName=it},"Approved template name");Field(language,{language=it},"Locale e.g. en");Field(parameters,{parameters=it},"Body parameters, one per line",lines=2)
+                    }
+                    if(!template&&data.kind("snippet").isNotEmpty())Box{
+                        TextButton(onClick={quickReplyMenu=true}){Icon(Icons.Filled.Forum,null);Text(" Quick replies")}
+                        DropdownMenu(expanded=quickReplyMenu,onDismissRequest={quickReplyMenu=false}){
+                            data.kind("snippet").forEach{s->DropdownMenuItem(text={Text(s.optString("title"))},onClick={
+                                reply=s.optString("body").replace("{name}",customer.optString("name")).replace("{service}",customer.optString("service"));quickReplyMenu=false
+                            })}
+                        }
                     }
                     val valid=if(template)allowedTemplate&&templateName.isNotBlank()&&language.isNotBlank() else reply.isNotBlank()&&(recent||commentId.isNotEmpty())
                     Row(verticalAlignment=Alignment.CenterVertically){

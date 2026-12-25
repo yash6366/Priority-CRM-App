@@ -14,8 +14,8 @@ object AutoCallCapture {
     private const val PREFS="crm_auto_call_capture_"
     private val prefsLock=Any()
     // Consents and seen-recording markers belong to one employee at one CRM origin.
-    private fun prefs(ctx:Context):SecurePrefs {
-        val scope=Vault(ctx).scopeId().orEmpty()
+    private fun prefs(ctx:Context):SecurePrefs = prefs(ctx,Vault(ctx).scopeId().orEmpty())
+    private fun prefs(ctx:Context,scope:String):SecurePrefs {
         val suffix=if(scope.isBlank())"signed_out" else java.security.MessageDigest.getInstance("SHA-256")
             .digest(scope.toByteArray()).take(12).joinToString(""){"%02x".format(it)}
         return SecurePrefs(ctx,PREFS+suffix)
@@ -41,8 +41,11 @@ object AutoCallCapture {
 
     suspend fun process(ctx:Context,crm:CrmData,identity:String,canCreate:Boolean,online:Boolean){
         if(!BuildConfig.CALL_LOG_ENABLED||!canCreate||ctx.checkSelfPermission(android.Manifest.permission.READ_CALL_LOG)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return
+        val session=Vault(ctx).load()?:return
+        if(session.identity!=identity)return
+        val capturePrefs=prefs(ctx,WorkspaceBinding.scope(session))
         val now=System.currentTimeMillis()
-        val since=(prefs(ctx).get("cursor")?.toLongOrNull()?:now-120_000L)-120_000L
+        val since=(capturePrefs.get("cursor")?.toLongOrNull()?:now-120_000L)-120_000L
         val calls=Phone.historySince(ctx,since)
         val leads=crm.leads.filter{!it.optBoolean("archived")&&it.optString("phone").isNotBlank()}
         val db=CrmDatabase.get(ctx);val dao=db.dao()
@@ -57,14 +60,13 @@ object AutoCallCapture {
         }
         // Keep the old cursor until an initial CRM snapshot exists, so a call made during first sign-in
         // is retried after the matching lead records finish loading.
-        if(Sync.state.value.lastSuccess>0L)prefs(ctx).put("cursor",now.toString())
+        if(Sync.state.value.lastSuccess>0L)capturePrefs.put("cursor",now.toString())
         if(!logEnabled(ctx)||!online)return
         val candidates=if(audioEnabled(ctx)&&ctx.checkSelfPermission(audioPermission())==android.content.pm.PackageManager.PERMISSION_GRANTED)Phone.dialerRecordings(ctx,now-48L*60*60*1000) else emptyList()
         if(candidates.isEmpty())return
         val recentCalls=Phone.historySince(ctx,now-24L*60*60*1000)
-        val tokens=synchronized(prefsLock){readJson(prefs(ctx).get("consents"))}
-        val seen=synchronized(prefsLock){readJson(prefs(ctx).get("seen_assets"))}
-        val session=Vault(ctx).load()?:return
+        val tokens=synchronized(prefsLock){readJson(capturePrefs.get("consents"))}
+        val seen=synchronized(prefsLock){readJson(capturePrefs.get("seen_assets"))}
         for(call in recentCalls.asReversed()){
             if(call.direction!="Outgoing")continue
             val consentIndex=(0 until tokens.length()).firstOrNull{i->
@@ -85,12 +87,16 @@ object AutoCallCapture {
             try{
                 val version=if(waitingForCallSync)0 else Api(session.origin,session.cookie).voice(Sync.review("read",callId)).getInt("version")
                 val pending=Phone.importRecording(ctx,recording.uri,callId,version)
-                Sync.lock.withLock{db.withTransaction{dao.enqueue(pending)}}
+                Sync.lock.withLock{
+                    val active=Vault(ctx).load()
+                    require(active?.identity==session.identity&&WorkspaceBinding.scope(active)==WorkspaceBinding.scope(session)){"Account changed before the recording could be queued."}
+                    db.withTransaction{dao.enqueue(pending.copy(ownerScope=WorkspaceBinding.scope(session)))}
+                }
                 val key=recording.uri.toString()+":"+recording.size+":"+recording.date
                 synchronized(prefsLock){
                     seen.put(key);while(seen.length()>200)seen.remove(0)
                     tokens.remove(consentIndex)
-                    prefs(ctx).put("seen_assets",seen.toString());prefs(ctx).put("consents",tokens.toString())
+                    capturePrefs.put("seen_assets",seen.toString());capturePrefs.put("consents",tokens.toString())
                 }
                 Sync.schedule(ctx)
                 break
@@ -98,7 +104,7 @@ object AutoCallCapture {
         }
         synchronized(prefsLock){
             for(i in tokens.length()-1 downTo 0)if(now-(tokens.optJSONObject(i)?.optLong("at")?:0L)>24*60*60_000L)tokens.remove(i)
-            prefs(ctx).put("consents",tokens.toString())
+            capturePrefs.put("consents",tokens.toString())
         }
     }
     private fun audioPermission()=if(android.os.Build.VERSION.SDK_INT>=33)android.Manifest.permission.READ_MEDIA_AUDIO else android.Manifest.permission.READ_EXTERNAL_STORAGE

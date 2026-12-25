@@ -133,6 +133,37 @@ test("workflow automations run once per trigger, create tasks/notifications, and
   assert.equal(hist.body.runs[0].status, "ok");
 });
 
+test("task-overdue automation fires on the next CRM load and only once per task", async (t) => {
+  const { owner } = await backend(t);
+  const cfg = defaultStudioConfig();
+  cfg.automations = [{
+    id: "auto_overdue",
+    name: "Overdue follow-up alert",
+    enabled: true,
+    trigger: "task_overdue",
+    conditionStage: "",
+    conditionService: "",
+    action: "send_notification",
+    actionTarget: "me",
+    actionText: "A follow-up is overdue.",
+    delayMinutes: 60,
+  }];
+  await owner.crm({ op: "studio", data: { id: STUDIO_CONFIG_ID, kind: "studio_config", config: cfg } });
+  const created = await owner.crm({ op: "save", data: {
+    id: "task-overdue-1", kind: "task", title: "Call back", due: Date.now() - 60_000,
+    done: false, lead: "", owner: "me",
+  } });
+  assert.equal(created.code, 200);
+
+  const firstLoad = await owner.crm({ op: "load" });
+  assert.equal(firstLoad.body.records.filter((r) => r.kind === "notification" && r.linkId === "task-overdue-1").length, 1);
+  const task = firstLoad.body.records.find((r) => r.id === "task-overdue-1");
+  const edited = await owner.crm({ op: "save", data: { ...task, title: "Call back today" } });
+  assert.equal(edited.code, 200);
+  const secondLoad = await owner.crm({ op: "load" });
+  assert.equal(secondLoad.body.records.filter((r) => r.kind === "notification" && r.linkId === "task-overdue-1").length, 1);
+});
+
 test("data portability: config export/import, backup, and import history", async (t) => {
   const { owner } = await backend(t);
   const batch = await owner.crm({
