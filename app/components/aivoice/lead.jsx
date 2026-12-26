@@ -9,7 +9,7 @@ import { ConsentForm } from "./monitor";
 export function LeadVoice({ lead }) {
   const { user, api, studioConfig, go } = useCRM(), can = (k) => user.owner || !!user.access?.voice?.[k];
   const workspace = workspaceOf(lead);
-  const act = useCallback((action, x = {}) => api({ ...x, op: "aivoice", action, ...(user.owner ? { workspace } : {}) }), [api, user.owner, workspace]);
+  const act = useCallback((action, x = {}) => api({ ...x, op: "aivoice", action, workspace }), [api, user.owner, workspace]);
   const value = useMemo(() => ({ act, refresh: async () => {} }), [act]);
   if (!studioConfig.modules?.aivoice?.enabled || !can("view")) return null;
   return (

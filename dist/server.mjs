@@ -246,7 +246,7 @@ function template(raw) {
   const fail2 = (message2) => {
     throw new Error(message2);
   };
-  const str2 = (v, max = 55, optional3 = false) => {
+  const str3 = (v, max = 55, optional3 = false) => {
     if (typeof v !== "string" || v.trim().length > max || !optional3 && !v.trim())
       fail2("Each name or label needs 1\u2013" + max + " characters.");
     return v.trim();
@@ -256,7 +256,7 @@ function template(raw) {
     fail2("Choose a Priority workflow configuration.");
   if (!Array.isArray(raw.stages) || raw.stages.length < 2 || raw.stages.length > 14)
     fail2("Use 2\u201314 workflow stages.");
-  const stages = raw.stages.map((s) => str2(s, 32));
+  const stages = raw.stages.map((s) => str3(s, 32));
   if (!uniq(stages)) fail2("Use different stage names.");
   if (!Number.isInteger(raw.days) || raw.days < 0 || raw.days > 365)
     fail2("Enter 0\u2013365 days for follow-up.");
@@ -265,12 +265,12 @@ function template(raw) {
   const fields = raw.fields.map((f) => {
     if (!f || !types.includes(f.type) || !/^f[a-zA-Z0-9_-]{1,50}$/.test(f.key))
       fail2("Invalid field key or type.");
-    const options = f.type === "Choice" && Array.isArray(f.options) ? f.options.map((v) => str2(v)) : [];
+    const options = f.type === "Choice" && Array.isArray(f.options) ? f.options.map((v) => str3(v)) : [];
     if (f.type === "Choice" && (options.length < 2 || options.length > 40 || !uniq(options)))
       fail2("Each choice field must have 2\u201340 different options.");
     return {
-      key: str2(f.key),
-      label: str2(f.label),
+      key: str3(f.key),
+      label: str3(f.label),
       type: f.type,
       required: f.required === true,
       options
@@ -280,10 +280,10 @@ function template(raw) {
     fail2("Use different field names.");
   return {
     format: raw.format,
-    name: str2(raw.name),
-    record: str2(raw.record, 32),
-    party: str2(raw.party, 32),
-    business: str2(raw.business, 72, true),
+    name: str3(raw.name),
+    record: str3(raw.record, 32),
+    party: str3(raw.party, 32),
+    business: str3(raw.business, 72, true),
     accent: raw.accent,
     trackValue: raw.trackValue === true,
     days: raw.days,
@@ -1498,14 +1498,14 @@ function promiseAllObject(promisesObj) {
 }
 function randomString(length = 10) {
   const chars = "abcdefghijklmnopqrstuvwxyz";
-  let str2 = "";
+  let str3 = "";
   for (let i = 0; i < length; i++) {
-    str2 += chars[Math.floor(Math.random() * chars.length)];
+    str3 += chars[Math.floor(Math.random() * chars.length)];
   }
-  return str2;
+  return str3;
 }
-function esc(str2) {
-  return JSON.stringify(str2);
+function esc(str3) {
+  return JSON.stringify(str3);
 }
 function slugify(input2) {
   return input2.toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "");
@@ -1619,8 +1619,8 @@ var primitiveTypes = /* @__PURE__ */ new Set([
   "symbol",
   "undefined"
 ]);
-function escapeRegex(str2) {
-  return str2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function escapeRegex(str3) {
+  return str3.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 function clone(inst, def, params) {
   const cl = new inst._zod.constr(def ?? inst._zod.def);
@@ -1886,13 +1886,13 @@ function getSizableOrigin(input2) {
   return "unknown";
 }
 var highSurrogate = /[\uD800-\uDBFF]/;
-function codePointLength(str2) {
-  const units3 = str2.length;
-  if (!highSurrogate.test(str2))
+function codePointLength(str3) {
+  const units3 = str3.length;
+  if (!highSurrogate.test(str3))
     return units3;
   let count2 = units3;
   for (let i = 0; i < units3 - 1; i++) {
-    if ((str2.charCodeAt(i) & 64512) === 55296 && (str2.charCodeAt(i + 1) & 64512) === 56320) {
+    if ((str3.charCodeAt(i) & 64512) === 55296 && (str3.charCodeAt(i + 1) & 64512) === 56320) {
       count2--;
       i++;
     }
@@ -3248,8 +3248,8 @@ var Doc = class {
     const lines = content2.split("\n").filter((x) => x);
     const minIndent = Math.min(...lines.map((x) => x.length - x.trimStart().length));
     const dedented = lines.map((x) => x.slice(minIndent)).map((x) => " ".repeat(this.indent * 2) + x);
-    for (const line3 of dedented) {
-      this.content.push(line3);
+    for (const line4 of dedented) {
+      this.content.push(line4);
     }
   }
   compile() {
@@ -4281,15 +4281,15 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     const syms = normalized.symbolKeys;
     const doc = new Doc(["payload", "ctx"], { shape: shape2, inst, memo: memo2, syms });
     const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
-    const prefixStr = (id6, k) => `
-          let ${id6}_ab = false;
-          for (let i = 0; i < ${id6}.issues.length; i++) {
-            const iss = ${id6}.issues[i];
+    const prefixStr = (id9, k) => `
+          let ${id9}_ab = false;
+          for (let i = 0; i < ${id9}.issues.length; i++) {
+            const iss = ${id9}.issues[i];
             iss.path = iss.path ? [${k}, ...iss.path] : [${k}];
             payload.issues.push(iss);
-            if (iss.continue !== true) ${id6}_ab = true;
+            if (iss.continue !== true) ${id9}_ab = true;
           }
-          if (${id6}_ab && ctx && ctx.abortEarly) {
+          if (${id9}_ab && ctx && ctx.abortEarly) {
             payload.value = newResult;
             return payload;
           }`;
@@ -4303,34 +4303,34 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     for (const key2 of normalized.allKeys) {
       if (key2 === "__proto__")
         continue;
-      const id6 = ids[key2];
+      const id9 = ids[key2];
       const k = typeof key2 === "symbol" ? `syms[${syms.indexOf(key2)}]` : esc(key2);
       const isPresent = `${k} in input`;
       const schema3 = shape2[key2];
       const optin = schema3?._zod?.optin;
       const isOptionalIn = optin !== void 0;
       const isOptionalOut = schema3?._zod?.optout === "optional";
-      doc.write(`const ${id6} = ${parseStr(k)};`);
+      doc.write(`const ${id9} = ${parseStr(k)};`);
       if (isOptionalIn && isOptionalOut) {
-        const assign = optin === "optional" ? `${id6}_present` : `${id6}.value !== undefined || ${id6}_present`;
+        const assign = optin === "optional" ? `${id9}_present` : `${id9}.value !== undefined || ${id9}_present`;
         doc.write(`
-        const ${id6}_present = ${isPresent};
-        if (!${id6}.issues.length || ${id6}_present) {
-          if (${id6}.issues.length) {${prefixStr(id6, k)}
+        const ${id9}_present = ${isPresent};
+        if (!${id9}.issues.length || ${id9}_present) {
+          if (${id9}.issues.length) {${prefixStr(id9, k)}
           }
 
           if (${assign}) {
-            newResult[${k}] = ${id6}.value;
+            newResult[${k}] = ${id9}.value;
           }
         }
 
       `);
       } else if (!isOptionalIn) {
         doc.write(`
-        const ${id6}_present = ${isPresent};
-        if (${id6}.issues.length) {${prefixStr(id6, k)}
+        const ${id9}_present = ${isPresent};
+        if (${id9}.issues.length) {${prefixStr(id9, k)}
         }
-        if (!${id6}_present && !${id6}.issues.length) {
+        if (!${id9}_present && !${id9}.issues.length) {
           payload.issues.push({
             code: "invalid_type",
             expected: "nonoptional",
@@ -4343,22 +4343,22 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
           }
         }
 
-        if (${id6}_present) {
-          newResult[${k}] = ${id6}.value;
+        if (${id9}_present) {
+          newResult[${k}] = ${id9}.value;
         }
 
       `);
       } else {
         doc.write(`
-        if (${id6}.issues.length) {${prefixStr(id6, k)}
+        if (${id9}.issues.length) {${prefixStr(id9, k)}
         }
       `);
         if (optin === "defaulted") {
-          doc.write(`newResult[${k}] = ${id6}.value;`);
+          doc.write(`newResult[${k}] = ${id9}.value;`);
         } else {
           doc.write(`
-        if (${id6}.value !== undefined || ${isPresent}) {
-          newResult[${k}] = ${id6}.value;
+        if (${id9}.value !== undefined || ${isPresent}) {
+          newResult[${k}] = ${id9}.value;
         }
       `);
         }
@@ -16386,26 +16386,26 @@ function extractDefs(ctx, schema3) {
     return;
   const idToSchema = /* @__PURE__ */ new Map();
   for (const entry of ctx.seen.entries()) {
-    const id6 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id6) {
-      const existing = idToSchema.get(id6);
+    const id9 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id9) {
+      const existing = idToSchema.get(id9);
       if (existing && existing !== entry[0]) {
-        throw new Error(`Duplicate schema id "${id6}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
+        throw new Error(`Duplicate schema id "${id9}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
       }
-      idToSchema.set(id6, entry[0]);
+      idToSchema.set(id9, entry[0]);
     }
   }
   const makeURI = (entry) => {
     const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
     if (ctx.external) {
       const externalId = ctx.external.registry.get(entry[0])?.id;
-      const uriGenerator = ctx.external.uri ?? ((id7) => id7);
+      const uriGenerator = ctx.external.uri ?? ((id10) => id10);
       if (externalId) {
         return { ref: uriGenerator(externalId) };
       }
-      const id6 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
-      entry[1].defId = id6;
-      return { defId: id6, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id6)}` };
+      const id9 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
+      entry[1].defId = id9;
+      return { defId: id9, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id9)}` };
     }
     const uriPrefix = `#`;
     const defUriPrefix = `${uriPrefix}/${defsSegment}/`;
@@ -16453,8 +16453,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         continue;
       }
     }
-    const id6 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id6) {
+    const id9 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id9) {
       extractToDef(entry);
       continue;
     }
@@ -16514,7 +16514,7 @@ function foldObjects(members2) {
     objects.push(member);
   }
   const properties = {};
-  const required3 = /* @__PURE__ */ new Set();
+  const required4 = /* @__PURE__ */ new Set();
   for (const object2 of objects) {
     for (const key2 in object2.properties) {
       if (Object.prototype.hasOwnProperty.call(properties, key2))
@@ -16531,11 +16531,11 @@ function foldObjects(members2) {
       assignProp(properties, key2, merged);
     }
     for (const key2 of object2.required ?? [])
-      required3.add(key2);
+      required4.add(key2);
   }
   const folded = { type: "object", properties };
-  if (required3.size)
-    folded.required = [...required3];
+  if (required4.size)
+    folded.required = [...required4];
   if (objects.every((object2) => object2.additionalProperties === false)) {
     folded.additionalProperties = false;
   } else {
@@ -16687,10 +16687,10 @@ function finalize(ctx, schema3) {
   } else {
   }
   if (ctx.external?.uri) {
-    const id6 = ctx.external.registry.get(schema3)?.id;
-    if (!id6)
+    const id9 = ctx.external.registry.get(schema3)?.id;
+    if (!id9)
       throw new Error("Schema is missing an `id` property");
-    result2.$id = ctx.external.uri(id6);
+    result2.$id = ctx.external.uri(id9);
   }
   assignProps(result2, root.defId ? root.schema : root.def ?? root.schema);
   const rootMetaId = ctx.metadataRegistry.get(schema3)?.id;
@@ -17296,7 +17296,7 @@ function stringifyKeyNames(bySchema, json2, visited) {
   const values = json2.enum ?? (json2.const !== void 0 ? [json2.const] : void 0);
   if (!numericType && !values?.some((v) => typeof v === "number"))
     return json2;
-  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id6, ...rest } = json2;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id9, ...rest } = json2;
   if (rest.enum)
     rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
   else if (typeof rest.const === "number")
@@ -20551,9 +20551,9 @@ async function sendReply(c, lead, request, lastInbound, comment) {
       );
     }
   }
-  const id6 = result2?.messages?.[0]?.id || result2?.message_id || result2?.id;
-  check2(id6, "No message ID returned. Check Meta before trying again.");
-  return id6;
+  const id9 = result2?.messages?.[0]?.id || result2?.message_id || result2?.id;
+  check2(id9, "No message ID returned. Check Meta before trying again.");
+  return id9;
 }
 async function publish(c, post) {
   check2(
@@ -20604,7 +20604,7 @@ async function publish(c, post) {
 }
 function socialMessages(c, conversations) {
   const out = [];
-  const own2 = (id6) => id6 === c.asset || id6 === c.account;
+  const own2 = (id9) => id9 === c.asset || id9 === c.account;
   for (const thread of conversations.data || []) {
     const person = thread.participants?.data?.find((p) => !own2(p.id));
     for (const m of thread.messages?.data || []) {
@@ -20705,241 +20705,6 @@ async function acknowledge(c, events) {
   );
 }
 
-// server/accounts.mjs
-var secret = () => randomBytes(32).toString("base64url");
-var digest = (raw) => createHash2("sha256").update(raw).digest("hex");
-var derive = promisify2(scrypt);
-var work = (pass, salt) => derive(pass, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 67108864 });
-var email3 = (x) => external_exports.string().trim().max(220).email().parse(x).toLowerCase();
-var passPhrase = (x) => {
-  check2(
-    typeof x === "string" && x.length >= 6 && x.length <= 160 && x.trim().length >= 6,
-    "Choose a password of 6\u2013160 characters."
-  );
-  return x;
-};
-var invalid = "Email or password is incorrect.";
-var hash2 = async (pass) => {
-  const salt = secret();
-  return {
-    salt,
-    hash: (await work(passPhrase(pass), salt)).toString("base64")
-  };
-};
-async function verify(row2, password) {
-  check2(typeof password === "string" && password.length <= 160, invalid);
-  const key2 = await work(password, row2?.salt || "disabled-login");
-  check2(row2 && timingSafeEqual(key2, Buffer.from(row2.hash, "base64")), invalid);
-}
-function accounts({ db, transaction }, starter = { business: "", workflows: [] }) {
-  const one = (sql, ...a) => db.prepare(sql).bind(...a).first();
-  const run2 = (sql, ...a) => db.prepare(sql).bind(...a).run();
-  const host = async () => one("SELECT * FROM access WHERE slot='owner'");
-  const user = async (id6) => one("SELECT * FROM accounts WHERE id=?", id6);
-  const member = async (id6) => one(
-    "SELECT lower(json_extract(data,'$.email')) email FROM records WHERE kind='member' AND id=? AND json_extract(data,'$.enabled')=1",
-    id6
-  );
-  const audit = (who, what) => run2(
-    "INSERT INTO actions VALUES(?,?,?,?,'saved')",
-    randomUUID(),
-    who,
-    what,
-    Date.now()
-  );
-  const principal = async (token2 = "") => {
-    const row2 = await one(
-      "SELECT a.email, a.id FROM sessions s INNER JOIN accounts a ON a.id=s.who WHERE s.digest=? AND s.expires>?",
-      digest(token2),
-      Date.now()
-    );
-    if (!row2) return null;
-    const owner = (await host())?.identity === row2.id;
-    return owner || (await member(row2.id))?.email === row2.email ? { email: row2.email, userId: row2.id, owner } : null;
-  };
-  const session2 = async (id6) => {
-    const token2 = secret();
-    await run2("DELETE FROM sessions WHERE expires<=?", Date.now());
-    await run2(
-      "INSERT INTO sessions VALUES(?,?,?)",
-      digest(token2),
-      id6,
-      Date.now() + 12 * 36e5
-    );
-    return { ok: true, token: token2 };
-  };
-  const invite = async (id6, mail, code = secret()) => {
-    await run2(
-      "INSERT INTO passes VALUES(?,?,?,?) ON CONFLICT(who) DO UPDATE SET digest=excluded.digest,email=excluded.email,expires=excluded.expires",
-      id6,
-      digest(code),
-      mail,
-      Date.now() + 30 * 6e4
-    );
-    return code;
-  };
-  const recover2 = async () => {
-    const h = await host();
-    check2(h, "Run first-time setup.");
-    await audit("Server console", "Generated owner recovery code");
-    return invite(h.identity, h.email);
-  };
-  const getCode = async (code) => {
-    check2(
-      typeof code === "string" && code.length < 100,
-      "Enter the one-time code."
-    );
-    const row2 = await one(
-      "SELECT * FROM passes WHERE digest=? AND expires>?",
-      digest(code.trim()),
-      Date.now()
-    );
-    check2(row2, "Code expired or already used. Request a fresh code.");
-    return row2;
-  };
-  const execute = async (x, token2) => {
-    const a = await principal(token2);
-    if (x.action === "status")
-      return {
-        ready: !!await host(),
-        user: a,
-        business: await host() ? "" : starter.business,
-        workflowCount: await host() ? 0 : starter.workflows.length
-      };
-    if (x.action === "logout") {
-      await run2("DELETE FROM sessions WHERE digest=?", digest(token2));
-      return { ok: true, token: null };
-    }
-    if (x.action === "setup") {
-      check2(!await host(), "This business has already been set up.");
-      const mail = email3(x.email);
-      let profile;
-      try {
-        profile = businessProfile({
-          name: x.name,
-          owner: x.owner,
-          services: x.services,
-          accent: tones[0]
-        });
-      } catch (e) {
-        throw new Problem(e.message);
-      }
-      const h = await hash2(x.password);
-      return transaction(async () => {
-        check2(
-          !await host(),
-          "Setup already completed."
-        );
-        const id6 = "owner_" + randomUUID(), now = Date.now();
-        await run2(
-          "INSERT INTO accounts VALUES(?,?,?,?,?)",
-          id6,
-          mail,
-          h.hash,
-          h.salt,
-          now
-        );
-        await run2("INSERT INTO access VALUES('owner',?,?)", id6, mail);
-        await run2(
-          "INSERT INTO records(id,kind,data,updated) VALUES(?,'profile',?,?)",
-          businessId,
-          JSON.stringify({ created: now, config: profile }),
-          now
-        );
-        for (const [i, config2] of starter.workflows.entries()) {
-          await run2(
-            "INSERT INTO records(id,kind,data,updated) VALUES(?,'workflow',?,?)",
-            randomUUID(),
-            JSON.stringify({ config: config2, created: now - i }),
-            now
-          );
-        }
-        await audit(mail, "Initialised private workspace");
-        return session2(id6);
-      });
-    }
-    if (x.action === "login") {
-      const row2 = await one("SELECT * FROM accounts WHERE email=?", email3(x.email));
-      await verify(row2, x.password);
-      check2((await user(row2.id))?.hash === row2.hash, invalid);
-      check2(
-        (await host())?.identity === row2.id || (await member(row2.id))?.email === row2.email,
-        invalid
-      );
-      return session2(row2.id);
-    }
-    if (x.action === "activate") {
-      const mail = email3(x.email);
-      const before = await getCode(x.code);
-      check2(
-        before.who !== "setup" && before.email === mail,
-        "Check the email and activation code."
-      );
-      const h = await hash2(x.password);
-      return transaction(async () => {
-        const { who } = await getCode(x.code);
-        check2(
-          (await host())?.identity === who ? (await host())?.email === mail : (await member(who))?.email === mail,
-          "This account is disabled."
-        );
-        await run2("DELETE FROM sessions WHERE who=?", who);
-        await run2(
-          "INSERT INTO accounts VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,hash=excluded.hash,salt=excluded.salt,updated=excluded.updated",
-          who,
-          mail,
-          h.hash,
-          h.salt,
-          Date.now()
-        );
-        await run2("DELETE FROM passes WHERE who=?", who);
-        await audit(mail, "Activated account and revoked earlier sessions");
-        return session2(who);
-      });
-    }
-    check2(a, "Sign in again.");
-    if (x.action === "issue") {
-      check2(
-        a.owner && typeof x.id === "string",
-        "Only the business owner can invite a teammate."
-      );
-      const target = await member(x.id);
-      check2(target?.email, "Enable the employee and enter their email first.");
-      await audit(a.email, "Created sign-in code for " + target.email);
-      return { code: await invite(x.id, target.email) };
-    }
-    if (x.action === "password") {
-      const row2 = await user(a.userId);
-      await verify(row2, x.current);
-      const h = await hash2(x.password);
-      return transaction(async () => {
-        check2(
-          await principal(token2) && (await user(row2.id))?.hash === row2.hash,
-          "Sign in again."
-        );
-        await run2(
-          "UPDATE accounts SET hash=?,salt=?,updated=? WHERE id=?",
-          h.hash,
-          h.salt,
-          Date.now(),
-          row2.id
-        );
-        await run2("DELETE FROM sessions WHERE who=?", row2.id);
-        await run2("DELETE FROM passes WHERE who=?", row2.id);
-        await audit(a.email, "Changed password and revoked earlier sessions");
-        return session2(row2.id);
-      });
-    }
-    throw new Problem("Unknown account action.");
-  };
-  return { execute, principal, recover: recover2, host };
-}
-
-// server/http.mjs
-import http from "node:http";
-import { readFile as readFile3 } from "node:fs/promises";
-import { join as join3 } from "node:path";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
-
 // app/voice-config.mjs
 var MAIN_WORKSPACE = "main";
 var workspaceOf = (record2) => record2?.workspace || MAIN_WORKSPACE;
@@ -20965,6 +20730,7 @@ var permit = (...allowed2) => Object.fromEntries(voicePermissionKeys.map((k) => 
 var everything = () => permit(...voicePermissionKeys);
 var roleDefaults = {
   Owner: everything,
+  "Business Admin": everything,
   "Business Owner": everything,
   Manager: () => ({ ...everything(), settings: false, billingManage: false }),
   "Team Leader": () => permit("view", "agentsTest", "callsPlace", "campaigns", "consent", "transcripts", "recordings", "reports"),
@@ -21345,7 +21111,7 @@ var defaultWorkspaceSettings = () => ({
   auto: defaultAuto(),
   hours: { from: "10:00", to: "19:00" },
   recording: { enabled: false, retentionDays: 90, transcriptDays: 180, transcribe: false },
-  crm: { qualifiedStage: "Qualified", contactedStage: "Contacted", assignTo: "", followUpMinutes: 60 },
+  crm: { qualifiedStage: "Qualified", contactedStage: "Contacted", assignTo: "", followUpMinutes: 60, assignment: { mode: "auto", team: "", matchLanguage: true, matchService: true } },
   inbound: { defaultAgent: "", unanswered: "message" },
   billing: { plan: "Internal", license: "internal", monthlyMinor: 0, includedMinutes: 0, overageMinor: 0 }
 });
@@ -21411,7 +21177,7 @@ function pipelineOf(studioConfig) {
     isOpen: (name) => outcome(name) === "open",
     isQualified: (name) => outcome(name) === "won" || outcome(name) === "open" && names.indexOf(name) >= from,
     /** The configured stages, and after them any stage that some lead still has but the settings no longer list. */
-    columns: (leads) => [.../* @__PURE__ */ new Set([...names, ...leads.map((l) => l.stage)])],
+    columns: (leads2) => [.../* @__PURE__ */ new Set([...names, ...leads2.map((l) => l.stage)])],
     /** Colour class: won and lost keep theirs, the others follow their order. */
     tone: (name) => outcome(name) === "won" ? 4 : outcome(name) === "lost" ? 5 : names.includes(name) ? Math.min(3, names.indexOf(name)) : 5
   };
@@ -21426,7 +21192,7 @@ var allowModFlags = (...allowed2) => ({
   export: allowed2.includes("export")
 });
 var defaultRoleModules = (scopeOrRole = "Sales") => {
-  if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || scopeOrRole === "Business Owner" || scopeOrRole === "all") {
+  if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || isBusinessAdmin(scopeOrRole) || scopeOrRole === "all") {
     return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullCallFlags(), inbox: fullModFlags(), social: fullModFlags(), workflows: fullModFlags() };
   }
   if (scopeOrRole === "Social media") {
@@ -21451,6 +21217,8 @@ var defaultRoleModules = (scopeOrRole = "Sales") => {
     workflows: allowModFlags("create", "read", "edit")
   };
 };
+var ADMIN_ROLES = ["Business Admin", "Business Owner"];
+var isBusinessAdmin = (role) => ADMIN_ROLES.includes(role);
 var ACCESS_MODULES = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
 var ACCESS_ACTIONS = ["create", "read", "edit", "delete", "export"];
 var CALL_REVIEW_ACTIONS = ["listen", "transcript", "aiReview", "download"];
@@ -21459,7 +21227,7 @@ function roleAccess(role, studioConfig = null) {
   const set2 = role !== "Owner" && Array.isArray(studioConfig?.roles) ? studioConfig.roles.find((r) => r.name === role) : null;
   const base2 = defaultRoleModules(role === "Owner" || role === "all" ? "" : role);
   return {
-    scope: set2?.scope || (["Manager", "Business Owner"].includes(role) ? "all" : "own"),
+    scope: set2?.scope || (role === "Manager" || isBusinessAdmin(role) ? "all" : "own"),
     team: "",
     modules: Object.fromEntries(ACCESS_MODULES.map((m) => [m, { ...noFlags(m), ...set2?.modules?.[m] || base2[m] }]))
   };
@@ -21476,6 +21244,7 @@ var SYSTEM_ROLES = [
   ["role_manager", "Manager", "all"],
   ["role_sales", "Sales", "own"],
   ["role_social", "Social media", "own"],
+  ["role_business_admin", "Business Admin", "all"],
   ["role_business_owner", "Business Owner", "all"],
   ["role_team_leader", "Team Leader", "team"],
   ["role_sales_executive", "Sales Executive", "own"],
@@ -21483,7 +21252,7 @@ var SYSTEM_ROLES = [
   ["role_accounts", "Accounts", "all"],
   ["role_client", "Client", "all"]
 ];
-var systemRoles = () => SYSTEM_ROLES.map(([id6, name, scope]) => ({ id: id6, name, scope, system: true, modules: defaultRoleModules(name), voice: defaultVoiceFlags(name) }));
+var systemRoles = () => SYSTEM_ROLES.map(([id9, name, scope]) => ({ id: id9, name, scope, system: true, modules: defaultRoleModules(name), voice: defaultVoiceFlags(name) }));
 function defaultStudioConfig() {
   return {
     version: 1,
@@ -21773,43 +21542,391 @@ function validateCustomFields(customValues = {}, fieldDefs = []) {
       out[f.key] = arr;
       continue;
     }
-    const str2 = raw == null ? "" : String(raw).trim();
-    if (f.required && !str2) throw Error(`${f.label} is required.`);
-    if (str2) {
-      if (str2.length > (f.type === "Notes" ? 2400 : 300)) {
+    const str3 = raw == null ? "" : String(raw).trim();
+    if (f.required && !str3) throw Error(`${f.label} is required.`);
+    if (str3) {
+      if (str3.length > (f.type === "Notes" ? 2400 : 300)) {
         throw Error(`${f.label} is too long.`);
       }
-      if ((f.type === "Number" || f.type === "Currency") && !Number.isFinite(Number(str2))) {
+      if ((f.type === "Number" || f.type === "Currency") && !Number.isFinite(Number(str3))) {
         throw Error(`${f.label} must be a valid number.`);
       }
-      if (f.type === "Email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str2)) {
+      if (f.type === "Email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str3)) {
         throw Error(`${f.label} must be a valid email address.`);
       }
-      if (f.type === "Phone" && !/^\d{7,15}$/.test(str2.replace(/\D/g, ""))) {
+      if (f.type === "Phone" && !/^\d{7,15}$/.test(str3.replace(/\D/g, ""))) {
         throw Error(`${f.label} must be a valid phone number.`);
       }
-      if (f.type === "Dropdown" && f.options?.length && !f.options.includes(str2)) {
+      if (f.type === "Dropdown" && f.options?.length && !f.options.includes(str3)) {
         throw Error(`Choose a valid option for ${f.label}.`);
       }
     }
-    out[f.key] = str2;
+    out[f.key] = str3;
   }
   return out;
 }
 
+// server/accounts.mjs
+var secret = () => randomBytes(32).toString("base64url");
+var digest = (raw) => createHash2("sha256").update(raw).digest("hex");
+var derive = promisify2(scrypt);
+var work = (pass, salt) => derive(pass, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 67108864 });
+var email3 = (x) => external_exports.string().trim().max(220).email().parse(x).toLowerCase();
+var passPhrase = (x) => {
+  check2(
+    typeof x === "string" && x.length <= 160 && x.trim().length >= 10,
+    "Choose a password of 10\u2013160 characters."
+  );
+  return x;
+};
+var invalid = "Email or password is incorrect.";
+var hash2 = async (pass) => {
+  const salt = secret();
+  return {
+    salt,
+    hash: (await work(passPhrase(pass), salt)).toString("base64")
+  };
+};
+async function verify(row2, password) {
+  check2(typeof password === "string" && password.length <= 160, invalid);
+  const key2 = await work(password, row2?.salt || "disabled-login");
+  check2(row2 && timingSafeEqual(key2, Buffer.from(row2.hash, "base64")), invalid);
+}
+function accounts({ db, transaction }, starter = { business: "", workflows: [] }) {
+  const one = (sql, ...a) => db.prepare(sql).bind(...a).first();
+  const run2 = (sql, ...a) => db.prepare(sql).bind(...a).run();
+  const host = async () => one("SELECT * FROM access WHERE slot='owner'");
+  const user = async (id9) => one("SELECT * FROM accounts WHERE id=?", id9);
+  const member = async (id9) => one(
+    "SELECT lower(json_extract(data,'$.email')) email,business_id,json_extract(data,'$.role') role FROM records WHERE kind='member' AND id=? AND json_extract(data,'$.enabled')=1",
+    id9
+  );
+  const works = async (mail) => one("SELECT 1 AS x FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1 LIMIT 1", mail);
+  const accountFor = async (id9, mail) => {
+    const known = await one("SELECT id FROM accounts WHERE email=?", mail);
+    if (known) return known.id;
+    const old = await user(id9);
+    return !old || !await works(old.email) ? id9 : "acct_" + randomUUID();
+  };
+  const audit = (who, what) => run2(
+    "INSERT INTO actions(id,actor,what,at,state) VALUES(?,?,?,?,'saved')",
+    randomUUID(),
+    who,
+    what,
+    Date.now()
+  );
+  const principal = async (token2 = "") => {
+    const row2 = await one(
+      "SELECT a.email, a.id FROM sessions s INNER JOIN accounts a ON a.id=s.who WHERE s.digest=? AND s.expires>?",
+      digest(token2),
+      Date.now()
+    );
+    if (!row2) return null;
+    const owner = (await host())?.identity === row2.id;
+    return owner || await works(row2.email) ? { email: row2.email, userId: row2.id, owner } : null;
+  };
+  const session2 = async (id9) => {
+    const token2 = secret();
+    await run2("DELETE FROM sessions WHERE expires<=?", Date.now());
+    await run2(
+      "INSERT INTO sessions VALUES(?,?,?)",
+      digest(token2),
+      id9,
+      Date.now() + 12 * 36e5
+    );
+    return { ok: true, token: token2 };
+  };
+  const invite = async (id9, mail, code = secret()) => {
+    await run2(
+      "INSERT INTO passes VALUES(?,?,?,?) ON CONFLICT(who) DO UPDATE SET digest=excluded.digest,email=excluded.email,expires=excluded.expires",
+      id9,
+      digest(code),
+      mail,
+      Date.now() + 30 * 6e4
+    );
+    return code;
+  };
+  const recover2 = async () => {
+    const h = await host();
+    check2(h, "Run first-time setup.");
+    await audit("Server console", "Generated owner recovery code");
+    return invite(h.identity, h.email);
+  };
+  const getCode = async (code) => {
+    check2(
+      typeof code === "string" && code.length < 100,
+      "Enter the one-time code."
+    );
+    const row2 = await one(
+      "SELECT * FROM passes WHERE digest=? AND expires>?",
+      digest(code.trim()),
+      Date.now()
+    );
+    check2(row2, "Code expired or already used. Request a fresh code.");
+    return row2;
+  };
+  const execute = async (x, token2) => {
+    const a = await principal(token2);
+    if (x.action === "status")
+      return {
+        ready: !!await host(),
+        user: a,
+        business: await host() ? "" : starter.business,
+        workflowCount: await host() ? 0 : starter.workflows.length
+      };
+    if (x.action === "logout") {
+      await run2("DELETE FROM sessions WHERE digest=?", digest(token2));
+      return { ok: true, token: null };
+    }
+    if (x.action === "setup") {
+      check2(!await host(), "This business has already been set up.");
+      const mail = email3(x.email);
+      let profile;
+      try {
+        profile = businessProfile({
+          name: x.name,
+          owner: x.owner,
+          services: x.services,
+          accent: tones[0]
+        });
+      } catch (e) {
+        throw new Problem(e.message);
+      }
+      const h = await hash2(x.password);
+      return transaction(async () => {
+        check2(
+          !await host(),
+          "Setup already completed."
+        );
+        const id9 = "owner_" + randomUUID(), now = Date.now();
+        await run2(
+          "INSERT INTO accounts VALUES(?,?,?,?,?)",
+          id9,
+          mail,
+          h.hash,
+          h.salt,
+          now
+        );
+        await run2("INSERT INTO access VALUES('owner',?,?)", id9, mail);
+        await run2(
+          "INSERT INTO records(id,kind,data,updated) VALUES(?,'profile',?,?)",
+          businessId,
+          JSON.stringify({ created: now, config: profile }),
+          now
+        );
+        for (const [i, config2] of starter.workflows.entries()) {
+          await run2(
+            "INSERT INTO records(id,kind,data,updated) VALUES(?,'workflow',?,?)",
+            randomUUID(),
+            JSON.stringify({ config: config2, created: now - i }),
+            now
+          );
+        }
+        await audit(mail, "Initialised private workspace");
+        return session2(id9);
+      });
+    }
+    if (x.action === "login") {
+      const row2 = await one("SELECT * FROM accounts WHERE email=?", email3(x.email));
+      try {
+        await verify(row2, x.password);
+      } catch (e) {
+        if (row2) await audit(row2.email, "Sign-in refused: wrong password");
+        throw e;
+      }
+      check2((await user(row2.id))?.hash === row2.hash, invalid);
+      check2(
+        (await host())?.identity === row2.id || await works(row2.email),
+        invalid
+      );
+      await audit(row2.email, "Signed in");
+      return session2(row2.id);
+    }
+    if (x.action === "activate") {
+      const mail = email3(x.email);
+      const before = await getCode(x.code);
+      check2(
+        before.who !== "setup" && before.email === mail,
+        "Check the email and activation code."
+      );
+      const h = await hash2(x.password);
+      return transaction(async () => {
+        const { who } = await getCode(x.code);
+        check2(
+          (await host())?.identity === who ? (await host())?.email === mail : await works(mail),
+          "This account is disabled."
+        );
+        await run2("DELETE FROM sessions WHERE who=?", who);
+        check2(!await one("SELECT id FROM accounts WHERE email=? AND id<>?", mail, who), "Check the email and activation code.");
+        await run2(
+          "INSERT INTO accounts VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,hash=excluded.hash,salt=excluded.salt,updated=excluded.updated",
+          who,
+          mail,
+          h.hash,
+          h.salt,
+          Date.now()
+        );
+        await run2("DELETE FROM passes WHERE who=?", who);
+        await audit(mail, "Activated account and revoked earlier sessions");
+        return session2(who);
+      });
+    }
+    check2(a, "Sign in again.");
+    if (x.action === "issue") {
+      check2(
+        typeof x.id === "string",
+        "Only the business owner can invite a teammate."
+      );
+      const target = await member(x.id);
+      const manages = a.owner || target && !isBusinessAdmin(target.role) && isBusinessAdmin((await one("SELECT json_extract(data,'$.role') role FROM records WHERE kind='member' AND business_id=? AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1", target.business_id, a.email))?.role);
+      check2(manages, "Only the business owner can invite a teammate.");
+      check2(target?.email, "Enable the employee and enter their email first.");
+      const who = await accountFor(x.id, target.email);
+      check2(a.owner || !await user(who) || !await one("SELECT 1 AS x FROM records WHERE kind='member' AND business_id<>? AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1 LIMIT 1", target.business_id, target.email), "This person already signs in to another business. They can use the same password here. Only the Super Admin can reset it.");
+      await audit(a.email, "Created sign-in code for " + target.email);
+      return { code: await invite(who, target.email) };
+    }
+    if (x.action === "password") {
+      const row2 = await user(a.userId);
+      await verify(row2, x.current);
+      const h = await hash2(x.password);
+      return transaction(async () => {
+        check2(
+          await principal(token2) && (await user(row2.id))?.hash === row2.hash,
+          "Sign in again."
+        );
+        await run2(
+          "UPDATE accounts SET hash=?,salt=?,updated=? WHERE id=?",
+          h.hash,
+          h.salt,
+          Date.now(),
+          row2.id
+        );
+        await run2("DELETE FROM sessions WHERE who=?", row2.id);
+        await run2("DELETE FROM passes WHERE who=?", row2.id);
+        await audit(a.email, "Changed password and revoked earlier sessions");
+        return session2(row2.id);
+      });
+    }
+    throw new Problem("Unknown account action.");
+  };
+  return { execute, principal, recover: recover2, host };
+}
+
+// server/http.mjs
+import http from "node:http";
+import { readFile as readFile3 } from "node:fs/promises";
+import { join as join3 } from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+
+// server/businesses.mjs
+var configId = (business) => business === MAIN_WORKSPACE ? STUDIO_CONFIG_ID : STUDIO_CONFIG_ID + "_" + business;
+var profileId = (business) => business === MAIN_WORKSPACE ? businessId : businessId + "_" + business;
+var isConfigId = (id9) => String(id9).startsWith(STUDIO_CONFIG_ID) || String(id9).startsWith(businessId);
+async function businessConfig(find, business = MAIN_WORKSPACE) {
+  const own2 = await find(configId(business)), row2 = own2?.kind === "studio_config" ? own2 : business === MAIN_WORKSPACE ? null : await find(STUDIO_CONFIG_ID);
+  return { row: row2?.kind === "studio_config" ? row2 : null, config: row2?.kind === "studio_config" ? normalizeStudioConfig(row2.config) : defaultStudioConfig() };
+}
+async function membershipsOf(all, email4) {
+  const rows = await all(
+    "SELECT r.*,b.name AS business_name,b.status AS business_status FROM records r JOIN voice_workspaces b ON b.id=r.business_id WHERE r.kind='member' AND lower(r.data::jsonb->>'email')=? AND r.data::jsonb->'enabled'='true'::jsonb ORDER BY r.business_id<>'main',b.created_at,r.id",
+    email4
+  );
+  return rows.map((r) => ({ business: r.business_id, name: r.business_name, active: r.business_status === "active", member: { ...JSON.parse(r.data), id: r.id, kind: "member", rev: r.rev } }));
+}
+async function resolveBusiness({ all, one, owner, email: email4, wanted: wanted2 }) {
+  const asked = wanted2 ? external_exports.string().regex(/^[\w-]{1,100}$/).parse(wanted2) : "";
+  if (owner) {
+    if (!asked) return { business: null, member: null, memberships: [] };
+    const b = await one("SELECT id,name,status FROM voice_workspaces WHERE id=?", asked);
+    check2(b, "This business does not exist.");
+    return { business: b.id, member: null, memberships: [] };
+  }
+  const memberships = await membershipsOf(all, email4);
+  if (!memberships.length) return { business: null, member: null, memberships };
+  const open3 = memberships.filter((m2) => m2.active), m = asked ? open3.find((x) => x.business === asked) : open3[0];
+  check2(open3.length, "This business is suspended. Ask the Super Admin.");
+  check2(m, "You are not a member of this business.");
+  return { business: m.business, member: m.member, memberships };
+}
+var line = external_exports.string().trim();
+var businessSchema = external_exports.object({
+  name: line.min(2).max(80),
+  services: external_exports.array(line.min(1).max(80)).min(1).max(30),
+  accent: external_exports.enum(tones).default(tones[0]),
+  copyFrom: external_exports.string().regex(/^[\w-]{0,100}$/).default(""),
+  // Whose pipeline, fields and roles to start with. Never people, leads or credentials.
+  aivoice: external_exports.boolean().default(true)
+});
+async function createBusiness({ stmt, one, all, find, transaction, email: email4, now }, raw) {
+  const d = businessSchema.parse(raw), id9 = "ws_" + crypto.randomUUID().replaceAll("-", "");
+  check2(!await one("SELECT id FROM voice_workspaces WHERE lower(name)=lower(?)", d.name), "A business with this name exists.");
+  check2(new Set(d.services.map((s) => s.toLowerCase())).size === d.services.length, "Remove duplicate products or services.");
+  if (d.copyFrom) check2(await one("SELECT id FROM voice_workspaces WHERE id=?", d.copyFrom), "The business to copy does not exist.");
+  const base2 = d.copyFrom ? (await businessConfig(find, d.copyFrom)).config : defaultStudioConfig();
+  const config2 = normalizeStudioConfig({ ...base2, automations: [], branding: { ...defaultStudioConfig().branding, companyName: d.name, appName: base2.branding.appName }, modules: { ...base2.modules, aivoice: { ...base2.modules.aivoice, enabled: d.aivoice } } });
+  const settings2 = defaultWorkspaceSettings();
+  settings2.branding.name = d.name;
+  settings2.crm.assignment.mode = "round_robin";
+  const record2 = (rid, kind, data) => stmt("INSERT INTO records(id,kind,data,updated) VALUES(?,?,?,?)", rid, kind, JSON.stringify({ id: rid, kind, created: now, updated: now, workspace: id9, config: data }), now).run();
+  await transaction(async () => {
+    await stmt("INSERT INTO voice_workspaces(id,name,settings,created_at,updated_at) VALUES(?,?,?,?,?)", id9, d.name, JSON.stringify(settings2), now, now).run();
+    await record2(configId(id9), "studio_config", config2);
+    await record2(profileId(id9), "profile", { name: d.name, owner: (await find(profileId(MAIN_WORKSPACE)))?.config?.owner || "Super Admin", accent: d.accent, services: d.services });
+    await stmt("INSERT INTO voice_audit_logs(id,workspace_id,actor,action,target,detail,at) VALUES(?,?,?,?,?,'{}',?)", "va_" + crypto.randomUUID(), id9, email4, "Created business", d.name, now).run();
+    await stmt("INSERT INTO actions(id,actor,what,at,state,business_id) VALUES(?,?,?,?,'saved',?)", crypto.randomUUID(), email4, "Created business " + d.name, now, id9).run();
+  });
+  return id9;
+}
+async function businesses({ x, owner, stmt, one, all, find, transaction, email: email4, now }) {
+  check2(owner, "Only the Super Admin can manage businesses.");
+  if (x.action === "list") {
+    const rows = await all(
+      `SELECT b.id,b.name,b.status,b.rev,b.created_at,
+        (SELECT count(*) FROM records r WHERE r.business_id=b.id AND r.kind='lead') AS leads,
+        (SELECT count(*) FROM handovers h WHERE h.business_id=b.id AND h.status='unassigned') AS waiting,
+        (SELECT count(*) FROM voice_agents a WHERE a.workspace_id=b.id AND a.status<>'archived') AS agents
+       FROM voice_workspaces b ORDER BY b.id<>'main',lower(b.name)`
+    );
+    const people = (await all("SELECT id,business_id,data FROM records WHERE kind='member'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, business: r.business_id }));
+    return {
+      businesses: rows.map((r) => {
+        const team = people.filter((p) => p.business === r.id);
+        return { id: r.id, name: r.name, status: r.status, rev: r.rev, createdAt: Number(r.created_at), leads: Number(r.leads), waiting: Number(r.waiting), agents: Number(r.agents), people: team.filter((p) => p.enabled).length, admins: team.filter((p) => p.enabled && isBusinessAdmin(p.role)).map((p) => ({ id: p.id, name: p.name })) };
+      })
+    };
+  }
+  if (x.action === "create") return { id: await createBusiness({ stmt, one, all, find, transaction, email: email4, now }, x.data) };
+  if (x.action === "update") {
+    const b = await one("SELECT * FROM voice_workspaces WHERE id=?", external_exports.string().max(100).parse(x.id));
+    check2(b, "This business does not exist.");
+    const d = external_exports.object({ name: line.min(2).max(80).optional(), status: external_exports.enum(["active", "suspended"]).optional() }).parse(x.data);
+    check2(!(d.status === "suspended" && b.id === MAIN_WORKSPACE), "The first business cannot be deactivated.");
+    if (d.name) check2(!await one("SELECT id FROM voice_workspaces WHERE lower(name)=lower(?) AND id<>?", d.name, b.id), "A business with this name exists.");
+    await transaction(async () => {
+      const r = await stmt("UPDATE voice_workspaces SET name=?,status=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", d.name || b.name, d.status || b.status, now, b.id, x.rev ?? -1).run();
+      check2(r.meta.changes, "This changed somewhere else. Refresh and try again.");
+      if (d.status === "suspended" && b.status !== "suspended") await stmt("UPDATE voice_call_queue SET state='suspended',reason='Business deactivated',lease_token=NULL,updated_at=? WHERE workspace_id=? AND state IN ('queued','leased')", now, b.id).run();
+      await stmt("INSERT INTO actions(id,actor,what,at,state,business_id) VALUES(?,?,?,?,'saved',?)", crypto.randomUUID(), email4, d.status && d.status !== b.status ? (d.status === "active" ? "Activated business " : "Deactivated business ") + b.name : "Edited business " + (d.name || b.name), now, b.id).run();
+    });
+    return { ok: true };
+  }
+  check2(false, "Unknown business action.");
+}
+
 // server/automations.mjs
-async function rulePerson(target, { find, stmt }) {
+async function rulePerson(target, { find, stmt }, business = MAIN_WORKSPACE) {
   if (target === "me") return { id: "me" };
   if (target.includes("@")) {
     const mail = target.toLowerCase();
     if (await stmt("SELECT 1 AS x FROM access WHERE slot='owner' AND lower(email)=?", mail).first()) return { id: "me" };
-    const row2 = await stmt("SELECT id,data FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=?", mail).first();
+    const row2 = await stmt("SELECT id,data FROM records WHERE kind='member' AND business_id=? AND lower(json_extract(data,'$.email'))=?", business, mail).first();
     return row2 ? { id: row2.id, member: { ...JSON.parse(row2.data), id: row2.id, kind: "member" } } : null;
   }
   const member = /^[\w-]{1,120}$/.test(target) ? await find(target) : null;
   return member?.kind === "member" ? { id: member.id, member } : null;
 }
-async function checkRules(config2, before, db) {
+async function checkRules(config2, before, db, business = MAIN_WORKSPACE) {
   const names = pipelineOf(config2).names, out = [];
   for (const rule of config2.automations) {
     const known = (before?.automations || []).some((r) => r.id === rule.id && r.enabled === rule.enabled && r.action === rule.action && r.actionTarget === rule.actionTarget);
@@ -21822,7 +21939,7 @@ async function checkRules(config2, before, db) {
       out.push(rule);
       continue;
     }
-    const person = await rulePerson(rule.actionTarget, db);
+    const person = await rulePerson(rule.actionTarget, db, business);
     if (!person) return { problem: `Rule \u201C${rule.name}\u201D: nobody in the team matches \u201C${rule.actionTarget}\u201D. Use the sign-in e-mail of a team member.` };
     out.push({ ...rule, actionTarget: person.id });
   }
@@ -21833,151 +21950,146 @@ async function runAutomations({
   record: record2,
   previous,
   actorEmail,
+  actorId = "",
   now,
   find,
   insert,
   update,
-  stmt
+  stmt,
+  transaction = (fn) => fn()
 }) {
   if (!record2 || !trigger2) return [];
-  const cfgRow = await find(STUDIO_CONFIG_ID);
-  const cfg = cfgRow?.kind === "studio_config" ? cfgRow.config : defaultStudioConfig();
+  const business = workspaceOf(record2), place2 = business === MAIN_WORKSPACE ? {} : { workspace: business };
+  const { config: cfg, row: cfgRow } = await businessConfig(find, business), inherited = workspaceOf(cfgRow) !== business;
   const rules = Array.isArray(cfg.automations) ? cfg.automations : [];
   const notifPrefs = cfg.notifications || {};
   const pipeline = pipelineOf(cfg);
   const executed = [];
   const createdRecords = [];
-  if (trigger2 === "lead_created" && notifPrefs.leadAssigned && record2.owner && record2.owner !== "me") {
-    const nRec = {
-      id: "notif_" + crypto.randomUUID(),
-      kind: "notification",
-      recipient: record2.owner,
-      title: "New lead assigned",
-      body: `${record2.name} (${record2.service}) was assigned to you.`,
-      linkKind: "lead",
-      linkId: record2.id,
-      read: false,
-      created: now
-    };
-    await insert(nRec).run();
-    createdRecords.push({ ...nRec, rev: 1 });
-  } else if (trigger2 === "stage_changed" && notifPrefs.stageChanged && record2.owner && record2.owner !== "me" && previous?.stage !== record2.stage) {
-    const nRec = {
-      id: "notif_" + crypto.randomUUID(),
-      kind: "notification",
-      recipient: record2.owner,
-      title: "Lead stage updated",
-      body: `${record2.name} moved from ${previous?.stage || "New"} to ${record2.stage}.`,
-      linkKind: "lead",
-      linkId: record2.id,
-      read: false,
-      created: now
-    };
-    await insert(nRec).run();
-    createdRecords.push({ ...nRec, rev: 1 });
-  }
+  const rev2 = record2.eventRev || record2.rev || 1;
+  const tell = async (what, recipient, title, body3) => {
+    if (!recipient || recipient === "me" || trigger2.endsWith("assigned") && recipient === actorId) return;
+    const row2 = { id: `notif_${what}_${record2.id}_${rev2}`.slice(0, 100), kind: "notification", recipient, title, body: body3, linkKind: "lead", linkId: record2.kind === "lead" ? record2.id : record2.lead || "", read: false, created: now, ...place2 };
+    if (await find(row2.id)) return;
+    await insert(row2).run();
+    createdRecords.push({ ...row2, rev: 1 });
+  };
+  if (record2.kind === "lead" && ["lead_created", "lead_assigned"].includes(trigger2) && notifPrefs.leadAssigned) await tell("lead", record2.owner, "New lead assigned", `${record2.name} (${record2.service}) was assigned to you.`);
+  if (trigger2 === "task_assigned" && notifPrefs.taskAssigned) await tell("task", record2.owner, "New task for you", record2.title);
+  if (trigger2 === "stage_changed" && notifPrefs.stageChanged && previous?.stage !== record2.stage) await tell("stage", record2.owner, "Lead stage updated", `${record2.name} moved from ${previous?.stage || "New"} to ${record2.stage}.`);
   for (const rule of rules) {
     if (!rule?.enabled || rule.trigger !== trigger2) continue;
     if (rule.conditionStage && record2.stage !== rule.conditionStage) continue;
     if (rule.conditionService && record2.service !== rule.conditionService) continue;
-    const rev = record2.rev || 1;
-    const dedupeKey = `${rule.id}:${record2.id}:${trigger2}:${trigger2 === "task_overdue" ? "once" : rev}`;
+    const dedupeKey = `${rule.id}:${record2.id}:${trigger2}:${trigger2 === "task_overdue" ? "once" : rev2}`;
     const runId = "run_" + crypto.randomUUID();
     let detail = "";
     let status = "ok";
     try {
-      const res = await stmt(
-        "INSERT OR IGNORE INTO automation_runs(id,rule_id,record_id,dedupe_key,status,detail,executed_at) VALUES(?,?,?,?,?,?,?)",
-        runId,
-        rule.id,
-        record2.id,
-        dedupeKey,
-        "running",
-        "",
-        now
-      ).run();
-      if (!res?.meta?.changes) continue;
-      let who = "";
-      if (rule.actionTarget && rule.action !== "set_stage") {
-        const person = await rulePerson(rule.actionTarget, { find, stmt });
-        if (!person) throw Error(`Nobody in the team matches \u201C${rule.actionTarget}\u201D. Edit or remove this rule.`);
-        if (person.member && workspaceOf(person.member) !== workspaceOf(record2)) {
-          await stmt("DELETE FROM automation_runs WHERE id=?", runId).run();
-          continue;
+      await transaction(async () => {
+        const res = await stmt(
+          "INSERT OR IGNORE INTO automation_runs(id,rule_id,record_id,dedupe_key,status,detail,executed_at,business_id) VALUES(?,?,?,?,?,?,?,?)",
+          runId,
+          rule.id,
+          record2.id,
+          dedupeKey,
+          "running",
+          "",
+          now,
+          business
+        ).run();
+        if (!res?.meta?.changes) return;
+        const current = record2.kind === "lead" ? await find(record2.id) || record2 : record2;
+        let who = "";
+        if (rule.actionTarget && rule.action !== "set_stage") {
+          const person = await rulePerson(rule.actionTarget, { find, stmt }, business);
+          if (!person && inherited) {
+            await stmt("DELETE FROM automation_runs WHERE id=?", runId).run();
+            return;
+          }
+          if (!person) throw Error(`Nobody in the team matches \u201C${rule.actionTarget}\u201D. Edit or remove this rule.`);
+          who = person.id;
         }
-        who = person.id;
-      }
-      if (["create_task", "ai_call"].includes(rule.action) && (record2.kind === "lead" || record2.lead)) {
-        const leadId = record2.kind === "lead" ? record2.id : record2.lead;
-        const ownerId = who || record2.owner || "me";
-        const due = now + Math.max(1, Number(rule.delayMinutes) || 60) * 6e4;
-        const tRec = {
-          id: "task_" + crypto.randomUUID(),
-          kind: "task",
-          title: rule.actionText || `${rule.action === "ai_call" ? "AI call" : "Follow up"}: ${record2.name || "Lead"}`,
-          ...rule.action === "ai_call" ? { aiCall: true } : {},
-          due,
-          done: false,
-          lead: leadId,
-          owner: ownerId,
-          created: now,
-          updated: now,
-          ...record2.workspace ? { workspace: record2.workspace } : {}
-        };
-        await insert(tRec).run();
-        createdRecords.push({ ...tRec, rev: 1 });
-        detail = `Created task for ${ownerId}`;
-      } else if (rule.action === "assign_owner" && record2.kind === "lead" && who) {
-        if (record2.owner !== who) {
-          await update({ ...record2, owner: who, updated: now }).run();
-          detail = `Assigned owner to ${who}`;
-        } else {
-          detail = "Owner already matched";
-        }
-      } else if (rule.action === "set_stage" && record2.kind === "lead" && rule.actionTarget) {
-        if (!pipeline.names.includes(rule.actionTarget)) throw Error(`There is no stage called \u201C${rule.actionTarget}\u201D. Edit or remove this rule.`);
-        if (record2.stage !== rule.actionTarget) {
-          await update({
-            ...record2,
-            stage: rule.actionTarget,
-            wonAt: pipeline.isWon(rule.actionTarget) ? record2.wonAt || now : null,
-            stageHistory: [...(record2.stageHistory || []).slice(-49), { from: record2.stage, to: rule.actionTarget, at: now, by: "automation", byName: "Rule: " + rule.name }],
-            updated: now
+        if (["create_task", "ai_call"].includes(rule.action) && (record2.kind === "lead" || record2.lead)) {
+          const leadId = record2.kind === "lead" ? record2.id : record2.lead;
+          const ownerId = who || record2.owner || "me";
+          const due = now + Math.max(1, Number(rule.delayMinutes) || 60) * 6e4;
+          const tRec = {
+            id: "task_" + crypto.randomUUID(),
+            kind: "task",
+            title: rule.actionText || `${rule.action === "ai_call" ? "AI call" : "Follow up"}: ${record2.name || "Lead"}`,
+            ...rule.action === "ai_call" ? { aiCall: true } : {},
+            due,
+            done: false,
+            lead: leadId,
+            owner: ownerId,
+            created: now,
+            updated: now,
+            ...record2.workspace ? { workspace: record2.workspace } : {}
+          };
+          await insert(tRec).run();
+          createdRecords.push({ ...tRec, rev: 1 });
+          detail = `Created task for ${ownerId}`;
+        } else if (rule.action === "assign_owner" && record2.kind === "lead" && who) {
+          if (current.owner !== who) {
+            if (!(await update({ ...current, owner: who, updated: now }).run()).meta?.changes) throw Error("The lead was being edited.");
+            detail = `Assigned owner to ${who}`;
+          } else {
+            detail = "Owner already matched";
+          }
+        } else if (rule.action === "set_stage" && record2.kind === "lead" && rule.actionTarget) {
+          if (!pipeline.names.includes(rule.actionTarget)) throw Error(`There is no stage called \u201C${rule.actionTarget}\u201D. Edit or remove this rule.`);
+          if (current.stage !== rule.actionTarget) {
+            const missing = (cfg.pipelines[0].stages.find((x) => x.name === rule.actionTarget)?.requiredFields || []).filter((f) => !String(current.custom?.[f] ?? current[f] ?? "").trim());
+            if (missing.length) throw Error(`Stage ${rule.actionTarget} needs: ${missing.join(", ")}.`);
+            if (!(await update({
+              ...current,
+              stage: rule.actionTarget,
+              wonAt: pipeline.isWon(rule.actionTarget) ? current.wonAt || now : null,
+              stageHistory: [...(current.stageHistory || []).slice(-49), { from: current.stage, to: rule.actionTarget, at: now, by: "automation", byName: "Rule: " + rule.name }],
+              updated: now
+            }).run()).meta?.changes) throw Error("The lead was being edited.");
+            detail = `Updated stage to ${rule.actionTarget}`;
+          } else {
+            detail = "Stage already matched";
+          }
+        } else if (rule.action === "send_notification") {
+          const recipient = who || record2.owner || "me";
+          await insert({
+            id: "notif_" + crypto.randomUUID(),
+            kind: "notification",
+            recipient,
+            title: rule.name || "Automation alert",
+            body: rule.actionText || `Rule triggered for ${record2.name || record2.id} by ${actorEmail}.`,
+            linkKind: record2.kind,
+            linkId: record2.id,
+            read: false,
+            created: now,
+            ...place2
           }).run();
-          detail = `Updated stage to ${rule.actionTarget}`;
-        } else {
-          detail = "Stage already matched";
+          detail = `Notified ${recipient}`;
         }
-      } else if (rule.action === "send_notification") {
-        const recipient = who || record2.owner || "me";
-        await insert({
-          id: "notif_" + crypto.randomUUID(),
-          kind: "notification",
-          recipient,
-          title: rule.name || "Automation alert",
-          body: rule.actionText || `Rule triggered for ${record2.name || record2.id} by ${actorEmail}.`,
-          linkKind: record2.kind,
-          linkId: record2.id,
-          read: false,
-          created: now
-        }).run();
-        detail = `Notified ${recipient}`;
-      }
-      await stmt(
-        "UPDATE automation_runs SET status=?, detail=? WHERE id=?",
-        status,
-        detail,
-        runId
-      ).run();
-      executed.push({ id: runId, ruleId: rule.id, status, detail });
+        await stmt(
+          "UPDATE automation_runs SET status=?, detail=? WHERE id=?",
+          status,
+          detail,
+          runId
+        ).run();
+        executed.push({ id: runId, ruleId: rule.id, status, detail });
+      });
     } catch (err) {
       status = "error";
       detail = String(err?.message || "Automation error").slice(0, 200);
       await stmt(
-        "UPDATE automation_runs SET status=?, detail=? WHERE id=?",
+        "INSERT INTO automation_runs(id,rule_id,record_id,dedupe_key,status,detail,executed_at,business_id) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT (dedupe_key) DO UPDATE SET status=excluded.status,detail=excluded.detail",
+        runId,
+        rule.id,
+        record2.id,
+        dedupeKey,
         status,
         detail,
-        runId
+        now,
+        business
       ).run();
       executed.push({ id: runId, ruleId: rule.id, status, detail });
     }
@@ -21997,6 +22109,8 @@ async function studio({
   x,
   db,
   owner,
+  admin,
+  home,
   find,
   insert,
   update,
@@ -22011,13 +22125,13 @@ async function studio({
     "Choose a workflow or record."
   );
   const design = r.kind !== "workitem";
-  check2(!design || owner, "Only the owner can edit workflow designs.");
+  check2(!design || (r.kind === "blueprint" ? owner : admin), "Only the owner can edit workflow designs.");
   check2(
-    r.kind === "profile" === (r.id === businessId),
+    r.kind === "profile" === (r.id === profileId(home)),
     "Invalid workspace profile."
   );
   check2(
-    r.kind === "studio_config" === (r.id === STUDIO_CONFIG_ID),
+    r.kind === "studio_config" === (r.id === configId(home)),
     "Invalid configuration studio record."
   );
   const old = await find(r.id);
@@ -22038,11 +22152,12 @@ async function studio({
     updated: now
   };
   if (old) row2.rev = old.rev;
+  if (design && r.kind !== "blueprint" && home !== MAIN_WORKSPACE) row2.workspace = home;
   if (r.kind === "profile") {
     row2.config = valid(businessProfile, r.config);
   } else if (r.kind === "studio_config") {
     row2.config = normalizeStudioConfig(r.config);
-    const { problem, automations } = await checkRules(row2.config, old?.config, { find, stmt });
+    const { problem, automations } = await checkRules(row2.config, old?.config, { find, stmt }, home);
     check2(!problem, problem);
     row2.config.automations = automations;
   } else if (design) {
@@ -22433,19 +22548,21 @@ function tryJson(text2) {
     return null;
   }
 }
-async function handleAi({ x, env, all, find, gate, audit, now, owner, studioConfig }) {
+var about = async (all, gate, lead, kind) => (await all("SELECT * FROM records WHERE kind=? AND json_extract(data,'$.lead')=? ORDER BY updated", kind, lead.id)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.visible);
+async function handleAi({ x, env, all, find, gate, audit, now, owner, studioConfig, within = { sql: "", values: [] } }) {
   const pipeline = pipelineOf(studioConfig);
   const { action } = x;
+  check2(studioConfig.modules?.ai?.enabled !== false, "The AI assistant is switched off.");
   const aiConfigured = Boolean(
     env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN || env.OPENAI_API_KEY
   );
   if (action === "summarize_lead") {
     const lead = await find(x.leadId);
     check2(lead?.kind === "lead" && gate.visible(lead), "Lead not found or outside your access.");
-    const notes = (await all("SELECT * FROM records WHERE kind='note'")).map((r) => JSON.parse(r.data)).filter((n) => n.lead === lead.id);
-    const msgs = (await all("SELECT * FROM records WHERE kind='msg'")).map((r) => JSON.parse(r.data)).filter((m) => m.lead === lead.id);
-    const calls = (await all("SELECT * FROM records WHERE kind='call'")).map((r) => JSON.parse(r.data)).filter((c) => c.lead === lead.id);
-    const tasks = (await all("SELECT * FROM records WHERE kind='task'")).map((r) => JSON.parse(r.data)).filter((t) => t.lead === lead.id && !t.done);
+    const notes = await about(all, gate, lead, "note");
+    const msgs = await about(all, gate, lead, "msg");
+    const calls = await about(all, gate, lead, "call");
+    const tasks = (await about(all, gate, lead, "task")).filter((t) => !t.done);
     if (!aiConfigured) {
       return {
         source: "context",
@@ -22479,8 +22596,8 @@ async function handleAi({ x, env, all, find, gate, audit, now, owner, studioConf
   if (action === "suggest_followup") {
     const lead = await find(x.leadId);
     check2(lead?.kind === "lead" && gate.visible(lead), "Lead not found or outside your access.");
-    const msgs = (await all("SELECT * FROM records WHERE kind='msg'")).map((r) => JSON.parse(r.data)).filter((m) => m.lead === lead.id);
-    const notes = (await all("SELECT * FROM records WHERE kind='note'")).map((r) => JSON.parse(r.data)).filter((n) => n.lead === lead.id);
+    const msgs = await about(all, gate, lead, "msg");
+    const notes = await about(all, gate, lead, "note");
     if (!aiConfigured) {
       return {
         source: "context",
@@ -22506,6 +22623,7 @@ async function handleAi({ x, env, all, find, gate, audit, now, owner, studioConf
     return { source: "ai", suggestion: parsed.data };
   }
   if (action === "translate_transcript") {
+    check2(gate.can("calls", "transcript"), "Your access does not include call transcripts.");
     const text2 = String(x.transcript || "").trim();
     const targetLanguage = String(x.targetLanguage || "English").trim().slice(0, 32);
     check2(text2.length > 0 && text2.length <= 12e3, "Provide a valid transcript to translate.");
@@ -22520,12 +22638,12 @@ async function handleAi({ x, env, all, find, gate, audit, now, owner, studioConf
   }
   if (action === "employee_insights") {
     check2(owner || gate.access.scope === "all", "Manager or owner access required for team performance insights.");
-    const leads = (await all("SELECT * FROM records WHERE kind='lead'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
-    const tasks = (await all("SELECT * FROM records WHERE kind='task'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
-    const calls = (await all("SELECT * FROM records WHERE kind='call'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
-    const members2 = (await all("SELECT * FROM records WHERE kind='member'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const leads2 = (await all("SELECT * FROM records WHERE kind='lead'" + within.sql, ...within.values)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const tasks = (await all("SELECT * FROM records WHERE kind='task'" + within.sql, ...within.values)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const calls = (await all("SELECT * FROM records WHERE kind='call'" + within.sql, ...within.values)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const members2 = (await all("SELECT * FROM records WHERE kind='member'" + within.sql, ...within.values)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
     const metrics = members2.map((m) => {
-      const mLeads = leads.filter((l) => l.owner === m.id);
+      const mLeads = leads2.filter((l) => l.owner === m.id);
       const won = mLeads.filter((l) => pipeline.isWon(l.stage)).length;
       const mTasks = tasks.filter((t) => t.owner === m.id);
       const doneTasks = mTasks.filter((t) => t.done).length;
@@ -22748,17 +22866,17 @@ var exotel = {
     const status = toStatus(b.Status);
     return { id: b.CallSid, reference: b.CustomField, key: [event || "status", b.Status, b.DateUpdated].join(":"), status: event === "answered" ? "in_progress" : status, final: event !== "answered" && finalStatus(status), seconds: +b.ConversationDuration || 0, recordingUrl: b.RecordingUrl || null };
   },
-  async lookup({ config: config2, secret: secret2, id: id6 }) {
-    const r = (await exotelRequest(config2, secret2, "Calls/" + encodeURIComponent(id6) + ".json?details=true")).Call;
-    if (r?.Sid !== id6) throw new Rejected("Exotel returned a different call.");
+  async lookup({ config: config2, secret: secret2, id: id9 }) {
+    const r = (await exotelRequest(config2, secret2, "Calls/" + encodeURIComponent(id9) + ".json?details=true")).Call;
+    if (r?.Sid !== id9) throw new Rejected("Exotel returned a different call.");
     const status = toStatus(r.Status);
     return { status, final: finalStatus(status), seconds: Number(r.Details?.ConversationDuration ?? r.Duration) || 0, costMinor: minor(r.Price), recordingUrl: r.PreSignedRecordingUrl || r.RecordingUrl || null };
   },
-  async hangup({ config: config2, secret: secret2, id: id6 }) {
-    const legs = await exotelRequest(config2, secret2, "Calls/" + encodeURIComponent(id6) + "/ActiveLegs");
+  async hangup({ config: config2, secret: secret2, id: id9 }) {
+    const legs = await exotelRequest(config2, secret2, "Calls/" + encodeURIComponent(id9) + "/ActiveLegs");
     const list2 = [legs.Legs || legs.legs || legs.ActiveLegs || []].flat(2).map((l) => l.Sid || l.LegSid || l.leg_sid).filter(Boolean);
     if (!list2.length) throw new Rejected("Exotel shows no active call.");
-    for (const leg of list2) await exotelRequest(config2, secret2, `Calls/${encodeURIComponent(id6)}/Legs/${encodeURIComponent(leg)}`, { Action: "hangup" }, "PUT");
+    for (const leg of list2) await exotelRequest(config2, secret2, `Calls/${encodeURIComponent(id9)}/Legs/${encodeURIComponent(leg)}`, { Action: "hangup" }, "PUT");
   }
 };
 var twilioUrl = (c, path) => `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(c.sid)}${path}`;
@@ -22801,13 +22919,13 @@ var twilio = {
     const status = toStatus(b.CallStatus);
     return { id: b.CallSid, key: [b.CallStatus || b.RecordingStatus, b.SequenceNumber, b.RecordingSid].join(":"), status, final: finalStatus(status), seconds: +b.CallDuration || 0, recordingUrl: b.RecordingUrl ? b.RecordingUrl + ".mp3" : null, from: b.From, to: b.To, inbound: b.Direction === "inbound" };
   },
-  async lookup({ config: config2, secret: secret2, id: id6 }) {
-    const r = await twilioCall(config2, secret2, "/Calls/" + encodeURIComponent(id6) + ".json");
+  async lookup({ config: config2, secret: secret2, id: id9 }) {
+    const r = await twilioCall(config2, secret2, "/Calls/" + encodeURIComponent(id9) + ".json");
     const status = toStatus(r.status);
     return { status, final: finalStatus(status), seconds: +r.duration || 0, costMinor: r.price_unit === "INR" ? minor(r.price) : null };
   },
-  hangup: ({ config: config2, secret: secret2, id: id6 }) => twilioCall(config2, secret2, "/Calls/" + encodeURIComponent(id6) + ".json", { Status: "completed" }),
-  transfer: ({ config: config2, secret: secret2, id: id6, to, from }) => twilioCall(config2, secret2, "/Calls/" + encodeURIComponent(id6) + ".json", { Twiml: `<Response><Dial callerId="${xml(from)}"><Number>${xml(e1643(to))}</Number></Dial></Response>` }),
+  hangup: ({ config: config2, secret: secret2, id: id9 }) => twilioCall(config2, secret2, "/Calls/" + encodeURIComponent(id9) + ".json", { Status: "completed" }),
+  transfer: ({ config: config2, secret: secret2, id: id9, to, from }) => twilioCall(config2, secret2, "/Calls/" + encodeURIComponent(id9) + ".json", { Twiml: `<Response><Dial callerId="${xml(from)}"><Number>${xml(e1643(to))}</Number></Dial></Response>` }),
   answer: ({ mediaUrl: mediaUrl2, message: message2 }) => XML_HEAD + `<Response>${mediaUrl2 ? twilioStream(mediaUrl2) : `<Say>${xml(message2)}</Say><Hangup/>`}</Response>`,
   recordingAuth: ({ config: config2, secret: secret2 }) => basic(config2.sid, secret2.token)
 };
@@ -22815,9 +22933,9 @@ var plivoRequest = async (c, s, path, body3, method) => {
   const r = await call(`https://api.plivo.com/v1/Account/${encodeURIComponent(c.id)}/${path}`, { method: method || (body3 ? "POST" : "GET"), headers: { Authorization: basic(c.id, s.token), ...body3 ? { "Content-Type": "application/json" } : {} }, body: body3 ? JSON.stringify(body3) : void 0 });
   return r.status === 204 ? {} : r.json();
 };
-var plivoId = (id6) => {
-  if (!/^[a-zA-Z0-9-]{8,80}$/.test(id6 || "")) throw new Rejected("The call has no Plivo identifier.");
-  return id6;
+var plivoId = (id9) => {
+  if (!/^[a-zA-Z0-9-]{8,80}$/.test(id9 || "")) throw new Rejected("The call has no Plivo identifier.");
+  return id9;
 };
 function plivoSignature(token2, method, rawUrl, params, nonce) {
   const u = new URL(rawUrl);
@@ -22842,8 +22960,8 @@ var plivo = {
   },
   async place({ config: config2, secret: secret2, to, from, hookUrl, answerUrl, seconds, ring }) {
     const r = await plivoRequest(config2, secret2, "Call/", { from: from.replace(/\D/g, ""), to: e1643(to).slice(1), answer_url: answerUrl, answer_method: "POST", ring_url: hookUrl, hangup_url: hookUrl, time_limit: seconds, ring_timeout: ring });
-    const id6 = [r.request_uuid].flat()[0];
-    return /^[a-zA-Z0-9-]{8,80}$/.test(id6 || "") ? id6 : null;
+    const id9 = [r.request_uuid].flat()[0];
+    return /^[a-zA-Z0-9-]{8,80}$/.test(id9 || "") ? id9 : null;
   },
   verify: ({ secret: secret2, method, url: url3, params, headers }) => {
     const nonce = headers["x-plivo-signature-v3-nonce"];
@@ -22855,13 +22973,13 @@ var plivo = {
     const status = toStatus(b.CallStatus);
     return { id: b.CallUUID, alternate: b.RequestUUID, key: [b.Event, b.CallStatus].join(":"), status, final: finalStatus(status), seconds: +b.Duration || 0, from: b.From, to: b.To, inbound: b.Direction === "inbound" };
   },
-  async lookup({ config: config2, secret: secret2, id: id6 }) {
-    const r = await plivoRequest(config2, secret2, "Call/" + plivoId(id6) + "/");
+  async lookup({ config: config2, secret: secret2, id: id9 }) {
+    const r = await plivoRequest(config2, secret2, "Call/" + plivoId(id9) + "/");
     const status = toStatus(r.call_state || (r.end_time ? "completed" : ""));
     return { status, final: !!r.end_time, seconds: +r.call_duration || 0, costMinor: null };
   },
-  hangup: ({ config: config2, secret: secret2, id: id6 }) => plivoRequest(config2, secret2, "Call/" + plivoId(id6) + "/", void 0, "DELETE"),
-  transfer: ({ config: config2, secret: secret2, id: id6, transferUrl }) => plivoRequest(config2, secret2, "Call/" + plivoId(id6) + "/", { legs: "aleg", aleg_url: transferUrl, aleg_method: "POST" }),
+  hangup: ({ config: config2, secret: secret2, id: id9 }) => plivoRequest(config2, secret2, "Call/" + plivoId(id9) + "/", void 0, "DELETE"),
+  transfer: ({ config: config2, secret: secret2, id: id9, transferUrl }) => plivoRequest(config2, secret2, "Call/" + plivoId(id9) + "/", { legs: "aleg", aleg_url: transferUrl, aleg_method: "POST" }),
   answer: ({ mediaUrl: mediaUrl2, message: message2, dial, from }) => XML_HEAD + `<Response>${dial ? `<Dial callerId="${xml(from)}"><Number>${xml(e1643(dial).slice(1))}</Number></Dial>` : mediaUrl2 ? plivoStream(mediaUrl2) : `<Speak>${xml(message2)}</Speak><Hangup/>`}</Response>`
 };
 var pbxNote = "Needs the dial plan from docs/VOICE-TELEPHONY-GUIDE.md and an authorised trunk from a licensed operator.";
@@ -22887,23 +23005,23 @@ var asterisk = {
     return "Asterisk " + String(r.system?.version || "reached").slice(0, 40) + ".";
   },
   async place({ config: config2, secret: secret2, to, from, callId, hookUrl, mediaUrl: mediaUrl2, seconds, ring, trunk }) {
-    const id6 = "pv-" + callId;
-    const r = (await asteriskRequest(config2, secret2, "channels?channelId=" + encodeURIComponent(id6), {
+    const id9 = "pv-" + callId;
+    const r = (await asteriskRequest(config2, secret2, "channels?channelId=" + encodeURIComponent(id9), {
       method: "POST",
       body: JSON.stringify({ endpoint: endpoint(config2, to, trunk), context: config2.context, extension: "s", priority: 1, callerId: from, timeout: ring, variables: { PRIORITY_CALL_ID: callId, PRIORITY_STATUS_URL: hookUrl, PRIORITY_MEDIA_TOKEN: mediaUrl2.split("/").at(-1), "TIMEOUT(absolute)": String(seconds) } })
     })).json();
-    return r.id === id6 ? id6 : null;
+    return r.id === id9 ? id9 : null;
   },
   verify: () => true,
   parse: (b) => pbxEvent(b),
   // The dial plan reads "call,token" with CURL() and passes both to the WebSocket channel. Empty means nobody answers.
   answer: ({ mediaUrl: mediaUrl2 }) => mediaUrl2 ? mediaUrl2.split("/").slice(-2).join(",") : "",
   answerType: "text/plain; charset=utf-8",
-  lookup: ({ config: config2, secret: secret2, id: id6, call: call2 }) => asteriskRequest(config2, secret2, "channels/" + encodeURIComponent(id6)).then(() => ({ final: false }), (e) => {
+  lookup: ({ config: config2, secret: secret2, id: id9, call: call2 }) => asteriskRequest(config2, secret2, "channels/" + encodeURIComponent(id9)).then(() => ({ final: false }), (e) => {
     if (e.status === 404) return gone(call2);
     throw e;
   }),
-  hangup: ({ config: config2, secret: secret2, id: id6 }) => asteriskRequest(config2, secret2, "channels/" + encodeURIComponent(id6) + "?reason=normal", { method: "DELETE" })
+  hangup: ({ config: config2, secret: secret2, id: id9 }) => asteriskRequest(config2, secret2, "channels/" + encodeURIComponent(id9) + "?reason=normal", { method: "DELETE" })
 };
 var gone = (call2) => ({ final: true, status: call2.answered_at ? "completed" : "no_answer", seconds: call2.answered_at ? Math.max(0, Math.round((call2.updated_at - call2.answered_at) / 1e3)) : 0, costMinor: null });
 var pbxEvent = (b) => {
@@ -22931,25 +23049,25 @@ var freeswitch = {
     return "FreeSWITCH reached.";
   },
   async place({ config: config2, secret: secret2, to, from, callId, hookUrl, mediaUrl: mediaUrl2, seconds, ring, trunk }) {
-    const id6 = crypto.randomUUID();
+    const id9 = crypto.randomUUID();
     const quote2 = (v) => "'" + String(v).replace(/['{},\s]/g, "") + "'";
-    const vars = `origination_uuid=${id6},originate_timeout=${Number(ring)},origination_caller_id_number=${quote2(from)},priority_call_id=${quote2(callId)},priority_status_url=${quote2(hookUrl)},priority_media_url=${quote2(mediaUrl2)},execute_on_answer=${quote2("sched_hangup+" + Number(seconds))}`;
+    const vars = `origination_uuid=${id9},originate_timeout=${Number(ring)},origination_caller_id_number=${quote2(from)},priority_call_id=${quote2(callId)},priority_status_url=${quote2(hookUrl)},priority_media_url=${quote2(mediaUrl2)},execute_on_answer=${quote2("sched_hangup+" + Number(seconds))}`;
     const r = await freeswitchRequest(config2, secret2, "originate", `{${vars}}sofia/gateway/${trunk || config2.trunk}/${String(to).replace(/\D/g, "")} ${config2.extension} XML default`);
     if (/-ERR/.test(r)) throw new Rejected("FreeSWITCH refused the call.");
-    return /\+OK/.test(r) ? id6 : null;
+    return /\+OK/.test(r) ? id9 : null;
   },
   verify: () => true,
   parse: (b) => pbxEvent(b),
   answer: ({ mediaUrl: mediaUrl2 }) => mediaUrl2 || "",
-  async lookup({ config: config2, secret: secret2, id: id6, call: call2 }) {
-    const r = await freeswitchRequest(config2, secret2, "uuid_exists", id6);
+  async lookup({ config: config2, secret: secret2, id: id9, call: call2 }) {
+    const r = await freeswitchRequest(config2, secret2, "uuid_exists", id9);
     if (r === "false") return gone(call2);
     if (r !== "true") throw new Rejected("FreeSWITCH did not report the call.");
     return { final: false };
   },
   answerType: "text/plain; charset=utf-8",
-  async hangup({ config: config2, secret: secret2, id: id6 }) {
-    const r = await freeswitchRequest(config2, secret2, "uuid_kill", id6);
+  async hangup({ config: config2, secret: secret2, id: id9 }) {
+    const r = await freeswitchRequest(config2, secret2, "uuid_kill", id9);
     if (/-ERR/.test(r)) throw new Rejected("FreeSWITCH could not end the call.");
   }
 };
@@ -23212,12 +23330,12 @@ function readWav(b) {
   check2(b.length > 44 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WAVE", "The speech server did not return WAV audio.");
   let i = 12, rate = 0, ok = false;
   while (i + 8 <= b.length) {
-    const id6 = b.toString("latin1", i, i + 4), size2 = b.readUInt32LE(i + 4);
-    if (id6 === "fmt ") {
+    const id9 = b.toString("latin1", i, i + 4), size2 = b.readUInt32LE(i + 4);
+    if (id9 === "fmt ") {
       ok = b.readUInt16LE(i + 8) === 1 && b.readUInt16LE(i + 10) === 1 && b.readUInt16LE(i + 22) === 16;
       rate = b.readUInt32LE(i + 12);
     }
-    if (id6 === "data") {
+    if (id9 === "data") {
       check2(ok && rate >= 8e3 && rate <= 48e3, "Use 16-bit mono PCM WAV audio.");
       return { pcm: b.subarray(i + 8, Math.min(b.length, i + 8 + size2)), rate };
     }
@@ -23228,8 +23346,8 @@ function readWav(b) {
 var aiCatalogue = () => Object.entries(aiAdapters).flatMap(([kind, list2]) => Object.entries(list2).map(([type, a]) => ({ kind, type, label: a.label, paid: a.paid, fields: a.fields, note: a.note || "", live: !!a.live, batch: !!a.batch, languages: a.languages || null, contract: 1 })));
 
 // app/voice-vocabulary.mjs
-var list = (kind, text2) => text2.trim().split("\n").map((line3) => {
-  const [name, spoken2] = line3.split("=").map((x) => x.trim());
+var list = (kind, text2) => text2.trim().split("\n").map((line4) => {
+  const [name, spoken2] = line4.split("=").map((x) => x.trim());
   return { kind, name, say: spoken2.split("/").map((x) => x.trim()) };
 });
 var VOCABULARY = [
@@ -23725,17 +23843,17 @@ function budgets(turns) {
       if (!numbers(s.text).some((n) => n >= 100)) continue;
     }
     const answers = budgetWord.test(plain(s.asked));
-    for (const line3 of sentences(s.text)) {
-      const parts = clauses(line3).map((c2) => ({ c: c2, a: amount(c2) })).filter((x) => x.a), cue = budgetWord.test(line3), kept = [];
+    for (const line4 of sentences(s.text)) {
+      const parts = clauses(line4).map((c2) => ({ c: c2, a: amount(c2) })).filter((x) => x.a), cue = budgetWord.test(line4), kept = [];
       for (const { c: c2, a: a2 } of parts) {
         if (denies.test(c2) && !limit.test(c2)) out.push({ ...a2, kind: "denied", turn: s.turn });
-        else if (!cue && (otherMoney.test(c2) || counts.test(c2) || QUESTION.test(line3))) continue;
+        else if (!cue && (otherMoney.test(c2) || counts.test(c2) || QUESTION.test(line4))) continue;
         else kept.push({ c: c2, a: a2 });
       }
       if (!kept.length) continue;
-      const { c, a } = kept.at(-1), many = a.several || kept.length > 1 && !corrects.test(line3) && !parts.some((x) => !kept.includes(x));
-      const clear = cue && !(QUESTION.test(line3) && !wants.test(line3)) || answers && !QUESTION.test(line3);
-      if (clear || cue || rupees.test(line3) || a.values.every((n) => n >= 1e3)) out.push({ ...a, kind: clear && !many ? "stated" : "unclear", approx: hedges.test(line3) || !!a.range || limit.test(line3), per: per(line3), turn: s.turn, excerpt: quote({ text: s.text }), source: "customer\u2019s words", c });
+      const { c, a } = kept.at(-1), many = a.several || kept.length > 1 && !corrects.test(line4) && !parts.some((x) => !kept.includes(x));
+      const clear = cue && !(QUESTION.test(line4) && !wants.test(line4)) || answers && !QUESTION.test(line4);
+      if (clear || cue || rupees.test(line4) || a.values.every((n) => n >= 1e3)) out.push({ ...a, kind: clear && !many ? "stated" : "unclear", approx: hedges.test(line4) || !!a.range || limit.test(line4), per: per(line4), turn: s.turn, excerpt: quote({ text: s.text }), source: "customer\u2019s words", c });
     }
   }
   return out;
@@ -23773,9 +23891,9 @@ function dialled(text2) {
 function phoneNow(turns) {
   let found = null, part = "";
   for (const s of statements(turns)) {
-    const d = dialled(s.text), about = numberWord.test(plain(s.text)) || numberWord.test(plain(s.asked)) || part;
+    const d = dialled(s.text), about2 = numberWord.test(plain(s.text)) || numberWord.test(plain(s.asked)) || part;
     if (/^[6-9]\d{9}$/.test(d)) found = { value: d, turn: s.turn, excerpt: quote({ text: s.text }), source: "customer\u2019s words", status: "confirmed", previous: found?.value && found.value !== d ? [{ value: found.value, turn: found.turn }] : [] }, part = "";
-    else if (about && d.length >= 4 && d.length < 13) {
+    else if (about2 && d.length >= 4 && d.length < 13) {
       const whole = part + d;
       if (/^[6-9]\d{9}$/.test(whole)) found = { value: whole, turn: s.turn, excerpt: quote({ text: s.text }), source: "customer\u2019s words, in parts", status: "confirmed", previous: [] }, part = "";
       else found = { partial: true, turn: s.turn }, part = d.length < 10 ? d : "";
@@ -23842,13 +23960,13 @@ function supportOf(field3, value, turns) {
 }
 function noteOf(value, turns) {
   const kept = [], from = [];
-  for (const line3 of value.split(/(?<=[.!?])\s+/)) {
-    if (!content(line3).length) continue;
-    const found = supportOf("notes", line3, turns);
+  for (const line4 of value.split(/(?<=[.!?])\s+/)) {
+    if (!content(line4).length) continue;
+    const found = supportOf("notes", line4, turns);
     if (!found.turn) continue;
-    const said2 = plain(turns[found.turn - 1].text), wish = /\b(want|wants|wanted|need|needs|needed|interested|looking|agreed?|ready|plans?)\b/i.test(line3);
+    const said2 = plain(turns[found.turn - 1].text), wish = /\b(want|wants|wanted|need|needs|needed|interested|looking|agreed?|ready|plans?)\b/i.test(line4);
     if (wish && (!wants.test(said2) || refuses.test(said2)) && found.source !== "yes to a question") continue;
-    kept.push(line3);
+    kept.push(line4);
     from.push(found);
   }
   if (!kept.length) return { reason: "The customer did not say this." };
@@ -24013,7 +24131,7 @@ var unclearBudget = (turns) => {
 };
 
 // server/aivoice/confirm.mjs
-var line = (s, key2, values = {}) => Object.entries(values).reduce((t, [k, v]) => t.replaceAll("{" + k + "}", () => v), LINES[s.lang][key2] || LINES.English[key2]);
+var line2 = (s, key2, values = {}) => Object.entries(values).reduce((t, [k, v]) => t.replaceAll("{" + k + "}", () => v), LINES[s.lang][key2] || LINES.English[key2]);
 var kannada2 = (s) => s.lang.startsWith("Kannada");
 var shown = (s, name) => {
   const v = VOCABULARY.find((x) => x.name === name);
@@ -24054,15 +24172,15 @@ function check3(s) {
   const isNew = (field3, value) => !asked.includes(field3 + ":" + value);
   const question = QUESTION.test(said2);
   const phone2 = phoneNow(s.turns);
-  if (phone2?.value && phone2.turn === s.turns.length && isNew("phone", phone2.value)) return ask2("phone", phone2.value, line(s, "phoneAsk", { phone: spokenPhone(phone2.value) }));
-  if (phone2?.partial && phone2.turn === s.turns.length && (s.badPhone = (s.badPhone || 0) + 1) < 3) return { say: line(s, "phoneAgain") };
+  if (phone2?.value && phone2.turn === s.turns.length && isNew("phone", phone2.value)) return ask2("phone", phone2.value, line2(s, "phoneAsk", { phone: spokenPhone(phone2.value) }));
+  if (phone2?.partial && phone2.turn === s.turns.length && (s.badPhone = (s.badPhone || 0) + 1) < 3) return { say: line2(s, "phoneAgain") };
   const budget = budgetNow(s.turns);
   if (budget?.value && budget.turn === s.turns.length && isNew("budget", budget.value) && !question) {
     const amount3 = budget.values.map((n) => n.toLocaleString("en-IN")).join(kannada2(s) ? " \u0CB0\u0CBF\u0C82\u0CA6 " : " to ");
-    if (!(open3?.field === "budget" && isYes(said2))) return ask2("budget", budget.value, line(s, budget.status === "approximate" ? "budgetAbout" : "budgetAsk", { amount: amount3 }));
+    if (!(open3?.field === "budget" && isYes(said2))) return ask2("budget", budget.value, line2(s, budget.status === "approximate" ? "budgetAbout" : "budgetAsk", { amount: amount3 }));
   }
   const name = nameNow(s.turns);
-  if (name?.turn === s.turns.length && isNew("name", name.value) && !question) return ask2("name", name.value, line(s, "nameAsk", { name: name.value }));
+  if (name?.turn === s.turns.length && isNew("name", name.value) && !question) return ask2("name", name.value, line2(s, "nameAsk", { name: name.value }));
   if (open3) {
     if (isYes(said2)) {
       if (open3.field === "term") remember(s, examine({ [open3.kind === "place" ? "city" : "service"]: open3.value }, s.turns, servicesOf(s)).facts);
@@ -24070,16 +24188,16 @@ function check3(s) {
     }
     if (isNo(said2)) {
       s.denied = [...s.denied || [], open3.field + ":" + open3.value];
-      if (said2.trim().split(/\s+/).length <= 3) return { say: line(s, "sayAgain") };
+      if (said2.trim().split(/\s+/).length <= 3) return { say: line2(s, "sayAgain") };
     }
   }
   const doubt = (turn.likely || []).find((l) => ["service", "place"].includes(l.kind) && isNew("term", l.name));
-  if (doubt && !question && !isNo(said2)) return ask2("term", doubt.name, line(s, "termAsk", { term: shown(s, doubt.name) }), { kind: doubt.kind });
+  if (doubt && !question && !isNo(said2)) return ask2("term", doubt.name, line2(s, "termAsk", { term: shown(s, doubt.name) }), { kind: doubt.kind });
   if (pays.test(said2) && !s.paid) {
     s.paid = true;
     (s.review ||= []).push("The customer spoke about paying: \u201C" + turn.text.slice(0, 160) + "\u201D. Nothing was recorded as promised or paid. Please confirm it with them.");
     s.unanswered.push(turn.text.slice(0, 300));
-    return { say: line(s, "payment") };
+    return { say: line2(s, "payment") };
   }
   return null;
 }
@@ -24254,8 +24372,8 @@ function search(query, passages, limit2 = 3) {
   const all = [...new Set(terms2(query))];
   if (!all.length || !passages.length) return [];
   const docs = passages.map((p) => ({ p, words: new Set(terms2((p.title || "") + " " + p.body)) }));
-  const latin2 = (w) => /[a-z0-9]/.test(w), used = new Set(docs.flatMap((d) => [...d.words].map(latin2))), same3 = all.filter((w) => used.has(latin2(w)));
-  const q = same3.length ? same3 : all;
+  const latin2 = (w) => /[a-z0-9]/.test(w), used = new Set(docs.flatMap((d) => [...d.words].map(latin2))), same4 = all.filter((w) => used.has(latin2(w)));
+  const q = same4.length ? same4 : all;
   const weight = Object.fromEntries(q.map((w) => [w, Math.log(1 + docs.length / (1 + docs.filter((d) => d.words.has(w)).length)) + 0.3]));
   const total2 = q.reduce((s, w) => s + weight[w], 0);
   return docs.map(({ p, words: words3 }) => ({ ...p, score: q.reduce((s, w) => s + (words3.has(w) ? weight[w] : 0), 0) / total2 })).filter((r) => r.score >= 0.34).sort((a, b) => b.score - a.score).slice(0, limit2);
@@ -24292,7 +24410,7 @@ function start({ config: config2, name, language: language2, memory: memory2 = [
   const lang = LANGUAGES.includes(language2) && config2.languages.includes(language2) ? language2 : config2.defaultLanguage;
   return { config: config2, name, lang, memory: memory2, lead, step: -1, pending: null, answers: {}, turns: [], outcome: "", ended: false, unanswered: [], sources: [], slot: null, keen: false, misses: 0, engine: "rules", fallbacks: 0, ...reminder ? { reminder: { at: reminder, open: true } } : {} };
 }
-var line2 = (s, key2) => key2 === "greeting" && s.config.opening[s.lang] || key2 === "closing" && s.config.closing[s.lang] || LINES[s.lang][key2];
+var line3 = (s, key2) => key2 === "greeting" && s.config.opening[s.lang] || key2 === "closing" && s.config.closing[s.lang] || LINES[s.lang][key2];
 var say = (s, text2, at2, extra = {}) => {
   const spoken2 = fill(text2, s.name, s.config).slice(0, 700);
   s.turns.push({ who: "agent", text: spoken2, at: at2, ...extra });
@@ -24300,7 +24418,7 @@ var say = (s, text2, at2, extra = {}) => {
 };
 var saysAi = /\bAI\b|\bA\.I\.|artificial|एआई|एआय|ಎಐ|ఏఐ|ஏஐ|എഐ/i;
 var open2 = (s, now, { recorded = false } = {}) => {
-  const greeting = s.reminder ? remindLine(s, now) : line2(s, "greeting"), first = [!saysAi.test(greeting) && NOTICES[s.lang].ai, recorded && NOTICES[s.lang].recorded].filter(Boolean);
+  const greeting = s.reminder ? remindLine(s, now) : line3(s, "greeting"), first = [!saysAi.test(greeting) && NOTICES[s.lang].ai, recorded && NOTICES[s.lang].recorded].filter(Boolean);
   return say(s, [...first, greeting].join(" "), now);
 };
 var canRemind = (config2, language2) => !!LINES[config2.languages.includes(language2) ? language2 : config2.defaultLanguage]?.remind;
@@ -24322,9 +24440,9 @@ var tool = (s, name) => s.config.tools.includes(name);
 var finish = (s, outcome, key2, now, extra) => {
   s.outcome = outcome;
   s.ended = true;
-  return say(s, line2(s, key2) + (outcome === "opted_out" ? "" : " " + line2(s, "closing")), now, extra);
+  return say(s, line3(s, key2) + (outcome === "opted_out" ? "" : " " + line3(s, "closing")), now, extra);
 };
-var questionText = (s, q) => q.text?.trim() || line2(s, "ask");
+var questionText = (s, q) => q.text?.trim() || line3(s, "ask");
 var remembered = (s, q) => s.memory.flatMap((m) => m.answers || []).find((a) => a.question === questionText(s, q))?.answer;
 function advance(s, now, lead = "", extra) {
   const { questions } = s.config;
@@ -24349,11 +24467,11 @@ var requestSlot = (s, kind, text2, now) => {
   if (at2 && hourUnclear(text2) && !s.unclear) {
     s.unclear = text2;
     s.pending = kind;
-    return say(s, line2(s, "amPm"), now);
+    return say(s, line3(s, "amPm"), now);
   }
   if (!at2 && !s.pending) {
     s.pending = kind;
-    return say(s, line2(s, kind === "book" ? "bookAsk" : "callback"), now);
+    return say(s, line3(s, kind === "book" ? "bookAsk" : "callback"), now);
   }
   s.slot = { kind, at: at2, said: text2.slice(0, 200) };
   s.pending = null;
@@ -24365,14 +24483,14 @@ async function hear(s, text2, now, { passages = [], llm = null } = {}) {
   const began = Date.now();
   if (!said2) {
     if (++s.misses >= 2) return finish(s, "incomplete", "closing", now);
-    return say(s, s.step >= 0 && s.config.questions[s.step] ? questionText(s, s.config.questions[s.step]) : line2(s, "more"), now);
+    return say(s, s.step >= 0 && s.config.questions[s.step] ? questionText(s, s.config.questions[s.step]) : line3(s, "more"), now);
   }
   s.misses = 0;
   s.turns.push({ who: "customer", text: said2, at: now });
   if (intents.stop.test(said2)) return finish(s, "opted_out", "stop", now);
   if (intents.human.test(said2)) return finish(s, tool(s, "transfer_human") ? "handoff" : "callback", "human", now);
   if (s.turns.length >= s.config.limits.turns * 2) return finish(s, "incomplete", "passOn", now);
-  if (holding(said2)) return say(s, line2(s, "hold"), now);
+  if (holding(said2)) return say(s, line3(s, "hold"), now);
   const answer = attendance(s, said2);
   if (answer === "coming") return finish(s, "attending", "remindOk", now);
   if (answer === "again") return say(s, remindLine(s, now), now);
@@ -24395,15 +24513,15 @@ async function hear(s, text2, now, { passages = [], llm = null } = {}) {
       const phrased = await phrase(s, said2, found, all, llm);
       if (phrased) return say(s, phrased, now, { ...source, engine: "model", ms: Date.now() - began });
     }
-    return say(s, found[0].body.replace(/^\s*(q|question)\s*[:.].*\n+/i, "").replace(/^\s*(a|answer)\s*[:.]\s*/i, "") + " " + line2(s, "more"), now, source);
+    return say(s, found[0].body.replace(/^\s*(q|question)\s*[:.].*\n+/i, "").replace(/^\s*(a|answer)\s*[:.]\s*/i, "") + " " + line3(s, "more"), now, source);
   }
   if (offerDemand(said2, all, s)) {
     s.unanswered.push(said2.slice(0, 300));
-    return say(s, line2(s, "unsure") + " " + line2(s, "more"), now);
+    return say(s, line3(s, "unsure") + " " + line3(s, "more"), now);
   }
   if (isQuestion && !(s.step < 0 && s.keen) && terms2(said2).length > 1) {
     s.unanswered.push(said2.slice(0, 300));
-    return s.step < 0 ? advance(s, now, line2(s, "unsure")) : say(s, line2(s, "unsure") + " " + line2(s, "more"), now);
+    return s.step < 0 ? advance(s, now, line3(s, "unsure")) : say(s, line3(s, "unsure") + " " + line3(s, "more"), now);
   }
   if (s.step >= 0 && s.step < s.config.questions.length && isAnswer(said2)) s.answers[s.config.questions[s.step].key] = said2.slice(0, 500);
   return advance(s, now);
@@ -24418,7 +24536,7 @@ function decide(s, text2, now, likely = []) {
   const last2 = (outcome, key2, act, args = {}) => {
     s.outcome = outcome;
     s.ended = true;
-    return { act, args, say: fill(line2(s, key2) + (outcome === "opted_out" ? "" : " " + line2(s, "closing")), s.name, s.config), end: true };
+    return { act, args, say: fill(line3(s, key2) + (outcome === "opted_out" ? "" : " " + line3(s, "closing")), s.name, s.config), end: true };
   };
   if (s.stopping) {
     s.stopping = false;
@@ -24430,7 +24548,7 @@ function decide(s, text2, now, likely = []) {
   if (later && !callMe.test(said2) && !timeParts(said2.replace(/ಇವತ್ತು|\btoday\b|आज/gi, " ")).day || !later && unsureStop(said2)) {
     s.stopping = true;
     (s.review ||= []).push("Possibly no more calls wanted. Customer said: \u201C" + said2.slice(0, 160) + "\u201D. Please check before calling.");
-    return { say: line2(s, "stopAsk") || LINES.English.stopAsk };
+    return { say: line3(s, "stopAsk") || LINES.English.stopAsk };
   }
   if (intents.human.test(said2)) return tool(s, "transfer_human") ? last2("handoff", "human", "request_human_transfer", { reason: said2.slice(0, 200) }) : last2("callback", "human", "create_followup_task", { about: "Customer asked for a person" });
   if (s.turns.filter((t) => t.who === "customer").length > s.config.limits.turns) return last2(s.outcome || "incomplete", "passOn");
@@ -24441,13 +24559,13 @@ function decide(s, text2, now, likely = []) {
   if (intents.keen.test(said2)) s.keen = true;
   const book = tool(s, "book_appointment") && intents.book.test(said2), back = (tool(s, "schedule_callback") || tool(s, "create_task")) && (intents.callback.test(said2) || callMe.test(said2));
   let parts = timeParts(said2);
-  if (holding(said2)) return s.waiting = 3, { say: line2(s, "hold") };
+  if (holding(said2)) return s.waiting = 3, { say: line3(s, "hold") };
   if (THINKING.test(said2) && !back) return s.pending = null, {};
   if (s.pending?.read) {
     const p2 = s.pending, when = p2.read, changed2 = parts.day || parts.hour;
     delete p2.read;
-    if (isYes(said2) && !changed2) return s.pending = null, { act: "request_appointment", args: { when: when.slice(-120) }, say: line2(s, "book") };
-    if (isNo(said2) && !changed2) return delete p2.day, delete p2.hour, { say: line2(s, "bookAsk") };
+    if (isYes(said2) && !changed2) return s.pending = null, { act: "request_appointment", args: { when: when.slice(-120) }, say: line3(s, "book") };
+    if (isNo(said2) && !changed2) return delete p2.day, delete p2.hour, { say: line3(s, "bookAsk") };
     if (!changed2) return p2.read = when, {};
   }
   if (intents.refuse.test(said2) && !parts.day && !parts.hour) {
@@ -24462,7 +24580,7 @@ function decide(s, text2, now, likely = []) {
     const n = unclearBudget(s.turns);
     if (!n || (s.asked ||= []).includes(n)) return {};
     s.asked.push(n);
-    return { say: line2(s, "budgetAsk").replace("{amount}", () => inWords(n)) };
+    return { say: line3(s, "budgetAsk").replace("{amount}", () => inWords(n)) };
   }
   if (p.unclear && dayPart(said2) && !parts.hour) {
     if (p.day === p.hour) p.day = p.hour + " " + said2;
@@ -24479,16 +24597,16 @@ function arrange(s, p, said2, parts, now) {
   if (!parts.day && !parts.hour) return {};
   const words3 = p.day === p.hour || !p.day || !p.hour ? p.hour || p.day : p.day + " " + p.hour;
   const when = [said2, words3].find((x) => spokenTime(x, now, s.config.timezone));
-  if (when && hourUnclear(when) && !p.unclear) return p.unclear = true, { say: line2(s, "amPm") };
+  if (when && hourUnclear(when) && !p.unclear) return p.unclear = true, { say: line3(s, "amPm") };
   if (when && !hourUnclear(when)) {
     const heard = spokenWhen(spokenTime(when, now, s.config.timezone), now, s.config.timezone, s.lang);
-    if (p.kind === "book" && heard && LINES[s.lang].whenAsk) return p.read = when, p.ask = line2(s, "whenAsk").replace("{when}", () => heard), { say: p.ask };
+    if (p.kind === "book" && heard && LINES[s.lang].whenAsk) return p.read = when, p.ask = line3(s, "whenAsk").replace("{when}", () => heard), { say: p.ask };
     s.pending = null;
-    return p.kind === "book" ? { act: "request_appointment", args: { when: when.slice(-120) }, say: line2(s, "book") } : { act: "create_followup_task", args: { about: "Call back " + (s.lead.name || "customer"), when: when.slice(-120) }, say: (heard && !relativeTime(when) ? heard[0].toUpperCase() + heard.slice(1) + ". " : "") + line2(s, "callbackOk") };
+    return p.kind === "book" ? { act: "request_appointment", args: { when: when.slice(-120) }, say: line3(s, "book") } : { act: "create_followup_task", args: { about: "Call back " + (s.lead.name || "customer"), when: when.slice(-120) }, say: (heard && !relativeTime(when) ? heard[0].toUpperCase() + heard.slice(1) + ". " : "") + line3(s, "callbackOk") };
   }
-  if ((p.asked = (p.asked || 0) + 1) > 2) return { ...unfinished(s), say: line2(s, "callbackOk") };
-  if (p.day && p.hour) return delete p.day, delete p.hour, { say: line2(s, p.kind === "book" ? "bookAsk" : "callback") };
-  return { say: line2(s, p.day ? "timeAsk" : "dayAsk") };
+  if ((p.asked = (p.asked || 0) + 1) > 2) return { ...unfinished(s), say: line3(s, "callbackOk") };
+  if (p.day && p.hour) return delete p.day, delete p.hour, { say: line3(s, p.kind === "book" ? "bookAsk" : "callback") };
+  return { say: line3(s, p.day ? "timeAsk" : "dayAsk") };
 }
 var money = /(?<![\p{L}\p{M}])(?:price|costs?(?![a-z])|fees?(?![a-z])|charges?|how much (?:is|are|for|will|would|do|does)(?![a-z])|ದುಡ್ಡು|ಹಣ(?!್)|ಖರ್ಚ|ಬೆಲೆ|ರೇಟ್|ಪ್ರೈಸ್|ಚಾರ್ಜ್|ಫೀಸ್|ಕಾಸ್ಟ್|दाम|कीमत|खर्च|पैसे|फीस|चार्ज)/iu;
 var amount2 = /₹|\brs\b|rupee|ರೂಪಾಯಿ|ರೂ\.|रुपये|\d{3,}|\d,\d|\blakhs?\b|thousand|ಸಾವಿರ|ಲಕ್ಷ|हजार|लाख|\bfree\b|ಉಚಿತ|मुफ्त|\d ?%/i;
@@ -24630,6 +24748,308 @@ async function simulate(s, persona, now, options) {
   return Math.round((at2 - now) / 1e3) + 5;
 }
 
+// server/jobs.mjs
+import { randomBytes as randomBytes2 } from "node:crypto";
+var LEASE = 12e4;
+var PER_BUSINESS = 5;
+var handlers = /* @__PURE__ */ new Map();
+var handleJob = (kind, fn) => handlers.set(kind, fn);
+var jobKey = (kind, ...parts) => [kind, ...parts].join(":").slice(0, 400);
+var jobStatement = (stmt, { business, kind, key: key2, payload = {}, runAt, max = 5, now = Date.now() }) => stmt(
+  "INSERT INTO jobs(id,business_id,kind,dedupe_key,payload,max_attempts,run_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT (dedupe_key) DO NOTHING",
+  "job_" + crypto.randomUUID().replaceAll("-", ""),
+  business,
+  kind,
+  key2,
+  JSON.stringify(payload),
+  max,
+  runAt ?? now,
+  now,
+  now
+);
+var backoff = (attempts) => Math.min(36e5, 3e4 * 2 ** (attempts - 1));
+async function runJobs(env, { keys: keys2 = null, limit: limit2 = 20, now = Date.now(), lease = LEASE } = {}) {
+  const all = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).all()).results;
+  const run2 = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).run()).meta.changes;
+  if (keys2 && !keys2.length) return [];
+  if (!keys2)
+    await run2("UPDATE jobs SET state=CASE WHEN attempts>=max_attempts THEN 'failed' ELSE 'queued' END,error='Interrupted',lease_token=NULL,updated_at=? WHERE state='running' AND lease_until_at<?", now, now);
+  const token2 = randomBytes2(16).toString("hex");
+  const claimed = await all(
+    `UPDATE jobs SET state='running',attempts=attempts+1,lease_token=?,lease_until_at=?,updated_at=? WHERE id IN (
+       SELECT j.id FROM jobs j WHERE j.state='queued' AND j.run_at<=? AND ${keys2 ? `j.dedupe_key IN (${keys2.map(() => "?").join(",")})` : "j.id IN (SELECT id FROM (SELECT id,row_number() OVER (PARTITION BY business_id ORDER BY run_at,created_at) AS n FROM jobs WHERE state='queued' AND run_at<=?) ranked WHERE n<=" + PER_BUSINESS + ")"}
+       ORDER BY j.run_at,j.created_at LIMIT ${Number(limit2)} FOR UPDATE OF j SKIP LOCKED) RETURNING *`,
+    token2,
+    now + lease,
+    now,
+    now,
+    ...keys2 || [now]
+  );
+  const done = [];
+  for (const job of claimed.sort((a, b) => Number(a.run_at) - Number(b.run_at) || Number(a.created_at) - Number(b.created_at))) {
+    const payload = typeof job.payload === "string" ? JSON.parse(job.payload) : job.payload;
+    try {
+      const fn = handlers.get(job.kind);
+      if (!fn) throw Object.assign(Error("No handler for this kind of work."), { permanent: true });
+      const result2 = await fn(env, { ...job, business: job.business_id, payload }, now);
+      await run2("UPDATE jobs SET state='done',error='',lease_token=NULL,updated_at=? WHERE id=? AND lease_token=?", Date.now(), job.id, token2);
+      done.push({ id: job.id, kind: job.kind, ok: true, result: result2 });
+    } catch (e) {
+      const failed = e.permanent || job.attempts >= job.max_attempts, message2 = String(e.safe || e.permanent ? e.message : e.name || "Error").slice(0, 300);
+      console.error("Background job failed", { id: job.id, kind: job.kind, attempt: job.attempts, name: e.name, code: e.code || "", message: e.message });
+      await run2("UPDATE jobs SET state=?,error=?,run_at=?,lease_token=NULL,updated_at=? WHERE id=? AND lease_token=?", failed ? "failed" : "queued", message2, now + backoff(job.attempts), Date.now(), job.id, token2);
+      done.push({ id: job.id, kind: job.kind, ok: false, failed });
+    }
+  }
+  return done;
+}
+var tidyJobs = (env, now) => env.DB.prepare("DELETE FROM jobs WHERE state IN ('done','cancelled') AND updated_at<?").bind(now - 14 * 864e5).run();
+
+// app/lead-lifecycle.mjs
+var AI_STATES = {
+  new: { label: "New lead", group: "waiting" },
+  eligibility: { label: "Eligibility check", group: "waiting" },
+  pending: { label: "Pending AI assignment", group: "waiting" },
+  assigned: { label: "AI assigned", group: "ai" },
+  scheduled: { label: "Scheduled", group: "ai" },
+  calling: { label: "Calling", group: "ai" },
+  completed: { label: "Call completed", group: "done" },
+  qualified: { label: "Qualified", group: "people" },
+  callback: { label: "Callback requested", group: "people" },
+  no_answer: { label: "No answer", group: "done" },
+  not_interested: { label: "Not interested", group: "closed" },
+  invalid_number: { label: "Invalid number", group: "closed" },
+  opted_out: { label: "Opted out", group: "closed" },
+  human_review: { label: "Human review", group: "people" },
+  handed_over: { label: "Handed over to sales", group: "people" }
+};
+var HANDOVER_REASONS = { qualified: "Qualified", appointment: "Wants an appointment", handoff: "Asked for a person" };
+var ASSIGN_MODES = {
+  auto: "The customer\u2019s own salesperson, otherwise the person named below",
+  round_robin: "Take turns",
+  least_busy: "Whoever has the fewest open customers",
+  manual: "I assign everybody myself"
+};
+var RESULT = { qualified: "qualified", appointment: "qualified", handoff: "qualified", callback: "callback", no_answer: "no_answer", not_interested: "not_interested", opted_out: "opted_out" };
+function deriveState({ lead, suppressed, handover, active, open: open3, last: last2, refused, consent, auto, now }) {
+  const at2 = (state, reason = "", next = null) => ({ state, reason: String(reason || "").slice(0, 300), next });
+  if (lead.permission === "Opted out") return at2("opted_out", "Customer opted out.");
+  if (suppressed) return at2("opted_out", "Number is on the do-not-call list.");
+  if (active) return at2("calling", active.status === "unknown" ? "The provider has not confirmed this call." : "");
+  if (open3?.state === "check") return at2("human_review", open3.reason);
+  if (handover && handover.status !== "closed") return handover.status === "unassigned" ? at2("qualified", "Waiting for a person.") : at2("handed_over");
+  if (open3?.state === "suspended") return at2("human_review", open3.reason);
+  if (open3) return open3.run_at > now ? at2("scheduled", open3.reason, open3.run_at) : at2("assigned", open3.reason, open3.run_at);
+  if (handover && (!last2 || last2.at <= handover.created_at)) return at2("handed_over");
+  if (last2 && !(refused && refused.at > last2.at)) return last2.status === "failed" ? at2("human_review", last2.error || "The call failed.") : at2(RESULT[last2.outcome] || "completed");
+  if (!lead.demo && !/^\d{8,15}$/.test(lead.normalized || "")) return at2("invalid_number", "No valid phone number.");
+  if (refused) return /consent/i.test(refused.reason) ? at2("eligibility", refused.reason) : at2("human_review", refused.reason);
+  if (auto) return consent ? at2("pending", "A rule may call this lead.") : at2("eligibility", "No recorded consent to call.");
+  return at2("new");
+}
+
+// server/aivoice/store.mjs
+import { createHash as createHash4, randomBytes as randomBytes3 } from "node:crypto";
+var uid = (prefix) => prefix + "_" + crypto.randomUUID().replaceAll("-", "");
+var token = () => randomBytes3(32).toString("base64url");
+var digest2 = (s) => createHash4("sha256").update(String(s)).digest("hex");
+var clean = (row2) => {
+  if (!row2) return null;
+  for (const k in row2) if (typeof row2[k] === "string" && /(_at|_minor|_n)$/.test(k)) row2[k] = Number(row2[k]);
+  if (typeof row2.at === "string") row2.at = Number(row2.at);
+  return row2;
+};
+function store(env) {
+  const stmt = (sql, args) => env.DB.prepare(sql).bind(...args);
+  const s = {
+    one: async (sql, ...a) => clean(await stmt(sql, a).first()),
+    all: async (sql, ...a) => (await stmt(sql, a).all()).results.map(clean),
+    run: async (sql, ...a) => (await stmt(sql, a).run()).meta.changes,
+    tx: (fn) => env.TRANSACTION(fn),
+    /** Serialises decisions about one workspace's limits, spending and duplicate calls. */
+    lock: (workspace) => stmt("SELECT pg_advisory_xact_lock(1347568469, hashtext(?))", [workspace]).first(),
+    insert: (table, row2) => {
+      const keys2 = Object.keys(row2);
+      return s.run(`INSERT INTO ${table}(${keys2.join(",")}) VALUES(${keys2.map(() => "?").join(",")})`, ...keys2.map((k) => encode3(row2[k])));
+    },
+    update: (table, row2, where) => {
+      const keys2 = Object.keys(row2), w = Object.keys(where);
+      return s.run(`UPDATE ${table} SET ${keys2.map((k) => k + "=?").join(",")} WHERE ${w.map((k) => k + "=?").join(" AND ")}`, ...keys2.map((k) => encode3(row2[k])), ...w.map((k) => where[k]));
+    },
+    audit: (workspace, actor, action, target = "", detail = {}, at2 = Date.now()) => s.insert("voice_audit_logs", { id: uid("va"), workspace_id: workspace, actor, action, target: String(target).slice(0, 200), detail, at: at2 })
+  };
+  return s;
+}
+var encode3 = (v) => v && typeof v === "object" ? JSON.stringify(v) : v === void 0 ? null : v;
+function records(env, s = store(env)) {
+  const unpack4 = (r) => r ? { ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev } : null;
+  return {
+    find: async (id9) => unpack4(await s.one("SELECT * FROM records WHERE id=?", id9)),
+    insert: (r, now) => s.run("INSERT INTO records(id,kind,data,updated) VALUES(?,?,?,?)", r.id, r.kind, JSON.stringify(r), now),
+    update: (r, now) => s.run("UPDATE records SET data=?,rev=rev+1,updated=? WHERE id=? AND rev=?", JSON.stringify(r), now, r.id, r.rev),
+    byPhone: async (workspace, phone2) => unpack4(await s.one("SELECT * FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=? AND coalesce(json_extract(data,'$.workspace'),'main')=? ORDER BY updated DESC LIMIT 1", phone2, workspace))
+  };
+}
+
+// server/leads/assignment.mjs
+var same2 = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+async function salesPeople(ctx, business) {
+  const { config: config2 } = await ctx.config(business);
+  const rows = await ctx.s.all("SELECT * FROM records WHERE kind='member' AND business_id=? ORDER BY id", business);
+  return rows.map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: "member", rev: r.rev })).filter((m) => m.enabled && !["Client", "Accounts"].includes(m.role) && memberAccess(m, config2).modules.leads.read && memberAccess(m, config2).modules.leads.edit);
+}
+async function chooseEmployee(ctx, { w, lead, language: language2 = "", service = "", named: named2 = "" }) {
+  const cfg = w.settings.crm, rule = { mode: "auto", team: "", matchLanguage: true, matchService: true, ...cfg.assignment };
+  const people = await salesPeople(ctx, w.id), by = (id9) => people.find((p) => p.id === id9), here = (m) => m.work?.available !== false;
+  if (named2 === "me" && w.id === MAIN_WORKSPACE) return { id: "me", why: "Named in the agent" };
+  if (named2 && by(named2) && here(by(named2))) return { id: named2, why: "Named in the agent" };
+  if (rule.mode === "manual") return { why: "This business assigns by hand." };
+  if (by(lead.owner) && here(by(lead.owner))) return { id: lead.owner, why: "Already looks after this customer" };
+  if (rule.mode === "auto") {
+    if (cfg.assignTo && by(cfg.assignTo) && here(by(cfg.assignTo))) return { id: cfg.assignTo, why: "Named in the settings" };
+    return w.id === MAIN_WORKSPACE ? { id: "me", why: "No other person is set" } : { why: "Nobody is named in the settings." };
+  }
+  let list2 = people.filter((m) => here(m) && !isBusinessAdmin(m.role));
+  if (rule.team) list2 = list2.filter((m) => same2(m.access?.team || "", rule.team));
+  if (!list2.length) return { why: rule.team ? "Nobody in team " + rule.team + " is available." : "Nobody is available." };
+  if (rule.matchLanguage && language2) list2 = list2.filter((m) => !m.work?.languages?.length || m.work.languages.some((l) => same2(l, language2)));
+  if (!list2.length) return { why: "Nobody available speaks " + language2 + "." };
+  const wanted2 = service || lead.service;
+  if (rule.matchService && wanted2) list2 = list2.filter((m) => !m.work?.services?.length || m.work.services.some((x) => same2(x, wanted2)));
+  if (!list2.length) return { why: "Nobody available handles " + wanted2 + "." };
+  const load2 = new Map((await ctx.s.all("SELECT assigned_to,count(*) FILTER (WHERE status IN ('assigned','accepted')) AS open_n,max(assigned_at) AS last_at FROM handovers WHERE business_id=? AND assigned_to IS NOT NULL GROUP BY assigned_to", w.id)).map((r) => [r.assigned_to, r]));
+  const open3 = (m) => load2.get(m.id)?.open_n || 0, last2 = (m) => load2.get(m.id)?.last_at || 0, first = (m) => m.work?.priority || 2;
+  list2 = list2.filter((m) => !m.work?.maxOpen || open3(m) < m.work.maxOpen);
+  if (!list2.length) return { why: "Everyone suitable has reached their limit of open customers." };
+  list2.sort((a, b) => first(a) - first(b) || (rule.mode === "least_busy" ? open3(a) - open3(b) : 0) || last2(a) - last2(b) || (a.id < b.id ? -1 : 1));
+  return { id: list2[0].id, why: rule.mode === "least_busy" ? "Fewest open customers" : "Next in turn" };
+}
+
+// server/leads/handover.mjs
+var tag = (business) => business === MAIN_WORKSPACE ? {} : { workspace: business };
+var REASONS = Object.keys(HANDOVER_REASONS);
+async function businessAdmins(ctx, business) {
+  if (business === MAIN_WORKSPACE) return ["me"];
+  const rows = await ctx.s.all("SELECT id,data FROM records WHERE kind='member' AND business_id=? AND data::jsonb->'enabled'='true'::jsonb", business);
+  const admins = rows.filter((r) => isBusinessAdmin(JSON.parse(r.data).role)).map((r) => r.id);
+  return admins.length ? admins : ["me"];
+}
+async function openHandover(ctx, { w, lead, call: call2, reason, language: language2, service, named: named2, now }) {
+  const { s } = ctx, id9 = uid("ho"), key2 = "call:" + call2.id;
+  await s.lock(w.id);
+  if (await s.one("SELECT 1 AS x FROM handovers WHERE business_id=? AND event_key=?", w.id, key2)) return null;
+  const who = await chooseEmployee(ctx, { w, lead, language: language2, service, named: named2 });
+  const made = await s.run(
+    "INSERT INTO handovers(id,business_id,lead_id,event_key,call_id,reason,status,assigned_to,assigned_by,assigned_why,simulation,created_at,assigned_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (business_id,event_key) DO NOTHING",
+    id9,
+    w.id,
+    lead.id,
+    key2,
+    call2.id,
+    reason,
+    who.id ? "assigned" : "unassigned",
+    who.id || null,
+    who.id ? "rules" : "",
+    who.why,
+    call2.mode === "simulation",
+    now,
+    who.id ? now : null,
+    now
+  );
+  if (!made) return null;
+  if (!who.id) for (const person of await businessAdmins(ctx, w.id)) await ctx.notify(person, "Qualified customer without a person", lead.name + " is waiting. " + who.why, "lead", lead.id, now, w.id);
+  return { id: id9, person: who.id || null, why: who.why };
+}
+async function assignHandover(ctx, { business, id: id9, person, rev: rev2, by, byName, now }) {
+  const { s, crm } = ctx;
+  return s.tx(async () => {
+    const h = await s.one("SELECT * FROM handovers WHERE id=? AND business_id=? FOR UPDATE", id9, business);
+    check2(h, "This handover was not found.");
+    check2(h.rev === rev2 && h.status !== "closed", "This changed somewhere else. Refresh and try again.");
+    const m = person === "me" ? null : await crm.find(person);
+    check2(person === "me" || m?.kind === "member" && m.enabled && workspaceOf(m) === business, "Choose an active team member of this business.");
+    const lead = await crm.find(h.lead_id);
+    if (h.assigned_to === person) return { ok: true, same: true };
+    let task2 = h.task_id && await crm.find(h.task_id);
+    if (task2 && !task2.done) check2(await crm.update({ ...task2, owner: person, updated: now }, now), "The task changed. Refresh and try again.");
+    else if (!task2) {
+      const call2 = h.call_id && await s.one("SELECT proposed FROM voice_calls WHERE id=?", h.call_id), plan = call2?.proposed?.followUp;
+      task2 = { id: "task_" + h.id, kind: "task", title: plan?.title || "Follow up with " + lead.name, due: Math.max(now + 15 * 6e4, plan?.due || 0), done: false, lead: lead.id, owner: person, voiceCall: h.call_id || void 0, created: now, updated: now, ...tag(business) };
+      await crm.insert(task2, now);
+    }
+    if (lead.owner !== person) check2(await crm.update({ ...lead, owner: person, updated: now }, now), "The customer changed. Refresh and try again.");
+    await s.run("UPDATE handovers SET status='assigned',assigned_to=?,assigned_by=?,assigned_why=?,assigned_at=?,accepted_at=NULL,task_id=?,rev=rev+1,updated_at=? WHERE id=?", person, by, "Assigned by " + byName, now, task2.id, now, h.id);
+    await ctx.notify(person, "Qualified customer for you", lead.name + " (" + (HANDOVER_REASONS[h.reason] || "") + ")", "lead", lead.id, now, business);
+    if (h.assigned_to && h.assigned_to !== person) await ctx.notify(h.assigned_to, "Customer passed on", lead.name + " now belongs to a colleague.", "", "", now, business);
+    await s.audit(business, by, "Assigned handover", lead.id, { handover: h.id, to: person, from: h.assigned_to }, now);
+    return { ok: true };
+  });
+}
+var FLOW = { accepted: ["assigned"], contacted: ["assigned", "accepted"], closed: ["assigned", "accepted", "contacted", "unassigned"] };
+async function moveHandover(ctx, { business, id: id9, rev: rev2, to, by, now }) {
+  check2(FLOW[to], "Unknown step.");
+  const n = await ctx.s.run(`UPDATE handovers SET status=?,${to}_at=?,rev=rev+1,updated_at=? WHERE id=? AND business_id=? AND rev=? AND status IN (${FLOW[to].map((v) => `'${v}'`).join(",")})`, to, now, now, id9, business, rev2);
+  check2(n, "This changed somewhere else. Refresh and try again.");
+  await ctx.s.audit(business, by, "Handover " + to, id9, {}, now);
+  return { ok: true };
+}
+var contactedStatement = (stmt, lead, now) => stmt("UPDATE handovers SET status='contacted',contacted_at=?,rev=rev+1,updated_at=? WHERE lead_id=? AND status IN ('assigned','accepted')", now, now, lead);
+
+// server/leads/lifecycle.mjs
+var ACTIVE = activeStatuses.map((s) => `'${s}'`).join(",");
+async function refreshLeads(ctx, { business = null, lead = null, limit: limit2 = 500, now = Date.now() } = {}) {
+  const { s } = ctx, rules = /* @__PURE__ */ new Map();
+  const marked = await s.all(
+    `UPDATE lead_lifecycle SET dirty=false WHERE lead_id IN (SELECT lead_id FROM lead_lifecycle WHERE dirty ${business ? "AND business_id=?" : ""} ${lead ? "AND lead_id=?" : ""} LIMIT ${Number(limit2)} FOR UPDATE SKIP LOCKED) RETURNING *`,
+    ...[business, lead].filter(Boolean)
+  );
+  for (const row2 of marked) {
+    try {
+      await refresh2(ctx, row2, rules, now);
+    } catch (e) {
+      await s.run("UPDATE lead_lifecycle SET dirty=true WHERE lead_id=?", row2.lead_id);
+      throw e;
+    }
+  }
+  return marked.length;
+}
+async function refresh2(ctx, row2, rules, now) {
+  const { s, crm } = ctx, id9 = row2.lead_id, ws = row2.business_id, lead = await crm.find(id9);
+  if (!lead) return;
+  if (!rules.has(ws)) {
+    const w = await ctx.workspace(ws), a = w?.settings.auto;
+    rules.set(ws, !!(w && w.status === "active" && w.settings.enabled && a.enabled && ["new_lead", "meta_lead", "website"].some((k) => a.triggers[k]?.enabled)));
+  }
+  const phone2 = lead.demo ? "demo:" + id9 : lead.normalized || "";
+  const real = lead.demo ? "" : " AND mode='live'";
+  const [suppressed, handover, active, open3, last2, refused, consent, tries] = [
+    phone2 && await s.one("SELECT 1 AS x FROM voice_suppression_list WHERE workspace_id=? AND phone=?", ws, phone2),
+    await s.one(`SELECT status,created_at,assigned_to FROM handovers WHERE lead_id=? ${lead.demo ? "" : "AND NOT simulation"} ORDER BY status='closed',created_at DESC LIMIT 1`, id9),
+    await s.one(`SELECT status FROM voice_calls WHERE lead_id=? AND status IN (${ACTIVE})${real} ORDER BY started_at DESC LIMIT 1`, id9),
+    await s.one(`SELECT state,reason,run_at FROM voice_call_queue WHERE lead_id=? AND state IN ('queued','leased','dialing','check','suspended')${real} ORDER BY created_at DESC LIMIT 1`, id9),
+    await s.one(`SELECT status,outcome,error,coalesce(ended_at,started_at) AS ended_at FROM voice_calls WHERE lead_id=? AND status NOT IN (${ACTIVE})${real} ORDER BY started_at DESC LIMIT 1`, id9),
+    await s.one(`SELECT reason,updated_at FROM voice_call_queue WHERE lead_id=? AND state='cancelled' AND attempts=0 AND trigger<>'campaign'${real} ORDER BY updated_at DESC LIMIT 1`, id9),
+    await s.one("SELECT status,phone FROM voice_consents WHERE lead_id=? AND kind='call' ORDER BY recorded_at DESC,id DESC LIMIT 1", id9),
+    await s.one(`SELECT count(*) AS c_n FROM voice_calls WHERE lead_id=?${real}`, id9)
+  ];
+  const next = deriveState({
+    lead,
+    suppressed: !!suppressed,
+    handover,
+    active,
+    open: open3,
+    now,
+    auto: rules.get(ws),
+    last: last2 && { ...last2, at: last2.ended_at },
+    refused: refused && { reason: refused.reason, at: refused.updated_at },
+    consent: consent?.status === "granted" && consent.phone === phone2
+  });
+  const assignment = handover && handover.status !== "closed" ? handover.status : lead.owner && lead.owner !== "me" ? "assigned" : "unassigned";
+  const call2 = active ? "active" : open3 ? "queued" : last2 ? "ended" : "none", moved = next.state !== row2.ai_state;
+  await s.run("UPDATE lead_lifecycle SET ai_state=?,ai_reason=?,call_state=?,assignment=?,attempts=?,next_at=?,since_at=? WHERE lead_id=?", next.state, next.reason, call2, assignment, tries.c_n, next.next, moved ? now : row2.since_at, id9);
+  if (moved) await s.insert("lead_state_history", { id: uid("ls"), lead_id: id9, business_id: ws, from_state: row2.ai_state, to_state: next.state, reason: next.reason, at: now });
+}
+
 // server/vault.mjs
 var bytes = new TextEncoder();
 var as64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b)));
@@ -24661,49 +25081,6 @@ async function vault(env, channel, value, read = false) {
       bytes.encode(JSON.stringify(value))
     )
   );
-}
-
-// server/aivoice/store.mjs
-import { createHash as createHash4, randomBytes as randomBytes2 } from "node:crypto";
-var uid = (prefix) => prefix + "_" + crypto.randomUUID().replaceAll("-", "");
-var token = () => randomBytes2(32).toString("base64url");
-var digest2 = (s) => createHash4("sha256").update(String(s)).digest("hex");
-var clean = (row2) => {
-  if (!row2) return null;
-  for (const k in row2) if (typeof row2[k] === "string" && /(_at|_minor|_n)$/.test(k)) row2[k] = Number(row2[k]);
-  if (typeof row2.at === "string") row2.at = Number(row2.at);
-  return row2;
-};
-function store(env) {
-  const stmt = (sql, args) => env.DB.prepare(sql).bind(...args);
-  const s = {
-    one: async (sql, ...a) => clean(await stmt(sql, a).first()),
-    all: async (sql, ...a) => (await stmt(sql, a).all()).results.map(clean),
-    run: async (sql, ...a) => (await stmt(sql, a).run()).meta.changes,
-    tx: (fn) => env.TRANSACTION(fn),
-    /** Serialises decisions about one workspace's limits, spending and duplicate calls. */
-    lock: (workspace) => stmt("SELECT pg_advisory_xact_lock(1347568469, hashtext(?))", [workspace]).first(),
-    insert: (table, row2) => {
-      const keys2 = Object.keys(row2);
-      return s.run(`INSERT INTO ${table}(${keys2.join(",")}) VALUES(${keys2.map(() => "?").join(",")})`, ...keys2.map((k) => encode3(row2[k])));
-    },
-    update: (table, row2, where) => {
-      const keys2 = Object.keys(row2), w = Object.keys(where);
-      return s.run(`UPDATE ${table} SET ${keys2.map((k) => k + "=?").join(",")} WHERE ${w.map((k) => k + "=?").join(" AND ")}`, ...keys2.map((k) => encode3(row2[k])), ...w.map((k) => where[k]));
-    },
-    audit: (workspace, actor, action, target = "", detail = {}, at2 = Date.now()) => s.insert("voice_audit_logs", { id: uid("va"), workspace_id: workspace, actor, action, target: String(target).slice(0, 200), detail, at: at2 })
-  };
-  return s;
-}
-var encode3 = (v) => v && typeof v === "object" ? JSON.stringify(v) : v === void 0 ? null : v;
-function records(env, s = store(env)) {
-  const unpack2 = (r) => r ? { ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev } : null;
-  return {
-    find: async (id6) => unpack2(await s.one("SELECT * FROM records WHERE id=?", id6)),
-    insert: (r, now) => s.run("INSERT INTO records(id,kind,data,updated) VALUES(?,?,?,?)", r.id, r.kind, JSON.stringify(r), now),
-    update: (r, now) => s.run("UPDATE records SET data=?,rev=rev+1,updated=? WHERE id=? AND rev=?", JSON.stringify(r), now, r.id, r.rev),
-    byPhone: async (workspace, phone2) => unpack2(await s.one("SELECT * FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=? AND coalesce(json_extract(data,'$.workspace'),'main')=? ORDER BY updated DESC LIMIT 1", phone2, workspace))
-  };
 }
 
 // server/aivoice/usage.mjs
@@ -24805,9 +25182,9 @@ async function embedQuery(ctx, w, agentId, query, limit2 = 3, min = MIN_SCORE) {
 }
 
 // server/aivoice/tools.mjs
-var said = (max, about) => external_exports.string().trim().max(max).describe(about);
+var said = (max, about2) => external_exports.string().trim().max(max).describe(about2);
 var none = external_exports.object({});
-var tag = (w) => w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
+var tag2 = (w) => w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
 var DAY = 864e5;
 var either2 = (...list2) => new RegExp(list2.map((r) => r.source).join("|"), "iu");
 var wantsContact = either2(intents.callback, callMe, intents.human, /\b(send|share|tell|let) (me|us)\b|\bcontact\b|\bcall\b|ಕಳಿಸಿ|ಕಳುಹಿಸಿ|ತಿಳಿಸಿ|ಹೇಳಿ|ಕರೆ|ಕಾಲ್|भेज|बताइए|बताओ|कॉल|फोन/);
@@ -24816,9 +25193,9 @@ var wantsMeeting = either2(intents.book, /\bcome (to|over|and see)\b|ಬರ್�
 var wantsStop = either2(intents.stop, /(stop|don't|do not|never|no more).{0,20}(call|contact|messag|disturb)|remove .{0,12}number|unsubscribe|do not call|(ಕರೆ|ಕಾಲ್|call|ಫೋನ್|ಮೆಸೇಜ್|contact).{0,14}(ಬೇಡ|ನಿಲ್ಲಿಸಿ)|ತೊಂದರೆ ಕೊಡಬೇಡಿ|(कॉल|फोन|संपर्क).{0,12}(मत|बंद|नहीं)/);
 var declines = either2(intents.refuse, intents.stop, /not interested|no need|ಬೇಡ|ಬೇಕಿಲ್ಲ|ಅಗತ್ಯ ಇಲ್ಲ|ಆಸಕ್ತಿ ಇಲ್ಲ|नहीं चाहिए|ज़रूरत नहीं|जरूरत नहीं/);
 var work2 = new Set("call back phone ring follow up followup send share prepare discuss explain talk speak tell give check answer reply contact message email plan details detail information info customer client team member regarding about for and with the their them his her on to of a an in at from time date question questions price prices pricing quote cost service services options requested asked wants want interested please arrange callback appointment meeting reminder new lead".split(" "));
-function describe3(about, turns) {
-  const heard = listen(turns.filter((t) => t.who === "customer").map((t) => t.text)), free = content(about).filter((w) => !work2.has(w));
-  if (free.every((w) => heardWord(w, heard)) && figuresHeard(about, turns)) return about;
+function describe3(about2, turns) {
+  const heard = listen(turns.filter((t) => t.who === "customer").map((t) => t.text)), free = content(about2).filter((w) => !work2.has(w));
+  if (free.every((w) => heardWord(w, heard)) && figuresHeard(about2, turns)) return about2;
   return ("Follow up. Customer said: " + (turns.findLast((t) => t.who === "customer")?.text || "")).slice(0, 160);
 }
 var ask = (error62) => ({ ok: false, error: error62 });
@@ -24866,14 +25243,14 @@ var tools = {
       if (text2.every(([k, v]) => before[k] === v)) return saved(), { ok: true, note: "Already saved.", used: Object.fromEntries(text2), ...notSaid.length ? { notSaid, hint } : {} };
       const wrote = talk.wrote ||= {};
       const fill2 = (lead) => Object.fromEntries(text2.filter(([k, v]) => !talk.facts[k].reason && ["service", "city", "company"].includes(k) && agent.config.fields.includes(k) && lead[k] !== v && (!String(lead[k] || "").trim() || lead[k] === wrote[k] || k === "service" && lead[k] === "General enquiry")));
-      const about = (k) => (talk.facts[k].status === "approximate" ? " (approximate)" : "") + (talk.facts[k].reason ? " (please check)" : k === "budget" && !agreedTurn(k, talk.facts[k].value, talk.turns) ? " (not yet confirmed by the customer)" : "");
+      const about2 = (k) => (talk.facts[k].status === "approximate" ? " (approximate)" : "") + (talk.facts[k].reason ? " (please check)" : k === "budget" && !agreedTurn(k, talk.facts[k].value, talk.turns) ? " (not yet confirmed by the customer)" : "");
       const done = await write(t, async () => {
         const done2 = await edit(t, fill2);
         if (done2) {
           for (const [k, v] of text2) if (done2.next[k] === v && done2.previous[k] !== v) wrote[k] = v;
         }
         const corrected = text2.filter(([k, v]) => before[k] && before[k] !== v);
-        await t.ctx.crm.insert({ id: uid("note"), kind: "note", lead: t.lead.id, body: "Said to the AI agent " + agent.name + ": " + text2.map(([k, v]) => k + ": " + v + about(k)).join("; ") + (corrected.length ? ". Corrected by the customer: " + corrected.map(([k]) => k + " was " + before[k]).join("; ") : ""), author: "aivoice", authorName: "AI \xB7 " + agent.name, created: now, ...tag(t.w) }, now);
+        await t.ctx.crm.insert({ id: uid("note"), kind: "note", lead: t.lead.id, body: "Said to the AI agent " + agent.name + ": " + text2.map(([k, v]) => k + ": " + v + about2(k)).join("; ") + (corrected.length ? ". Corrected by the customer: " + corrected.map(([k]) => k + " was " + before[k]).join("; ") : ""), author: "aivoice", authorName: "AI \xB7 " + agent.name, created: now, ...tag2(t.w) }, now);
         return { saved: text2.map(([k]) => k) };
       });
       saved();
@@ -24913,22 +25290,22 @@ var tools = {
     allow: ["create_task", "schedule_callback"],
     input: external_exports.object({ about: said(160, "What the team should do"), when: said(120, "When, in the customer's own words, for example tomorrow at 11").optional() }),
     about: "Create a follow-up for the team, for example a callback at the time the customer asked for.",
-    async run(t, { about, when }) {
+    async run(t, { about: about2, when }) {
       const { talk } = t, evidence = when && timeEvidence(when, talk.turns);
       if (!t.own) {
         if (when && !evidence) return ask("The customer has not given that day and time. Ask them when, and whether it is morning or evening.");
         const given = when && statements(talk.turns).find((x) => x.turn === evidence.turn);
         if (!saidOrAgreed(wantsContact, talk.turns) && !talk.unanswered.length && !(given && (given.asked || /\b(good|fine|ok|okay|works?)\b|ಸರಿ|ಆಗುತ್ತೆ|ಓಕೆ|ठीक/iu.test(given.text))) && !statements(talk.turns).some((x) => QUESTION.test(plain(x.text)) && !/^\S+$/.test(x.text))) return ask("The customer has not asked for a follow-up. Ask them if they want one.");
-        about = describe3(about, talk.turns);
+        about2 = describe3(about2, talk.turns);
       }
       const at2 = when ? spokenTime(when, t.now, t.agent.config.timezone) : null;
-      t.talk.slot = { kind: "callback", at: at2, said: when || about };
+      t.talk.slot = { kind: "callback", at: at2, said: when || about2 };
       if (!["qualified", "appointment", "handoff"].includes(t.talk.outcome)) t.talk.outcome = "callback";
       const due = at2 || t.now + t.w.settings.crm.followUpMinutes * 6e4;
       return write(t, async () => {
-        await task(t, about, due);
+        await task(t, about2, due);
         return { due: when && at2 ? when : "soon", timeUnderstood: !when || !!at2 };
-      }).then((r) => ({ ...r, used: { about, ...when ? { when } : {}, ...evidence ? { evidence } : {} } }));
+      }).then((r) => ({ ...r, used: { about: about2, ...when ? { when } : {}, ...evidence ? { evidence } : {} } }));
     }
   },
   request_appointment: {
@@ -24945,8 +25322,8 @@ var tools = {
       t.talk.slot = { kind: "book", at: at2, said: when };
       t.talk.outcome = "appointment";
       return write(t, async () => {
-        const id6 = await task(t, "Confirm appointment with " + t.lead.name, at2);
-        await t.ctx.s.insert("voice_appointments", { id: uid("vp"), workspace_id: t.w.id, call_id: null, lead_id: t.lead.id, task_id: id6, mode: "simulation", starts_at: at2, minutes: t.agent.config.appointment.minutes, created_at: t.now, updated_at: t.now });
+        const id9 = await task(t, "Confirm appointment with " + t.lead.name, at2);
+        await t.ctx.s.insert("voice_appointments", { id: uid("vp"), workspace_id: t.w.id, call_id: null, lead_id: t.lead.id, task_id: id9, mode: "simulation", starts_at: at2, minutes: t.agent.config.appointment.minutes, created_at: t.now, updated_at: t.now });
         return { status: "requested, not confirmed" };
       }).then((r) => ({ ...r, used: { when, ...evidence ? { evidence } : {} } }));
     }
@@ -25007,9 +25384,9 @@ async function runTool(t, name, args) {
   if (extra.length) await ctx.s.audit(w.id, "aivoice", "Ignored details the AI may not set", t.conversation, { action: name, fields: extra.slice(0, 10).map((k) => k.slice(0, 40)) }, now);
   if (!input2.success) return { ok: false, error: "Some details are missing or not valid. Ask the customer again." };
   const turn = name === "save_customer_requirements" ? ":" + t.talk.turns.filter((x) => x.who === "customer").length : "";
-  const key2 = name + ":" + digest2(JSON.stringify(input2.data) + turn), id6 = uid("vx");
+  const key2 = name + ":" + digest2(JSON.stringify(input2.data) + turn), id9 = uid("vx");
   t = { ...t, now, write: !t.call && t.lead?.demo === true && workspaceOf(t.lead) === w.id };
-  const fresh = await ctx.s.run("INSERT INTO voice_tool_calls(id,workspace_id,conversation,lead_id,name,request_key,arguments,at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT (conversation,request_key) DO NOTHING", id6, w.id, t.conversation, t.lead?.id || null, name, key2, JSON.stringify(input2.data), now);
+  const fresh = await ctx.s.run("INSERT INTO voice_tool_calls(id,workspace_id,conversation,lead_id,name,request_key,arguments,at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT (conversation,request_key) DO NOTHING", id9, w.id, t.conversation, t.lead?.id || null, name, key2, JSON.stringify(input2.data), now);
   if (!fresh) {
     const earlier = await ctx.s.one("SELECT result FROM voice_tool_calls WHERE conversation=? AND request_key=?", t.conversation, key2);
     return earlier.result?.ok === void 0 ? { ok: false, error: "That is already being done." } : { ...earlier.result, repeated: true };
@@ -25023,8 +25400,8 @@ async function runTool(t, name, args) {
   }
   const { used, ...outcome } = result2;
   result2 = outcome;
-  await ctx.s.run("UPDATE voice_tool_calls SET result=?,ok=?,applied=?,arguments=? WHERE id=?", JSON.stringify(result2), result2.ok, result2.applied === true, JSON.stringify(used || input2.data), id6);
-  if (!result2.ok) await ctx.s.run("UPDATE voice_tool_calls SET request_key=request_key||':'||id WHERE id=?", id6);
+  await ctx.s.run("UPDATE voice_tool_calls SET result=?,ok=?,applied=?,arguments=? WHERE id=?", JSON.stringify(result2), result2.ok, result2.applied === true, JSON.stringify(used || input2.data), id9);
+  if (!result2.ok) await ctx.s.run("UPDATE voice_tool_calls SET request_key=request_key||':'||id WHERE id=?", id9);
   const { applied, ...answer } = result2;
   return answer;
 }
@@ -25049,7 +25426,7 @@ async function edit(t, changeOf) {
   throw Error("The lead kept changing.");
 }
 async function move(t, wanted2) {
-  const stages = (await t.ctx.studio()).pipelines[0].stages, target = stages.findIndex((x) => x.name === wanted2);
+  const stages = (await t.ctx.studio(t.w.id)).pipelines[0].stages, target = stages.findIndex((x) => x.name === wanted2);
   let why = "";
   const done = await edit(t, (lead) => {
     const from = stages.findIndex((x) => x.name === lead.stage);
@@ -25063,13 +25440,13 @@ async function move(t, wanted2) {
   return { stage: wanted2 };
 }
 async function task(t, title, due, urgent = false) {
-  const { crm } = t.ctx, id6 = uid("task"), to = urgent && t.agent.config.transfer.to;
+  const { crm } = t.ctx, id9 = uid("task"), to = urgent && t.agent.config.transfer.to;
   const person = to && to !== "me" ? await crm.find(to) : null;
   const owner = to === "me" ? "me" : person?.kind === "member" && person.enabled && workspaceOf(person) === t.w.id ? person.id : t.lead.owner;
-  await crm.insert({ id: id6, kind: "task", title: "[Simulation] " + title.slice(0, 200), due, done: false, lead: t.lead.id, owner, created: t.now, updated: t.now, ...tag(t.w) }, t.now);
+  await crm.insert({ id: id9, kind: "task", title: "[Simulation] " + title.slice(0, 200), due, done: false, lead: t.lead.id, owner, created: t.now, updated: t.now, ...tag2(t.w) }, t.now);
   await t.ctx.notify(owner, urgent ? "Customer wants a person" : "Follow-up requested", t.lead.name + " (test conversation)", "lead", t.lead.id, t.now);
   t.talk.followed = true;
-  return id6;
+  return id9;
 }
 var READABLE = 14e3;
 var PATIENCE = 2500;
@@ -25184,7 +25561,7 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
     greeting,
     language: LANGUAGE_CODES[talk.lang],
     languages: [...new Set(agent.config.languages.map((l) => LANGUAGE_CODES[l]))],
-    unavailable: line2(talk, "unsure") + " " + line2(talk, "closing"),
+    unavailable: line3(talk, "unsure") + " " + line3(talk, "closing"),
     voice: agent.config.voice,
     terms: (agent.config.speech?.terms || "").split(/[,\n]/).map((x) => x.split("=")[0].trim()).filter(Boolean).slice(0, 50),
     // Words the recogniser checks against the sound, and how the voice should say names it would misread.
@@ -25277,7 +25654,7 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
       const found = picked.filter((f) => !f.said);
       const demand = offerDemand(text2, found, talk);
       if (demand || priceUnknown(text2, found)) {
-        const say2 = line2(talk, "unsure") + " " + line2(talk, "more");
+        const say2 = line3(talk, "unsure") + " " + line3(talk, "more");
         talk.unanswered.push(text2.slice(0, 300));
         facts.push(say2);
         return { say: say2 };
@@ -25296,22 +25673,22 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
         if (claimsSaving(text2)) {
           if (await saveNeeds()) return { ok: true };
           emit({ type: "guard", text: text2 });
-          return { ok: false, say: line2(talk, "more") };
+          return { ok: false, say: line3(talk, "more") };
         }
         emit({ type: "guard", text: text2 });
         talk.pending ||= { kind: "callback", said: "" };
         const p = talk.pending;
-        return { ok: false, say: p.read ? p.ask : line2(talk, p.hour && !p.day ? "dayAsk" : p.day && !p.hour ? "timeAsk" : p.kind === "book" ? "bookAsk" : "callback") };
+        return { ok: false, say: p.read ? p.ask : line3(talk, p.hour && !p.day ? "dayAsk" : p.day && !p.hour ? "timeAsk" : p.kind === "book" ? "bookAsk" : "callback") };
       }
       if (claimsConfirmed(text2) || agreesToOffer(text2, talk)) {
         emit({ type: "guard", text: text2 });
-        return { ok: false, say: line2(talk, talk.outcome === "appointment" ? "book" : "unsure") };
+        return { ok: false, say: line3(talk, talk.outcome === "appointment" ? "book" : "unsure") };
       }
       if (supported(text2, facts.map((body3) => ({ body: body3 })), spoken2 + " " + setup.prompt)) return { ok: true };
       talk.fallbacks++;
       talk.unanswered.push(talk.turns.findLast((t) => t.who === "customer")?.text || text2);
       emit({ type: "guard", text: text2 });
-      return { ok: false, say: line2(talk, "unsure") };
+      return { ok: false, say: line3(talk, "unsure") };
     },
     async tool({ name, arguments: args }) {
       emit({ type: "tool", name, status: "running" });
@@ -25321,8 +25698,8 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
       return result2;
     },
     async idle() {
-      if (talk.waiting) return talk.waiting--, { say: line2(talk, "more") };
-      return ++talk.misses >= 2 ? { say: line2(talk, "closing"), end: true } : { say: line2(talk, "more") };
+      if (talk.waiting) return talk.waiting--, { say: line3(talk, "more") };
+      return ++talk.misses >= 2 ? { say: line3(talk, "closing"), end: true } : { say: line3(talk, "more") };
     }
   };
   const tools2 = () => ({ ctx, w, agent, lead, talk, conversation, call: call2, phone: phone2, find });
@@ -25508,14 +25885,14 @@ var sessionHandlers = {
   async playground(c) {
     const engine = await engineStatus(c.env), { s, w, ws } = c;
     const agents = await s.all("SELECT a.id,a.name,a.latest_version,a.published_version,a.active,v.config,k.stt_provider_id AS stt,k.llm_provider_id AS llm,k.tts_provider_id AS tts FROM voice_agents a JOIN voice_agent_versions v ON v.agent_id=a.id AND v.version=a.latest_version LEFT JOIN voice_agent_settings k ON k.agent_id=a.id WHERE a.workspace_id=? AND a.status<>'archived' ORDER BY lower(a.name)", ws);
-    const leads = (await s.all("SELECT * FROM records WHERE kind='lead' AND coalesce(json_extract(data,'$.workspace'),'main')=?", ws)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: "lead" })).filter((l) => l.demo === true && !l.archived && c.gate.visible(l));
+    const leads2 = (await s.all("SELECT * FROM records WHERE kind='lead' AND coalesce(json_extract(data,'$.workspace'),'main')=?", ws)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: "lead" })).filter((l) => l.demo === true && !l.archived && c.gate.visible(l));
     return {
       engine,
       streaming: !!c.env.MEDIA_AVAILABLE,
       on: w.settings.enabled && w.settings.ai.playground,
       connections: await connections(c.ctx, w, engine),
       agents: agents.map((a) => ({ id: a.id, name: a.name, latest: a.latest_version, published: a.published_version, languages: a.config.languages, defaultLanguage: a.config.defaultLanguage, providers: Object.fromEntries(KINDS.map((k) => [k, a[k] || w.settings.providers[k] || ""])) })),
-      leads: leads.slice(0, 100).map((l) => ({ id: l.id, name: l.name })),
+      leads: leads2.slice(0, 100).map((l) => ({ id: l.id, name: l.name })),
       recent: (await s.all("SELECT v.*,a.name AS agent_name FROM voice_sessions v JOIN voice_agents a ON a.id=v.agent_id WHERE v.workspace_id=? AND v.status IN ('ended','failed') AND (v.created_by=? OR v.saved) ORDER BY v.created_at DESC LIMIT 20", ws, c.email)).map(view)
     };
   },
@@ -25674,23 +26051,23 @@ function ruleFor(w, key2) {
 async function trigger(ctx, key2, lead, { ref, at: at2 = Date.now(), by = "automation", final = false, sourceRef = "" }) {
   const w = await ctx.workspace(workspaceOf(lead)), rule = w && ruleFor(w, key2);
   if (!rule?.agent) return null;
-  const agent = await ctx.agent(rule.agent, w.id), now = Date.now(), id6 = key2 + ":" + ref;
+  const agent = await ctx.agent(rule.agent, w.id), now = Date.now(), id9 = key2 + ":" + ref;
   if (!agent) return null;
   const row2 = { workspace: w, lead, agentId: agent.id, mode: rule.mode, runAt: at2 + rule.delayMinutes * 6e4, by, maxAttempts: rule.retries + 1, trigger: key2, ref: sourceRef || ref, gapMinutes: rule.gapMinutes, expiresAt: at2 + AUTO_EXPIRY_DAYS * DAY2, now: at2 };
   const who = await personBlock(ctx, w, lead, now);
   const blocked = who.reason || (rule.mode === "live" && lead.demo ? "Demo leads are never called." : "") || (agent.status !== "published" ? "The agent is not published." : "");
   if (blocked) {
-    await enqueue(ctx, { ...row2, key: final ? id6 : id6 + ":blocked", blocked });
+    await enqueue(ctx, { ...row2, key: final ? id9 : id9 + ":blocked", blocked });
     return { blocked };
   }
-  if (await enqueue(ctx, { ...row2, key: id6 })) return { queued: true };
+  if (await enqueue(ctx, { ...row2, key: id9 })) return { queued: true };
   const waiting = "A call to this customer was already waiting.";
-  return await enqueue(ctx, { ...row2, key: id6, blocked: waiting }) ? { blocked: waiting } : { duplicate: true };
+  return await enqueue(ctx, { ...row2, key: id9, blocked: waiting }) ? { blocked: waiting } : { duplicate: true };
 }
-async function leadsArrived(env, leads, by, { key: key2 = "new_lead", ref = null } = {}) {
-  await enrolNewLeads(env, leads, by);
+async function leadsArrived(env, leads2, by, { key: key2 = "new_lead", ref = null } = {}) {
+  await enrolNewLeads(env, leads2, by);
   const ctx = context2(env);
-  for (const lead of leads) await trigger(ctx, key2, lead, { ref: ref || lead.id, by });
+  for (const lead of leads2) await trigger(ctx, key2, lead, { ref: ref || lead.id, by });
 }
 async function consentArrived(ctx, lead, by, now = Date.now()) {
   if (!(lead.created > now - AUTO_EXPIRY_DAYS * DAY2)) return null;
@@ -25984,8 +26361,8 @@ async function workerState(s, now = Date.now()) {
 }
 
 // server/aivoice/calls.mjs
-var ACTIVE = activeStatuses.map((s) => `'${s}'`).join(",");
-var LEASE = 12e4;
+var ACTIVE2 = activeStatuses.map((s) => `'${s}'`).join(",");
+var LEASE2 = 12e4;
 var MAX_REQUEUES = 3;
 var merge2 = (base2, extra) => {
   const out = { ...base2 };
@@ -25998,34 +26375,34 @@ function context2(env) {
     env,
     s,
     crm,
-    async studio() {
-      const r = await crm.find(STUDIO_CONFIG_ID);
-      return normalizeStudioConfig(r?.config);
-    },
-    async workspace(id6) {
-      const w = await s.one("SELECT * FROM voice_workspaces WHERE id=?", id6);
+    /** The CRM settings that apply in one business. */
+    config: (business) => businessConfig(crm.find, business),
+    studio: async (business) => (await businessConfig(crm.find, business)).config,
+    async workspace(id9) {
+      const w = await s.one("SELECT * FROM voice_workspaces WHERE id=?", id9);
       return w ? { ...w, settings: merge2(defaultWorkspaceSettings(), w.settings) } : null;
     },
-    async provider(id6, workspace) {
-      return id6 ? s.one("SELECT * FROM voice_providers WHERE id=? AND workspace_id=?", id6, workspace) : null;
+    async provider(id9, workspace) {
+      return id9 ? s.one("SELECT * FROM voice_providers WHERE id=? AND workspace_id=?", id9, workspace) : null;
     },
     secrets: async (p) => p.secret ? vault(env, "voice:" + p.id, p.secret, true) : {},
-    seal: (id6, value) => vault(env, "voice:" + id6, value),
+    seal: (id9, value) => vault(env, "voice:" + id9, value),
     async typeAllowed(type, workspace) {
       const row2 = await s.one("SELECT enabled FROM voice_provider_policies WHERE type=?", type);
       if (row2 && !row2.enabled) return false;
       return !Array.isArray(workspace.settings.allowedTypes) || workspace.settings.allowedTypes.includes(type);
     },
-    async agent(id6, workspace, version2) {
-      const a = await s.one("SELECT * FROM voice_agents WHERE id=? AND workspace_id=?", id6, workspace);
+    async agent(id9, workspace, version2) {
+      const a = await s.one("SELECT * FROM voice_agents WHERE id=? AND workspace_id=?", id9, workspace);
       if (!a) return null;
-      const v = await s.one("SELECT * FROM voice_agent_versions WHERE agent_id=? AND version=?", id6, version2 || a.published_version || a.latest_version);
+      const v = await s.one("SELECT * FROM voice_agent_versions WHERE agent_id=? AND version=?", id9, version2 || a.published_version || a.latest_version);
       return { ...a, version: v.version, config: { timezone: DEFAULT_ZONE, ...v.config } };
     },
     passages: async (agentId) => (await s.all("SELECT c.document_id,c.body,d.title FROM voice_agent_knowledge k JOIN voice_knowledge_documents d ON d.id=k.document_id AND d.workspace_id=k.workspace_id JOIN voice_knowledge_chunks c ON c.document_id=d.id WHERE k.agent_id=? ORDER BY c.document_id,c.position LIMIT 3000", agentId)).map((r) => ({ id: r.document_id, title: r.title, body: r.body })),
     consent: (workspace, leadId, phone2, kind, now) => currentConsent(s, workspace, leadId, phone2, kind, now),
     event: (call2, type, key2, detail = {}, at2 = Date.now()) => s.run("INSERT INTO voice_call_events(id,workspace_id,call_id,type,event_key,detail,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT (call_id,event_key) DO NOTHING", uid("ve"), call2.workspace_id, call2.id, type, String(key2).slice(0, 200), JSON.stringify(detail), at2),
-    notify: (recipient, title, body3, linkKind, linkId, now) => crm.insert({ id: uid("notif"), kind: "notification", recipient: recipient || "me", title, body: body3.slice(0, 400), linkKind, linkId, read: false, created: now }, now),
+    /** The business of a message follows its recipient or the customer it is about, unless it is given. */
+    notify: (recipient, title, body3, linkKind, linkId, now, business = "") => crm.insert({ id: uid("notif"), kind: "notification", recipient: recipient || "me", title, body: body3.slice(0, 400), linkKind, linkId, read: false, created: now, ...business && business !== MAIN_WORKSPACE ? { workspace: business } : {} }, now),
     model: async (agent, workspace) => {
       const setting = await s.one("SELECT llm_provider_id FROM voice_agent_settings WHERE agent_id=?", agent.id);
       const p = await aiProvider(ctx, "llm", setting?.llm_provider_id || workspace.settings.providers.llm, workspace);
@@ -26038,8 +26415,8 @@ async function currentConsent(s, workspace, leadId, phone2, kind, now) {
   const c = await s.one("SELECT * FROM voice_consents WHERE workspace_id=? AND lead_id=? AND kind=? ORDER BY recorded_at DESC, id DESC LIMIT 1", workspace, leadId, kind);
   return c && c.status === "granted" && c.phone === phone2 && (!c.expires_at || c.expires_at > now) ? c : null;
 }
-async function aiProvider(ctx, kind, id6, workspace) {
-  const p = await ctx.provider(id6, workspace.id);
+async function aiProvider(ctx, kind, id9, workspace) {
+  const p = await ctx.provider(id9, workspace.id);
   const adapter = p && p.kind === kind && aiAdapters[kind]?.[p.type];
   if (!adapter || !p.enabled || !await ctx.typeAllowed(kind + ":" + p.type, workspace)) return null;
   if (adapter.paid && (!ctx.env.EXTERNAL || !p.approved_at)) return null;
@@ -26050,8 +26427,8 @@ var KINDS = ["stt", "llm", "tts"];
 async function aiFor(ctx, w, agent, choice2 = {}) {
   const setting = await ctx.s.one("SELECT * FROM voice_agent_settings WHERE agent_id=?", agent.id) || {}, out = {}, missing = [];
   const find = async (kind) => {
-    const id6 = choice2[kind] || setting[kind + "_provider_id"] || w.settings.providers[kind];
-    const p = await aiProvider(ctx, kind, id6, w);
+    const id9 = choice2[kind] || setting[kind + "_provider_id"] || w.settings.providers[kind];
+    const p = await aiProvider(ctx, kind, id9, w);
     if (p?.adapter.live) return p;
     const spare = choice2[kind] ? null : await aiProvider(ctx, kind, w.settings.aiFallbacks?.[kind], w);
     return spare?.adapter.live ? { ...spare, fallback: true } : null;
@@ -26106,23 +26483,23 @@ function workspaceBlocks(ctx, w) {
 }
 async function spending(s, workspace, now, campaignId) {
   const month = await s.one("SELECT coalesce(sum(cost_minor),0) AS t_minor FROM voice_usage WHERE workspace_id=? AND period=? AND mode='live'", workspace, period(now));
-  const held2 = await s.one(`SELECT coalesce(sum(reserved_minor),0) AS t_minor FROM voice_calls WHERE workspace_id=? AND mode='live' AND status IN (${ACTIVE})`, workspace);
+  const held2 = await s.one(`SELECT coalesce(sum(reserved_minor),0) AS t_minor FROM voice_calls WHERE workspace_id=? AND mode='live' AND status IN (${ACTIVE2})`, workspace);
   const out = { month: month.t_minor + held2.t_minor };
   if (campaignId) {
-    const c = await s.one(`SELECT (SELECT coalesce(sum(cost_minor),0) FROM voice_usage WHERE campaign_id=?) + (SELECT coalesce(sum(reserved_minor),0) FROM voice_calls WHERE campaign_id=? AND status IN (${ACTIVE})) AS t_minor`, campaignId, campaignId);
+    const c = await s.one(`SELECT (SELECT coalesce(sum(cost_minor),0) FROM voice_usage WHERE campaign_id=?) + (SELECT coalesce(sum(reserved_minor),0) FROM voice_calls WHERE campaign_id=? AND status IN (${ACTIVE2})) AS t_minor`, campaignId, campaignId);
     out.campaign = c.t_minor;
   }
   return out;
 }
-async function providerSpent(s, id6, now) {
-  const r = await s.one(`SELECT (SELECT coalesce(sum(cost_minor),0) FROM voice_usage WHERE provider_id=? AND period=? AND mode='live') + (SELECT coalesce(sum(reserved_minor),0) FROM voice_calls WHERE provider_id=? AND status IN (${ACTIVE})) AS t_minor`, id6, period(now), id6);
+async function providerSpent(s, id9, now) {
+  const r = await s.one(`SELECT (SELECT coalesce(sum(cost_minor),0) FROM voice_usage WHERE provider_id=? AND period=? AND mode='live') + (SELECT coalesce(sum(reserved_minor),0) FROM voice_calls WHERE provider_id=? AND status IN (${ACTIVE2})) AS t_minor`, id9, period(now), id9);
   return r.t_minor;
 }
 async function candidates(ctx, workspace, agent, campaign) {
   const setting = await ctx.s.one("SELECT * FROM voice_agent_settings WHERE agent_id=?", agent.id);
   const first = campaign?.provider_id || setting?.telephony_provider_id || workspace.settings.providers.telephony;
   const number5 = campaign?.provider_id ? campaign.number_id : setting?.telephony_provider_id ? setting.number_id : null;
-  return [...new Set([first, ...workspace.settings.fallbacks].filter(Boolean))].map((id6) => ({ id: id6, number: id6 === first ? number5 : null }));
+  return [...new Set([first, ...workspace.settings.fallbacks].filter(Boolean))].map((id9) => ({ id: id9, number: id9 === first ? number5 : null }));
 }
 async function readyProvider(ctx, workspace, choice2, now) {
   const p = await ctx.provider(choice2.id, workspace.id);
@@ -26149,7 +26526,7 @@ async function readyProvider(ctx, workspace, choice2, now) {
     ...[p.id, workspace.id, ...choice2.number ? [choice2.number] : []]
   );
   if (!number5) return no3("no authorised caller number.");
-  const busy2 = await ctx.s.one(`SELECT count(*) AS c_n FROM voice_calls WHERE provider_id=? AND status IN (${ACTIVE})`, p.id);
+  const busy2 = await ctx.s.one(`SELECT count(*) AS c_n FROM voice_calls WHERE provider_id=? AND status IN (${ACTIVE2})`, p.id);
   if (busy2.c_n >= p.max_concurrent) return { ...no3("all lines are busy."), wait: true };
   const spent = await providerSpent(ctx.s, p.id, now);
   return { provider: p, paid: adapters[p.type].paid || adapter.paid, connection: row2, adapter, number: number5, trunk, spent };
@@ -26193,7 +26570,7 @@ async function runQueue(env, { limit: limit2 = 10, workspace = null, campaign = 
        AND (q.trigger='manual' OR (q.trigger='campaign' AND q.mode='simulation') OR NOT EXISTS (SELECT 1 FROM voice_workspaces w WHERE w.id=q.workspace_id AND (w.settings->'auto'->>'paused')='true')) ${scope.map(([k]) => `AND q.${k}=?`).join(" ")}
        ORDER BY q.run_at,q.created_at,q.id LIMIT ${Number(limit2)} FOR UPDATE OF q SKIP LOCKED) RETURNING *`,
     lease,
-    now + LEASE,
+    now + LEASE2,
     now,
     now,
     ...scope.map(([, v]) => v)
@@ -26207,6 +26584,7 @@ async function runQueue(env, { limit: limit2 = 10, workspace = null, campaign = 
       await s.run("UPDATE voice_call_queue SET state='queued',requeues=requeues+1,run_at=?,lease_token=NULL,reason='Interrupted; retrying',updated_at=? WHERE id=? AND state='leased' AND lease_token=?", now + 6e4, now, item.id, lease);
       results.push({ id: item.id, error: true });
     }
+    await refreshLeads(ctx, { lead: item.lead_id, now });
   }
   if (items.length) await completeCampaigns(ctx, now);
   return results;
@@ -26222,7 +26600,7 @@ async function held(ctx, w, item, now) {
 async function recover(ctx, now) {
   const { s } = ctx;
   await s.run(`UPDATE voice_call_queue SET state=CASE WHEN requeues>=${MAX_REQUEUES} THEN 'failed' ELSE 'queued' END,requeues=requeues+1,reason=CASE WHEN requeues>=${MAX_REQUEUES} THEN 'Interrupted too many times' ELSE 'Recovered after interruption' END,lease_token=NULL,updated_at=? WHERE state='leased' AND lease_until_at<?`, now, now);
-  for (const c of await s.all("UPDATE voice_calls SET status='unknown',error='Interrupted while contacting the provider',updated_at=? WHERE status='placing' AND updated_at<? RETURNING *", now, now - LEASE))
+  for (const c of await s.all("UPDATE voice_calls SET status='unknown',error='Interrupted while contacting the provider',updated_at=? WHERE status='placing' AND updated_at<? RETURNING *", now, now - LEASE2))
     await s.run("UPDATE voice_call_queue SET state='check',reason='Check with the provider before calling again',updated_at=? WHERE id=?", now, c.queue_id);
 }
 async function completeCampaigns(ctx, now) {
@@ -26235,8 +26613,8 @@ async function memory(ctx, workspace, lead, config2) {
   return (await ctx.s.all("SELECT s.summary FROM voice_summaries s JOIN voice_calls c ON c.id=s.call_id WHERE c.workspace_id=? AND c.lead_id=? AND c.mode='live' ORDER BY c.started_at DESC LIMIT ?", workspace, lead.id, Math.min(5, config2.memory.calls || 3))).map((r) => r.summary);
 }
 async function session(ctx, agent, lead, language2, call2 = null) {
-  const about = call2?.queue_id && await ctx.s.one("SELECT a.starts_at FROM voice_call_queue q JOIN voice_appointments a ON a.id=q.source_ref AND a.workspace_id=q.workspace_id WHERE q.id=? AND q.trigger='appointment_reminder'", call2.queue_id);
-  return start({ reminder: about?.starts_at || null, config: agent.config, name: agent.name, language: language2, memory: await memory(ctx, agent.workspace_id, lead, agent.config), lead });
+  const about2 = call2?.queue_id && await ctx.s.one("SELECT a.starts_at FROM voice_call_queue q JOIN voice_appointments a ON a.id=q.source_ref AND a.workspace_id=q.workspace_id WHERE q.id=? AND q.trigger='appointment_reminder'", call2.queue_id);
+  return start({ reminder: about2?.starts_at || null, config: agent.config, name: agent.name, language: language2, memory: await memory(ctx, agent.workspace_id, lead, agent.config), lead });
 }
 var pickPersona = (seed) => ["interested", "callback", "book", "human", "no_answer", "interested", "stop"][parseInt(digest2(seed).slice(0, 6), 16) % 7];
 async function runSimulated(ctx, item, now) {
@@ -26361,7 +26739,7 @@ async function runLive(ctx, item, now) {
       const dayStart = startOfLocalDay(now, zone);
       if (await count2("workspace_id=? AND started_at>=?", w.id, dayStart) >= limits.dailyCalls || campaign?.config.dailyLimit && await count2("campaign_id=? AND started_at>=?", campaign.id, dayStart) >= campaign.config.dailyLimit)
         return { stop: await wait(ctx, item, nextOpen(dayStart + 864e5, hours2, zone) || now + 864e5, "Daily call limit reached.", now) };
-      if (await count2(`workspace_id=? AND status IN (${ACTIVE})`, w.id) >= limits.concurrentCalls || campaign?.config.concurrent && await count2(`campaign_id=? AND status IN (${ACTIVE})`, campaign.id) >= campaign.config.concurrent)
+      if (await count2(`workspace_id=? AND status IN (${ACTIVE2})`, w.id) >= limits.concurrentCalls || campaign?.config.concurrent && await count2(`campaign_id=? AND status IN (${ACTIVE2})`, campaign.id) >= campaign.config.concurrent)
         return { stop: await wait(ctx, item, now + 3e4, "Waiting for a free line.", now) };
       const r2 = await readyProvider(ctx, current, choice2, now);
       if (r2.reason) return { next: r2.reason, wait: r2.wait, provider: r2.provider };
@@ -26410,18 +26788,18 @@ async function runLive(ctx, item, now) {
     const { r, call: call2, media } = plan;
     const secret2 = await ctx.secrets(r.connection);
     const hook = env.PUBLIC_ORIGIN + "/api/hooks/voice/" + r.connection.id + "/" + secret2.hook;
-    let id6 = null, failure2 = null;
+    let id9 = null, failure2 = null;
     try {
-      id6 = await r.adapter.place({ config: r.connection.config, secret: secret2, to: call2.phone, from: r.number.number, callId: call2.id, hookUrl: hook + "?call=" + call2.id, answerUrl: hook + "/answer?call=" + call2.id + "&media=" + media, mediaUrl: env.PUBLIC_ORIGIN.replace(/^http/, "ws") + "/api/media/voice/" + call2.id + "/" + media, record: !!call2.recording_consent_id, seconds, ring: 30, trunk: r.trunk });
+      id9 = await r.adapter.place({ config: r.connection.config, secret: secret2, to: call2.phone, from: r.number.number, callId: call2.id, hookUrl: hook + "?call=" + call2.id, answerUrl: hook + "/answer?call=" + call2.id + "&media=" + media, mediaUrl: env.PUBLIC_ORIGIN.replace(/^http/, "ws") + "/api/media/voice/" + call2.id + "/" + media, record: !!call2.recording_consent_id, seconds, ring: 30, trunk: r.trunk });
     } catch (e) {
       failure2 = e;
     }
-    if (id6) {
-      await s.run("UPDATE voice_calls SET provider_call_id=?,status=CASE WHEN status='placing' THEN 'ringing' ELSE status END,updated_at=? WHERE id=?", id6, Date.now(), call2.id);
+    if (id9) {
+      await s.run("UPDATE voice_calls SET provider_call_id=?,status=CASE WHEN status='placing' THEN 'ringing' ELSE status END,updated_at=? WHERE id=?", id9, Date.now(), call2.id);
       await s.run("UPDATE voice_providers SET failures=0 WHERE id=?", r.provider.id);
       await ctx.event(call2, "placed", "placed", { provider: r.provider.type });
       const after = await ctx.workspace(w.id);
-      if (workspaceBlocks(ctx, after).length) await hangUp(ctx, { ...call2, provider_call_id: id6 });
+      if (workspaceBlocks(ctx, after).length) await hangUp(ctx, { ...call2, provider_call_id: id9 });
       return { id: item.id, call: call2.id };
     }
     if (!failure2?.rejected) {
@@ -26433,11 +26811,11 @@ async function runLive(ctx, item, now) {
     await s.run("UPDATE voice_calls SET status='failed',ended_at=?,reserved_minor=0,error=?,updated_at=? WHERE id=?", Date.now(), failure2.message, Date.now(), call2.id);
     await ctx.event(call2, "rejected", "rejected", { message: failure2.message });
     if (failure2.status === 429) {
-      await s.run("UPDATE voice_call_queue SET state='leased',lease_until_at=?,updated_at=? WHERE id=? AND state='dialing'", Date.now() + LEASE, Date.now(), item.id);
+      await s.run("UPDATE voice_call_queue SET state='leased',lease_until_at=?,updated_at=? WHERE id=? AND state='dialing'", Date.now() + LEASE2, Date.now(), item.id);
       return wait(ctx, item, now + 6e4, r.provider.name + " asked for fewer calls a minute.", now);
     }
     await s.run("UPDATE voice_providers SET failures=failures+1,health=CASE WHEN failures>=2 THEN 'failing' ELSE health END,health_note=?,health_at=? WHERE id=?", failure2.message, Date.now(), r.provider.id);
-    await s.run("UPDATE voice_call_queue SET state='leased',lease_until_at=?,updated_at=? WHERE id=? AND state='dialing'", Date.now() + LEASE, Date.now(), item.id);
+    await s.run("UPDATE voice_call_queue SET state='leased',lease_until_at=?,updated_at=? WHERE id=? AND state='dialing'", Date.now() + LEASE2, Date.now(), item.id);
     reason = r.provider.name + ": " + failure2.message;
     last2 = { provider: r.provider };
   }
@@ -26459,7 +26837,7 @@ async function hangUp(ctx, call2) {
 async function complete(ctx, callId, { status, seconds = 0, costMinor = null, result: result2 = null, error: error62 = "" }, now = Date.now()) {
   const { s, crm } = ctx;
   const effects = await s.tx(async () => {
-    const call2 = await s.one(`UPDATE voice_calls SET status=?,seconds=?,ended_at=?,error=CASE WHEN ?='' THEN error ELSE ? END,reserved_minor=0,media_hash=NULL,updated_at=? WHERE id=? AND status IN (${ACTIVE}) RETURNING *`, status, Math.max(0, Math.round(seconds)), now, error62, error62, now, callId);
+    const call2 = await s.one(`UPDATE voice_calls SET status=?,seconds=?,ended_at=?,error=CASE WHEN ?='' THEN error ELSE ? END,reserved_minor=0,media_hash=NULL,updated_at=? WHERE id=? AND status IN (${ACTIVE2}) RETURNING *`, status, Math.max(0, Math.round(seconds)), now, error62, error62, now, callId);
     if (!call2) return null;
     const w = await ctx.workspace(call2.workspace_id);
     const stored = result2 ? null : await s.one("SELECT turns FROM voice_transcripts WHERE call_id=?", callId);
@@ -26494,12 +26872,13 @@ async function complete(ctx, callId, { status, seconds = 0, costMinor = null, re
   if (!effects) return false;
   await ctx.event(effects.call, "ended", "ended", { status, outcome: effects.call.outcome }, now);
   await effects.after?.();
+  if (effects.call.lead_id) await refreshLeads(ctx, { lead: effects.call.lead_id, now });
   return true;
 }
 async function completeLate(ctx, callId, result2, now = Date.now()) {
   const { s } = ctx;
   const effects = await s.tx(async () => {
-    const call2 = await s.one(`UPDATE voice_calls SET outcome=?,updated_at=? WHERE id=? AND outcome='incomplete' AND status NOT IN (${ACTIVE}) AND NOT EXISTS (SELECT 1 FROM voice_summaries WHERE call_id=voice_calls.id) RETURNING *`, result2.outcome, now, callId);
+    const call2 = await s.one(`UPDATE voice_calls SET outcome=?,updated_at=? WHERE id=? AND outcome='incomplete' AND status NOT IN (${ACTIVE2}) AND NOT EXISTS (SELECT 1 FROM voice_summaries WHERE call_id=voice_calls.id) RETURNING *`, result2.outcome, now, callId);
     if (!call2) return null;
     const w = await ctx.workspace(call2.workspace_id);
     await s.insert("voice_summaries", { call_id: callId, workspace_id: call2.workspace_id, summary: result2.summary, generated_by: result2.summary.engine === "model" ? "language model with source checks" : "dialogue rules", updated_at: now });
@@ -26554,7 +26933,7 @@ async function applyToCrm(ctx, { call: call2, w, kept }, now) {
   if (!kept || !call2.lead_id) return;
   let lead = await crm.find(call2.lead_id);
   if (!lead) return;
-  const cfg = w.settings.crm, studio2 = await ctx.studio(), sim = call2.mode === "simulation";
+  const cfg = w.settings.crm, studio2 = await ctx.studio(w.id), sim = call2.mode === "simulation";
   const write2 = !sim || lead.demo === true;
   const stages = studio2.pipelines[0].stages, early = stages.slice(0, 2).map((x) => x.name);
   const wanted2 = ["qualified", "appointment"].includes(call2.outcome) ? cfg.qualifiedStage : ["callback", "handoff", "enquiry"].includes(call2.outcome) ? cfg.contactedStage : null;
@@ -26563,16 +26942,18 @@ async function applyToCrm(ctx, { call: call2, w, kept }, now) {
   const services = version2?.config.business?.services || "", proof = provable(kept.fields, kept.turns || [], services);
   for (const [k, v] of Object.entries(proof.refused)) console.error("An AI detail without evidence was not saved", { call: call2.id, field: k, reason: v.reason });
   await saveFacts(ctx, { w, conversation: call2.id, lead: lead.id, kept, now, services });
-  for (const [k, { value: v, reason }] of Object.entries(proof.kept)) if (!reason && (!String(lead[k] || "").trim() || k === "service" && lead[k] === "General enquiry")) change[k] = v;
+  for (const [k, { value: v, reason: reason2 }] of Object.entries(proof.kept)) if (!reason2 && (!String(lead[k] || "").trim() || k === "service" && lead[k] === "General enquiry")) change[k] = v;
   const target = stages.find((x) => x.name === wanted2);
   if (target && early.includes(lead.stage) && target.name !== lead.stage && stages.indexOf(target) > stages.findIndex((x) => x.name === lead.stage) && target.requiredFields.every((f) => String(lead.custom?.[f] ?? lead[f] ?? "").trim())) change.stage = target.name;
-  const assignee = lead.owner === "me" && cfg.assignTo ? await crm.find(cfg.assignTo) : null;
-  if (assignee?.kind === "member" && assignee.enabled && workspaceOf(assignee) === w.id && ["qualified", "appointment", "handoff", "callback"].includes(call2.outcome)) change.owner = assignee.id;
+  const reason = write2 && ["qualified", "appointment", "handoff"].includes(call2.outcome) ? call2.outcome : null;
+  const passed = reason && await openHandover(ctx, { w, lead, call: call2, reason, language: call2.language || lead.language || "", service: change.service || lead.service, named: reason === "handoff" ? version2?.config.transfer?.to : "", now });
+  if (reason && !passed) return;
+  const assignee = !passed && lead.owner === "me" && cfg.assignTo ? await crm.find(cfg.assignTo) : null;
+  if (passed?.person && passed.person !== "me" && lead.owner === "me") change.owner = passed.person;
+  else if (assignee?.kind === "member" && assignee.enabled && workspaceOf(assignee) === w.id && call2.outcome === "callback") change.owner = assignee.id;
   if (call2.outcome === "opted_out") change.permission = "Opted out";
   const agent = await s.one("SELECT name,published_version FROM voice_agents WHERE id=?", call2.agent_id);
-  const person = call2.outcome === "handoff" && version2?.config.transfer?.to;
-  const named2 = person && person !== "me" ? await crm.find(person) : null;
-  const owner = person === "me" ? "me" : named2?.kind === "member" && named2.enabled && workspaceOf(named2) === w.id ? named2.id : change.owner || lead.owner;
+  const owner = passed?.person || change.owner || lead.owner;
   const slotAt = kept.slot?.at || null;
   const follow = {
     appointment: ["Confirm appointment with " + lead.name, slotAt || now + cfg.followUpMinutes * 6e4],
@@ -26591,8 +26972,9 @@ async function applyToCrm(ctx, { call: call2, w, kept }, now) {
       if (await crm.update(next, now)) {
         await s.audit(w.id, "aivoice", "Updated lead", lead.id, { call: call2.id, fields: Object.keys(change) }, now);
         if (change.stage) {
-          const previous = lead;
-          after = () => automate(ctx, "stage_changed", { ...next, rev: previous.rev + 1 }, previous, now);
+          const key2 = jobKey("record_event", lead.id, lead.rev + 1), { env } = ctx;
+          await jobStatement((q, ...a) => env.DB.prepare(q).bind(...a), { business: w.id, kind: "record_event", key: key2, payload: { trigger: "stage_changed", id: lead.id, rev: lead.rev + 1, previous: { stage: lead.stage }, by: "AI Voice" }, now }).run();
+          after = () => runJobs(env, { keys: [key2], now });
         }
         break;
       }
@@ -26602,22 +26984,24 @@ async function applyToCrm(ctx, { call: call2, w, kept }, now) {
       if (!Object.keys(change).length) break;
     }
   }
-  const tag3 = w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
-  await crm.insert({ id: "call_" + call2.id, kind: "call", lead: lead.id, outcome: OUTCOMES[call2.outcome] || "Call", note: (sim ? "[Simulation] " : "") + "AI call: " + (kept.summary.requirement || OUTCOMES[call2.outcome] || ""), minutes: Math.ceil(call2.seconds / 60), direction: call2.direction === "inbound" ? "Incoming" : "Outgoing", agent: "AI \xB7 " + agent.name, loggedBy: "aivoice", voiceCall: call2.id, created: call2.started_at, ...tag3 }, now);
+  const tag4 = w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
+  await crm.insert({ id: "call_" + call2.id, kind: "call", lead: lead.id, outcome: OUTCOMES[call2.outcome] || "Call", note: (sim ? "[Simulation] " : "") + "AI call: " + (kept.summary.requirement || OUTCOMES[call2.outcome] || ""), minutes: Math.ceil(call2.seconds / 60), direction: call2.direction === "inbound" ? "Incoming" : "Outgoing", agent: "AI \xB7 " + agent.name, loggedBy: "aivoice", voiceCall: call2.id, created: call2.started_at, ...tag4 }, now);
   let task2 = null;
-  if (follow) {
-    task2 = { id: "task_" + call2.id, kind: "task", title: (sim ? "[Simulation] " : "") + follow[0], due: follow[1], done: false, lead: lead.id, owner, voiceCall: call2.id, created: now, updated: now, ...tag3 };
+  const noOne = passed && !passed.person;
+  if (follow && !noOne) {
+    task2 = { id: "task_" + call2.id, kind: "task", title: (sim ? "[Simulation] " : "") + follow[0], due: follow[1], done: false, lead: lead.id, owner, voiceCall: call2.id, created: now, updated: now, ...tag4 };
     await crm.insert(task2, now);
   }
   if (call2.outcome === "appointment" && slotAt)
     await s.insert("voice_appointments", { id: uid("vp"), workspace_id: w.id, call_id: call2.id, lead_id: lead.id, task_id: task2?.id, mode: call2.mode, starts_at: slotAt, minutes: version2?.config.appointment?.minutes || 30, created_at: now, updated_at: now });
-  if (follow) await ctx.notify(owner, { appointment: "Appointment requested", callback: "Callback requested", handoff: "Customer wants a person", qualified: "Qualified lead" }[call2.outcome] || "Question to answer", lead.name + (kept.summary.requirement ? ": " + kept.summary.requirement : "") + (sim ? " (simulation)" : ""), "lead", lead.id, now);
+  if (passed && task2) await s.run("UPDATE handovers SET task_id=? WHERE id=?", task2.id, passed.id);
+  if (follow && !noOne) await ctx.notify(owner, { appointment: "Appointment requested", callback: "Callback requested", handoff: "Customer wants a person", qualified: "Qualified lead" }[call2.outcome] || "Question to answer", lead.name + (kept.summary.requirement ? ": " + kept.summary.requirement : "") + (sim ? " (simulation)" : ""), "lead", lead.id, now, w.id);
   return after;
 }
-function automate(ctx, trigger2, record2, previous, now) {
+function automate(ctx, trigger2, record2, previous, now, by = "AI Voice", actorId = "") {
   const { crm, env } = ctx;
-  const later = (fn) => ({ run: fn });
-  return runAutomations({ trigger: trigger2, record: record2, previous, actorEmail: "AI Voice", now, find: crm.find, insert: (r) => later(() => crm.insert(r, now)), update: (r) => later(() => crm.update(r, now)), stmt: (q, ...a) => env.DB.prepare(q).bind(...a) }).catch((e) => console.error("Voice automation failed", e.message));
+  const later = (fn) => ({ run: async () => ({ meta: { changes: await fn() } }) });
+  return runAutomations({ trigger: trigger2, record: record2, previous, actorEmail: by, actorId, now, transaction: env.TRANSACTION, find: crm.find, insert: (r) => later(() => crm.insert(r, now)), update: (r) => later(() => crm.update(r, now)), stmt: (q, ...a) => env.DB.prepare(q).bind(...a) });
 }
 async function suppress(ctx, { workspace, phone: phone2, lead, reason, source, by, now }) {
   const { s } = ctx;
@@ -26643,16 +27027,16 @@ async function importRecording(ctx, call2, link, now = Date.now()) {
 }
 async function saveRecording(ctx, call2, consentId, name, bytes3, source, by, now) {
   const { s, env } = ctx, info = audioInfo(name, bytes3), w = await ctx.workspace(call2.workspace_id);
-  const id6 = uid("vr"), key2 = "voice/" + call2.workspace_id + "/" + id6;
+  const id9 = uid("vr"), key2 = "voice/" + call2.workspace_id + "/" + id9;
   await env.BUCKET.put(key2, bytes3, { httpMetadata: { contentType: info.type } });
   try {
-    await s.insert("voice_recordings", { id: id6, workspace_id: call2.workspace_id, call_id: call2.id, consent_id: consentId, object_key: key2, mime: info.type, ext: info.ext, bytes: info.size, source, created_by: by, created_at: now, expires_at: now + w.settings.recording.retentionDays * 864e5 });
+    await s.insert("voice_recordings", { id: id9, workspace_id: call2.workspace_id, call_id: call2.id, consent_id: consentId, object_key: key2, mime: info.type, ext: info.ext, bytes: info.size, source, created_by: by, created_at: now, expires_at: now + w.settings.recording.retentionDays * 864e5 });
   } catch (e) {
     await env.BUCKET.delete(key2);
     throw e;
   }
   await s.audit(call2.workspace_id, by, "Stored recording", call2.id, { source }, now);
-  return id6;
+  return id9;
 }
 async function reconcile(env, now = Date.now()) {
   const ctx = context2(env);
@@ -26699,15 +27083,20 @@ async function tick(env) {
   };
   await part("finding due calls", () => scanDue(env, now));
   const results = await part("the call queue", () => runQueue(env, { now, mode: env.MEDIA_AVAILABLE ? null : "simulation" })) || [];
+  await part("background jobs", () => runJobs(env, { now }));
   await part("asking providers about open calls", () => reconcile(env, now));
+  await part("lead states", () => refreshLeads(ctx, { now }));
   await alive(ctx.s, { live: env.MEDIA_AVAILABLE, error: failed.join(", "), now });
   const due = await ctx.s.one("INSERT INTO maintenance(job,updated) VALUES('voice-retention',?) ON CONFLICT(job) DO UPDATE SET updated=excluded.updated WHERE maintenance.updated<? RETURNING job", now, now - 36e5);
-  if (due) await retention(env, now);
+  if (due) await part("clearing old data", async () => {
+    await retention(env, now);
+    await tidyJobs(env, now);
+  });
   return results.length;
 }
-async function enrolNewLeads(env, leads, by) {
+async function enrolNewLeads(env, leads2, by) {
   const ctx = context2(env), now = Date.now();
-  for (const lead of leads) {
+  for (const lead of leads2) {
     const ws = workspaceOf(lead);
     for (const c of await ctx.s.all("SELECT * FROM voice_campaigns WHERE workspace_id=? AND status='running' AND (config->>'autoEnrol')='true' ORDER BY created_at", ws)) {
       const f = c.config.filter || {};
@@ -26717,10 +27106,10 @@ async function enrolNewLeads(env, leads, by) {
     }
   }
 }
-async function addToCampaign(ctx, w, campaign, leads, by, now, persona = {}) {
+async function addToCampaign(ctx, w, campaign, leads2, by, now, persona = {}) {
   const { s } = ctx;
   let added = 0;
-  for (const lead of leads) {
+  for (const lead of leads2) {
     const ok = await s.run("INSERT INTO voice_campaign_leads(campaign_id,lead_id,workspace_id,persona,added_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING", campaign.id, lead.id, w.id, persona[lead.id] || "", now, now);
     if (!ok) continue;
     added++;
@@ -26732,7 +27121,79 @@ async function addToCampaign(ctx, w, campaign, leads, by, now, persona = {}) {
 
 // server/aivoice/hooks.mjs
 import { createHmac as createHmac2, timingSafeEqual as timingSafeEqual3 } from "node:crypto";
-var same2 = (a, b) => {
+
+// server/leads/intake.mjs
+var clip = (v, n) => String(v ?? "").trim().slice(0, n);
+var attributionOf = (raw = {}) => Object.fromEntries(["campaign", "campaignId", "adset", "adsetId", "ad", "adId", "form", "formId", "page", "platform", "medium", "keyword"].map((k) => [k, clip(raw?.[k], 160)]).filter(([, v]) => v));
+async function noteEnquiry(s, { business, lead = null, source, sourceId = "", externalId, status, detail = "", service = "", attribution = {}, at: at2 = Date.now(), now = Date.now() }) {
+  return !!await s.run(
+    `INSERT INTO lead_enquiries(id,business_id,lead_id,source,source_id,external_id,status,detail,service,attribution,received_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT (business_id,source,source_id,external_id) DO UPDATE SET lead_id=excluded.lead_id,status=excluded.status,detail=excluded.detail,service=excluded.service,attribution=excluded.attribution,updated_at=excluded.updated_at
+     WHERE lead_enquiries.status IN ('pending','failed') AND excluded.status<>lead_enquiries.status`,
+    uid("le"),
+    business,
+    lead,
+    source,
+    sourceId,
+    clip(externalId, 200),
+    status,
+    clip(detail, 300),
+    clip(service, 200),
+    JSON.stringify(attribution),
+    at2,
+    now
+  );
+}
+async function receiveLead(ctx, { business, source, sourceId = "", sourceName = "", externalId, person, channel, owner = "me", attribution = {}, event = "new_lead", by, seen = null, afterLead = null, now = Date.now() }) {
+  const { s, crm, env } = ctx, phone2 = phone(person.phone), { config: config2 } = await ctx.config(business);
+  const stmt = (sql, ...a) => env.DB.prepare(sql).bind(...a);
+  return s.tx(async () => {
+    await s.lock(business);
+    if (seen && !await seen()) return { duplicate: true };
+    const known = phone2 ? await crm.byPhone(business, phone2) : null, created = !known;
+    if (!await noteEnquiry(s, { business, lead: null, source, sourceId, externalId, status: "pending", now }) && !await s.one("SELECT 1 AS x FROM lead_enquiries WHERE business_id=? AND source=? AND source_id=? AND external_id=? AND status IN ('pending','failed')", business, source, sourceId, clip(externalId, 200))) return { duplicate: true };
+    let lead = known;
+    if (!lead) {
+      lead = {
+        id: uid("l"),
+        kind: "lead",
+        name: person.name,
+        phone: phone2 ? "+" + phone2 : "",
+        normalized: phone2,
+        email: person.email || "",
+        city: person.city || "",
+        company: person.company || "",
+        service: person.service || "General enquiry",
+        channel,
+        stage: pipelineOf(config2).first,
+        value: 0,
+        owner,
+        permission: "Unknown",
+        archived: false,
+        tags: sourceName,
+        created: now,
+        stageHistory: [],
+        ...person.language ? { language: person.language } : {},
+        ...business === MAIN_WORKSPACE ? {} : { workspace: business }
+      };
+      await crm.insert(lead, now);
+    }
+    await noteEnquiry(s, { business, lead: lead.id, source, sourceId, externalId, status: created ? "created" : "repeat", detail: created ? "" : "The customer was already known.", service: person.service, attribution: attributionOf(attribution), now });
+    await afterLead?.(lead);
+    const jobs = [];
+    const add = async (kind, key2, payload) => {
+      jobs.push(jobKey(kind, key2));
+      await jobStatement(stmt, { business, kind, key: jobKey(kind, key2), payload, now }).run();
+    };
+    if (created) await add("record_event", lead.id + ":1", { trigger: "lead_created", id: lead.id, rev: 1, by: "AI Voice" });
+    else if (lead.owner && lead.owner !== "me") await ctx.notify(lead.owner, "Your customer asked again", lead.name + (person.service ? ": " + person.service : "") + (sourceName ? " (" + sourceName + ")" : ""), "lead", lead.id, now, business);
+    if (config2.modules.aivoice.enabled) await add("lead_arrived", source + ":" + sourceId + ":" + externalId, { ids: [lead.id], key: event, ref: sourceId ? sourceId + ":" + externalId : lead.id, by });
+    return { lead: { ...lead, rev: lead.rev || 1 }, created, jobs };
+  });
+}
+
+// server/aivoice/hooks.mjs
+var same3 = (a, b) => {
   const x = Buffer.from(digest2(a || "")), y = Buffer.from(digest2(b || ""));
   return !!a && timingSafeEqual3(x, y);
 };
@@ -26742,7 +27203,7 @@ async function handleHook(env, { method, path, url: url3, headers, raw, source }
   const [, , , area, first, second, third] = path.split("/");
   const ctx = context2(env);
   if (area === "run") {
-    if (!env.JOB_SECRET || env.JOB_SECRET.length < 32 || !same2(headers.authorization, "Bearer " + env.JOB_SECRET)) return reply(403, { error: "Not allowed." });
+    if (!env.JOB_SECRET || env.JOB_SECRET.length < 32 || !same3(headers.authorization, "Bearer " + env.JOB_SECRET)) return reply(403, { error: "Not allowed." });
     return reply(200, { processed: await tick(env) });
   }
   if (env.RATE_LIMIT && !await env.RATE_LIMIT("hook:" + area + ":" + (first || "") + ":" + source, 600, 6e4)) return reply(429, { error: "Too many requests." });
@@ -26765,13 +27226,13 @@ var parameters = (method, headers, raw, url3) => {
   }
   return new URLSearchParams(raw.toString("utf8"));
 };
-async function hookProvider(ctx, id6, key2) {
-  const p = await ctx.s.one("SELECT * FROM voice_providers WHERE id=? AND hook_hash=?", id6, digest2(key2));
+async function hookProvider(ctx, id9, key2) {
+  const p = await ctx.s.one("SELECT * FROM voice_providers WHERE id=? AND hook_hash=?", id9, digest2(key2));
   return p && p.secret && adapters[p.type] ? { row: p, adapter: adapters[p.type], config: p.config, secret: await ctx.secrets(p) } : null;
 }
-async function voiceHook(ctx, { id: id6, key: key2, action, method, url: url3, headers, raw }) {
+async function voiceHook(ctx, { id: id9, key: key2, action, method, url: url3, headers, raw }) {
   const { env } = ctx;
-  const p = await hookProvider(ctx, id6, key2);
+  const p = await hookProvider(ctx, id9, key2);
   if (!p) return reply(404, { error: "Not found." });
   let params;
   try {
@@ -26842,9 +27303,9 @@ async function route(ctx, w, { number: number5, phone: phone2, at: at2 }) {
   const { s } = ctx;
   const last2 = phone2 && await s.one("SELECT c.campaign_id,c.agent_id,p.name FROM voice_calls c JOIN voice_campaigns p ON p.id=c.campaign_id WHERE c.workspace_id=? AND c.phone=? AND c.direction='outbound' ORDER BY c.started_at DESC LIMIT 1", w.id, phone2);
   const options = [[number5?.inbound_agent_id, "Agent set on this number"], [last2?.agent_id, last2 && "Last campaign: " + last2.name], [w.settings.inbound.defaultAgent, "Workspace default"]];
-  for (const [id6, why] of options) {
-    if (!id6) continue;
-    const agent = await ctx.agent(id6, w.id);
+  for (const [id9, why] of options) {
+    if (!id9) continue;
+    const agent = await ctx.agent(id9, w.id);
     if (agent?.status !== "published" || !agent.active) continue;
     return isOpen(at2, windowFor(w, agent, null, false), agent.config.timezone || DEFAULT_ZONE) ? { agent, why } : { agent, why, closed: true };
   }
@@ -26854,7 +27315,7 @@ async function inbound(ctx, p, event) {
   const r = await takeCall(ctx, p, event);
   if (r.missed) {
     const lead = await ctx.crm.byPhone(p.row.workspace_id, phone(event.from));
-    if (lead && (await ctx.studio()).modules.aivoice.enabled) await missedCall(ctx.env, lead.id, "ring:" + event.id, "caller").catch((e) => console.error("Missed call was not queued", e.message));
+    if (lead && (await ctx.studio(p.row.workspace_id)).modules.aivoice.enabled) await missedCall(ctx.env, lead.id, "ring:" + event.id, "caller").catch((e) => console.error("Missed call was not queued", e.message));
   }
   return r;
 }
@@ -26890,9 +27351,10 @@ async function takeCall(ctx, p, event) {
     if (await count2("workspace_id=? AND " + busy2, w.id) >= w.settings.limits.concurrentCalls || estimate && (await spending(s, w.id, now)).month + estimate > w.settings.limits.monthlySpendMinor) return no3;
     let lead = await crm.byPhone(w.id, from);
     if (!lead) {
-      const studio2 = await ctx.studio();
+      const studio2 = await ctx.studio(w.id);
       lead = { id: uid("l"), kind: "lead", name: "Caller " + from.slice(-4), phone: "+" + from, normalized: from, company: "", email: "", city: "", service: "General enquiry", channel: "Other", stage: studio2.pipelines[0].stages[0].name, value: 0, owner: w.settings.crm.assignTo || "me", permission: "Unknown", archived: false, tags: "Inbound call", created: now, ...w.id === MAIN_WORKSPACE ? {} : { workspace: w.id } };
       await crm.insert(lead, now);
+      await noteEnquiry(s, { business: w.id, lead: lead.id, source: "call", sourceId: number5.id, externalId: event.id, status: "created", now });
     }
     const call2 = { id: uid("vc"), workspace_id: w.id, lead_id: lead.id, agent_id: r.agent.id, agent_version: r.agent.version, mode: "live", direction: "inbound", provider_id: number5.provider_id, provider_type: payer.type, provider_call_id: event.id, phone: from, status: "in_progress", language: language2, media_hash: digest2(media), started_at: now, answered_at: now, reserved_minor: estimate, created_by: "caller", updated_at: now };
     await s.insert("voice_calls", call2);
@@ -26914,7 +27376,7 @@ var leadSignature = (secret2, at2, raw) => createHmac2("sha256", secret2).update
 var leadSource = (ctx, key2) => ctx.s.one("SELECT * FROM voice_lead_sources WHERE hook_hash=? AND enabled", digest2(key2 || ""));
 async function metaHello(ctx, key2, q) {
   const src = await leadSource(ctx, key2);
-  if (src?.kind !== "meta" || q.get("hub.mode") !== "subscribe" || !same2(q.get("hub.verify_token"), (await ctx.secrets(src)).secret)) return reply(403, { error: "Not allowed." });
+  if (src?.kind !== "meta" || q.get("hub.mode") !== "subscribe" || !same3(q.get("hub.verify_token"), (await ctx.secrets(src)).secret)) return reply(403, { error: "Not allowed." });
   return reply(200, String(q.get("hub.challenge") || "").replace(/[^\w-]/g, "").slice(0, 200), "text/plain; charset=utf-8");
 }
 function metaLead(entry, config2) {
@@ -26936,31 +27398,28 @@ function metaLead(entry, config2) {
 async function metaHook(ctx, src, headers, raw) {
   const { s, env } = ctx, secret2 = await ctx.secrets(src);
   const sum2 = "sha256=" + createHmac2("sha256", secret2.appSecret).update(raw).digest("hex");
-  if (!same2(headers["x-hub-signature-256"], sum2)) return reply(403, { error: "Signature check failed." });
+  if (!same3(headers["x-hub-signature-256"], sum2)) return reply(403, { error: "Signature check failed." });
   const w = await ctx.workspace(src.workspace_id);
   if (w.status !== "active") return reply(403, { error: "Workspace suspended." });
   if (!env.EXTERNAL) return reply(503, { error: "External services are switched off." });
-  let ids;
+  const found = /* @__PURE__ */ new Map();
   try {
-    ids = [...new Set((JSON.parse(raw.toString("utf8")).entry || []).flatMap((e) => e.changes || []).filter((c) => c.field === "leadgen").map((c) => String(c.value?.leadgen_id)))].filter((v) => /^\d{5,32}$/.test(v)).slice(0, 100);
+    for (const c of (JSON.parse(raw.toString("utf8")).entry || []).flatMap((e) => e.changes || [])) {
+      const v = c.value || {}, id9 = String(v.leadgen_id);
+      if (c.field === "leadgen" && /^\d{5,32}$/.test(id9) && found.size < 100) found.set(id9, attributionOf({ adId: v.ad_id, adsetId: v.adgroup_id, formId: v.form_id, page: v.page_id }));
+    }
   } catch {
     return reply(400, { error: "Unreadable request." });
   }
-  let failed = 0;
-  for (const id6 of ids) {
-    if (await s.one("SELECT 1 AS x FROM voice_lead_receipts WHERE source_id=? AND external_id=?", src.id, id6)) continue;
-    try {
-      const entry = await graph(secret2.pageToken, id6, { fields: "id,created_time,form_id,field_data,custom_disclaimer_responses" });
-      const d = String(entry.id) === id6 && metaLead(entry, src.config);
-      if (d) await acceptLead(ctx, src, w, d);
-      else if (await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, id6, Date.now()))
-        await ctx.notify(src.owner, "A Meta lead has no usable phone number", "Open it in Meta\u2019s Leads Centre. Lead " + id6 + " from " + src.name + ".", "", "", Date.now());
-    } catch (e) {
-      failed++;
-      console.error("Meta lead could not be read", { source: src.id, message: e.safe ? e.message : e.name });
-    }
+  const keys2 = [];
+  for (const [id9, attribution] of found) {
+    const key2 = jobKey("meta_lead", src.id, id9), now = Date.now();
+    keys2.push(key2);
+    await jobStatement((q, ...v) => env.DB.prepare(q).bind(...v), { business: w.id, kind: "meta_lead", key: key2, payload: { source: src.id, id: id9, attribution }, max: 12, now }).run();
+    await s.run("UPDATE jobs SET run_at=? WHERE dedupe_key=? AND state='queued'", now, key2);
   }
-  return failed ? reply(503, { error: "Try again later." }) : reply(200, { ok: true });
+  const done = await runJobs(env, { keys: keys2, limit: 100 });
+  return done.some((r) => !r.ok) ? reply(503, { error: "Try again later." }) : reply(200, { ok: true });
 }
 async function leadHook(ctx, key2, headers, raw) {
   const now = Date.now(), src = await leadSource(ctx, key2);
@@ -26969,7 +27428,7 @@ async function leadHook(ctx, key2, headers, raw) {
   const w = await ctx.workspace(src.workspace_id);
   const { secret: secret2 } = await ctx.secrets(src);
   const at2 = Number(headers["x-priority-timestamp"]);
-  if (!Number.isFinite(at2) || Math.abs(now - at2) > 3e5 || !same2(String(headers["x-priority-signature"] || ""), leadSignature(secret2, at2, raw))) return reply(403, { error: "Signature check failed." });
+  if (!Number.isFinite(at2) || Math.abs(now - at2) > 3e5 || !same3(String(headers["x-priority-signature"] || ""), leadSignature(secret2, at2, raw))) return reply(403, { error: "Signature check failed." });
   if (w.status !== "active") return reply(403, { error: "Workspace suspended." });
   let d;
   try {
@@ -26983,27 +27442,45 @@ async function leadHook(ctx, key2, headers, raw) {
   return acceptLead(ctx, src, w, d);
 }
 async function acceptLead(ctx, src, w, d) {
-  const { s, crm, env } = ctx, now = Date.now(), phone2 = phone(d.phone), studio2 = await ctx.studio();
-  const tag3 = w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
-  const r = await s.tx(async () => {
-    await s.lock(w.id);
-    if (!await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, d.id, now)) return { duplicate: true };
-    let lead = await crm.byPhone(w.id, phone2), created = false;
-    if (!lead) {
-      created = true;
-      lead = { id: uid("l"), kind: "lead", name: d.name, phone: "+" + phone2, normalized: phone2, email: d.email, city: d.city, company: d.company, service: d.service || src.service, channel: src.kind === "meta" ? "Facebook" : "Other", stage: studio2.pipelines[0].stages[0].name, value: 0, owner: src.owner, permission: "Unknown", archived: false, tags: src.name, created: now, stageHistory: [], ...d.language ? { language: d.language } : {}, ...tag3 };
-      await crm.insert(lead, now);
+  const { s, env } = ctx, now = Date.now(), phone2 = phone(d.phone);
+  const r = await receiveLead(ctx, {
+    business: w.id,
+    source: src.kind === "meta" ? "meta" : src.kind === "website" ? "website" : "other",
+    sourceId: src.id,
+    sourceName: src.name,
+    externalId: d.id,
+    attribution: d.attribution,
+    person: { ...d, service: d.service || src.service },
+    channel: src.kind === "meta" ? "Facebook" : "Other",
+    owner: src.owner,
+    event: sourceTrigger(src.kind),
+    by: "source:" + src.id,
+    now,
+    // Receipts from before the intake history existed still stop a repeated delivery.
+    seen: async () => !!await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, d.id, now),
+    afterLead: async (lead) => {
+      if (d.callConsent && lead.permission !== "Opted out" && !await s.one("SELECT 1 AS x FROM voice_suppression_list WHERE workspace_id=? AND phone=?", w.id, phone2))
+        await s.insert("voice_consents", { id: uid("vn"), workspace_id: w.id, lead_id: lead.id, phone: leadPhone(lead), kind: "call", status: "granted", source: src.name, evidence: d.callConsent.text + " (" + new Date(d.callConsent.at).toISOString() + ", ref " + d.id + ")", recorded_by: "source:" + src.id, recorded_at: Math.min(now, d.callConsent.at) });
+      await s.run("UPDATE voice_lead_receipts SET lead_id=? WHERE source_id=? AND external_id=?", lead.id, src.id, d.id);
+      await s.run("UPDATE voice_lead_sources SET received=received+1,last_at=? WHERE id=?", now, src.id);
     }
-    if (d.callConsent && lead.permission !== "Opted out" && !await s.one("SELECT 1 AS x FROM voice_suppression_list WHERE workspace_id=? AND phone=?", w.id, phone2))
-      await s.insert("voice_consents", { id: uid("vn"), workspace_id: w.id, lead_id: lead.id, phone: leadPhone(lead), kind: "call", status: "granted", source: src.name, evidence: d.callConsent.text + " (" + new Date(d.callConsent.at).toISOString() + ", ref " + d.id + ")", recorded_by: "source:" + src.id, recorded_at: Math.min(now, d.callConsent.at) });
-    await s.run("UPDATE voice_lead_receipts SET lead_id=? WHERE source_id=? AND external_id=?", lead.id, src.id, d.id);
-    await s.run("UPDATE voice_lead_sources SET received=received+1,last_at=? WHERE id=?", now, src.id);
-    return { lead: { ...lead, rev: lead.rev || 1 }, created };
   });
   if (r.duplicate) return reply(200, { ok: true, duplicate: true });
-  if (r.created) await automate(ctx, "lead_created", r.lead, null, now);
-  if (studio2.modules.aivoice.enabled) await leadsArrived(env, [r.lead], "source:" + src.id, { key: sourceTrigger(src.kind), ref: src.id + ":" + d.id });
+  await runJobs(env, { keys: r.jobs });
   return reply(200, { ok: true, created: r.created });
+}
+async function fetchMetaLead(ctx, sourceId, id9, attribution = {}) {
+  const { s } = ctx, src = await s.one("SELECT * FROM voice_lead_sources WHERE id=? AND enabled", sourceId);
+  if (!src || await s.one("SELECT 1 AS x FROM voice_lead_receipts WHERE source_id=? AND external_id=?", src.id, id9)) return;
+  if (!ctx.env.EXTERNAL) throw Error("External services are switched off.");
+  const w = await ctx.workspace(src.workspace_id), secret2 = await ctx.secrets(src);
+  const entry = await graph(secret2.pageToken, id9, { fields: "id,created_time,form_id,field_data,custom_disclaimer_responses" });
+  const d = String(entry.id) === id9 && metaLead(entry, src.config);
+  if (d) await acceptLead(ctx, src, w, { ...d, attribution: { platform: "Meta", formId: entry.form_id, ...attribution } });
+  else if (await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, id9, Date.now())) {
+    await noteEnquiry(s, { business: w.id, source: "meta", sourceId: src.id, externalId: id9, status: "failed", detail: "The form has no usable phone number. Open it in Meta\u2019s Leads Centre.", attribution });
+    await ctx.notify(src.owner, "A Meta lead has no usable phone number", "Open it in Meta\u2019s Leads Centre. Lead " + id9 + " from " + src.name + ".", "", "", Date.now(), w.id);
+  }
 }
 
 // server/aivoice/media.mjs
@@ -27141,7 +27618,7 @@ var formats2 = {
   }
 };
 var live = /* @__PURE__ */ new Map();
-var bridges = { count: () => live.size, close: (id6) => live.get(id6)?.end("Ended by a team member") };
+var bridges = { count: () => live.size, close: (id9) => live.get(id9)?.end("Ended by a team member") };
 async function handleMedia(env, req, socket, head) {
   const refuse = (code) => socket.end(`HTTP/1.1 ${code} ${code === 403 ? "Forbidden" : "Not Found"}\r
 Connection: close\r
@@ -27591,7 +28068,7 @@ var settingsSchema = external_exports.object({
   fallbacks: external_exports.array(id4).max(5),
   hours,
   recording: external_exports.object({ enabled: external_exports.boolean(), retentionDays: external_exports.number().int().min(1).max(3650), transcriptDays: external_exports.number().int().min(1).max(3650), transcribe: external_exports.boolean() }),
-  crm: external_exports.object({ qualifiedStage: text(40), contactedStage: text(40), assignTo: optionalId, followUpMinutes: external_exports.number().int().min(5).max(10080) }),
+  crm: external_exports.object({ qualifiedStage: text(40), contactedStage: text(40), assignTo: optionalId, followUpMinutes: external_exports.number().int().min(5).max(10080), assignment: external_exports.object({ mode: external_exports.enum(Object.keys(ASSIGN_MODES)), team: text(60).default(""), matchLanguage: external_exports.boolean(), matchService: external_exports.boolean() }).optional() }),
   inbound: external_exports.object({ defaultAgent: optionalId, unanswered: external_exports.literal("message") })
 }).partial();
 var autoRule = external_exports.object({ enabled: external_exports.boolean(), agent: optionalId, mode: external_exports.enum(["simulation", "live"]), delayMinutes: external_exports.number().int().min(0).max(1440), retries: external_exports.number().int().min(0).max(5), gapMinutes: external_exports.number().int().min(5).max(10080), dailyLimit: external_exports.number().int().min(1).max(5e3), everyTask: external_exports.boolean().optional(), leadMinutes: external_exports.number().int().min(30).max(10080).optional() });
@@ -27722,7 +28199,7 @@ async function aivoice({ x, env, user, gate, email: email4, now, studioConfig, r
   check2(studioConfig.modules?.aivoice?.enabled === true, "AI Voice is not switched on. The owner can enable it in CRM Studio.");
   check2(gate.voice("view") && gate.voice(permission), "Your role does not include this AI Voice feature.");
   check2(!superOnly.has(x.action) || owner, "Only the Super Admin can do this.");
-  check2(!approvers.has(x.action) || owner || role === "Business Owner", "Only the business owner can do this.");
+  check2(!approvers.has(x.action) || owner || isBusinessAdmin(role), "Only the business owner can do this.");
   const ctx = context2(env), { s, crm } = ctx;
   const ws = owner ? id4.parse(x.workspace || MAIN_WORKSPACE) : gate.access.workspace;
   const w = await ctx.workspace(ws);
@@ -27730,7 +28207,7 @@ async function aivoice({ x, env, user, gate, email: email4, now, studioConfig, r
   check2(owner || w.status === "active", "This workspace is suspended. Contact your provider.");
   const audit = (action, target, detail) => s.audit(ws, email4, action, target, detail, now);
   const c = { x, env, ctx, s, crm, w, ws, owner, role, gate, email: email4, now, audit, user, studioConfig, liveBlocks: () => liveBlocks(c) };
-  return handlers[x.action](c);
+  return handlers2[x.action](c);
 }
 var mine2 = async (c, table, key2, what) => {
   const row2 = await c.s.one(`SELECT * FROM ${table} WHERE id=? AND workspace_id=?`, id4.parse(key2), c.ws);
@@ -27747,11 +28224,11 @@ var visibleLeads = async (c) => {
   const rows = await c.s.all("SELECT * FROM records WHERE kind='lead' AND coalesce(json_extract(data,'$.workspace'),'main')=?", c.ws);
   return new Map(rows.map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: "lead", rev: r.rev })).filter(c.gate.visible).map((l) => [l.id, l]));
 };
-var maySeeCall = (c, call2, leads) => call2.lead_id ? leads.has(call2.lead_id) : c.gate.access.scope === "all";
-var publicCall = (c, r, leads) => ({
+var maySeeCall = (c, call2, leads2) => call2.lead_id ? leads2.has(call2.lead_id) : c.gate.access.scope === "all";
+var publicCall = (c, r, leads2) => ({
   id: r.id,
   lead: r.lead_id,
-  leadName: leads.get(r.lead_id)?.name || "Unknown caller",
+  leadName: leads2.get(r.lead_id)?.name || "Unknown caller",
   phone: r.phone.startsWith("demo:") ? "Demo lead" : "\u2022\u2022\u2022\u2022 " + r.phone.slice(-4),
   agent: r.agent_id,
   agentName: r.agent_name || "",
@@ -27778,9 +28255,9 @@ var publicCall = (c, r, leads) => ({
 var CALLS = "SELECT c.*,a.name AS agent_name,p.name AS campaign_name,r.id AS recording_id FROM voice_calls c LEFT JOIN voice_agents a ON a.id=c.agent_id LEFT JOIN voice_campaigns p ON p.id=c.campaign_id LEFT JOIN voice_recordings r ON r.call_id=c.id";
 var callFor = async (c, key2) => {
   const r = await c.s.one(CALLS + " WHERE c.id=? AND c.workspace_id=?", id4.parse(key2), c.ws);
-  const leads = await visibleLeads(c);
-  check2(r && maySeeCall(c, r, leads), "Call not found.");
-  return { row: r, view: publicCall(c, r, leads), lead: leads.get(r.lead_id) || null };
+  const leads2 = await visibleLeads(c);
+  check2(r && maySeeCall(c, r, leads2), "Call not found.");
+  return { row: r, view: publicCall(c, r, leads2), lead: leads2.get(r.lead_id) || null };
 };
 var publicProvider = (p) => ({
   id: p.id,
@@ -27817,7 +28294,7 @@ var publicAgent = (a) => ({ id: a.id, name: a.name, purpose: a.purpose, status: 
 var campaignProgress = "(SELECT count(*) FROM voice_campaign_leads l WHERE l.campaign_id=c.id) AS leads_n,(SELECT count(*) FROM voice_campaign_leads l WHERE l.campaign_id=c.id AND l.state NOT IN ('queued','retry')) AS finished_n,(SELECT count(*) FROM voice_call_queue q WHERE q.campaign_id=c.id AND q.state='suspended') AS suspended_n,(SELECT count(*) FROM voice_call_queue q WHERE q.campaign_id=c.id AND q.state='check') AS check_n,(SELECT count(*) FROM voice_calls k WHERE k.campaign_id=c.id) AS calls_n,(SELECT coalesce(sum(cost_minor),0) FROM voice_usage u WHERE u.campaign_id=c.id) AS spent_minor";
 var publicCampaign = (r) => ({ id: r.id, name: r.name, agent: r.agent_id, agentName: r.agent_name, mode: r.mode, status: r.status, config: r.config, provider: r.provider_id, number: r.number_id, spendLimitMinor: r.spend_limit_minor, spentMinor: r.spent_minor, stopReason: r.stop_reason, leads: r.leads_n, finished: r.finished_n, suspended: r.suspended_n, needsCheck: r.check_n, calls: r.calls_n, rev: r.rev, updatedAt: r.updated_at });
 var campaignRow = (c, key2) => c.s.one(`SELECT c.*,a.name AS agent_name,${campaignProgress} FROM voice_campaigns c JOIN voice_agents a ON a.id=c.agent_id WHERE c.id=? AND c.workspace_id=?`, key2, c.ws);
-var tag2 = (c) => c.ws === MAIN_WORKSPACE ? {} : { workspace: c.ws };
+var tag3 = (c) => c.ws === MAIN_WORKSPACE ? {} : { workspace: c.ws };
 async function liveBlocks(c) {
   const { w, ctx } = c, out = workspaceBlocks(ctx, w);
   const p = await ctx.provider(w.settings.providers.telephony, c.ws);
@@ -27831,11 +28308,11 @@ async function liveBlocks(c) {
   if (!Object.values(w.settings.languages).some((l) => l.enabled && l.tested)) out.push("No language has been tested for live calls.");
   return out;
 }
-async function openTasks(c, leads) {
-  return (await c.s.all("SELECT data FROM records WHERE kind='task' AND json_extract(data,'$.voiceCall') IS NOT NULL AND coalesce(json_extract(data,'$.workspace'),'main')=?", c.ws)).map((r) => JSON.parse(r.data)).filter((t) => !t.done && !t.title.startsWith("[Simulation]") && leads.has(t.lead)).length;
+async function openTasks(c, leads2) {
+  return (await c.s.all("SELECT data FROM records WHERE kind='task' AND json_extract(data,'$.voiceCall') IS NOT NULL AND coalesce(json_extract(data,'$.workspace'),'main')=?", c.ws)).map((r) => JSON.parse(r.data)).filter((t) => !t.done && !t.title.startsWith("[Simulation]") && leads2.has(t.lead)).length;
 }
 var simulateNow = (c, campaign, limit2 = 25) => runQueue(c.env, { workspace: c.ws, campaign, mode: "simulation", limit: limit2, now: c.now });
-var handlers = {
+var handlers2 = {
   ...sessionHandlers,
   ...acceptanceHandlers,
   /* -------------------------------------------------------------- overview */
@@ -27853,41 +28330,41 @@ var handlers = {
       live: w.settings.live.enabled && !!w.settings.live.approvedAt,
       external: !!c.env.EXTERNAL,
       superAdmin: owner,
-      approver: owner || c.role === "Business Owner"
+      approver: owner || isBusinessAdmin(c.role)
     };
   },
   async overview(c) {
-    const { s, ws, now, w, gate } = c, leads = await visibleLeads(c), all = gate.access.scope === "all";
+    const { s, ws, now, w, gate } = c, leads2 = await visibleLeads(c), all = gate.access.scope === "all";
     const day = startOfLocalDay(now), since = now - 30 * 864e5;
-    const calls = (await s.all(CALLS + " WHERE c.workspace_id=? AND c.started_at>=? ORDER BY c.started_at DESC LIMIT 5000", ws, since)).filter((r) => maySeeCall(c, r, leads));
+    const calls = (await s.all(CALLS + " WHERE c.workspace_id=? AND c.started_at>=? ORDER BY c.started_at DESC LIMIT 5000", ws, since)).filter((r) => maySeeCall(c, r, leads2));
     const count2 = (list2) => ({ calls: list2.length, connected: list2.filter((r) => r.seconds > 0).length, qualified: list2.filter((r) => ["qualified", "appointment"].includes(r.outcome)).length, appointments: list2.filter((r) => r.outcome === "appointment").length, handoffs: list2.filter((r) => ["requested", "accepted"].includes(r.handoff_status)).length, failed: list2.filter((r) => r.status === "failed").length, completed: list2.filter((r) => r.status === "completed").length });
     const attention = {
       check: all ? (await s.one("SELECT count(*) AS c_n FROM voice_call_queue WHERE workspace_id=? AND state='check'", ws)).c_n : 0,
       suspended: all ? (await s.one("SELECT count(*) AS c_n FROM voice_call_queue WHERE workspace_id=? AND state='suspended'", ws)).c_n : 0,
       handoffs: calls.filter((r) => ["requested", "accepted"].includes(r.handoff_status)).length,
-      appointments: (await handlers.appointments(c)).appointments.filter((a) => a.status === "requested").length
+      appointments: (await handlers2.appointments(c)).appointments.filter((a) => a.status === "requested").length
     };
     return {
       simulation: { today: count2(calls.filter((r) => r.mode === "simulation" && r.started_at >= day)), month: count2(calls.filter((r) => r.mode === "simulation")) },
       live: { today: count2(calls.filter((r) => r.mode === "live" && r.started_at >= day)), month: count2(calls.filter((r) => r.mode === "live")) },
       attention,
-      recent: calls.slice(0, 8).map((r) => publicCall(c, r, leads)),
-      campaigns: (await handlers.campaigns(c)).campaigns.filter((v) => ["running", "paused"].includes(v.status)).slice(0, 5),
+      recent: calls.slice(0, 8).map((r) => publicCall(c, r, leads2)),
+      campaigns: (await handlers2.campaigns(c)).campaigns.filter((v) => ["running", "paused"].includes(v.status)).slice(0, 5),
       blocks: gate.voice("settings") ? await liveBlocks(c) : [],
       liveReady: w.settings.live.enabled,
       voice: await voiceState(c),
       agents: (await agentList(c)).filter((a) => a.status !== "archived").map((a) => ({ id: a.id, name: a.name, status: a.status, active: a.active, rev: a.rev, calls: calls.filter((r) => r.agent_id === a.id).length })),
-      followUps: await openTasks(c, leads),
+      followUps: await openTasks(c, leads2),
       ...gate.voice("billing") ? { spent: { ai: await aiSpent(s, ws, now), calls: await spending(s, ws, now), limits: { daily: w.settings.limits.aiDailyMinor, monthly: w.settings.limits.aiMonthlyMinor, calls: w.settings.limits.monthlySpendMinor } } } : {}
     };
   },
   /** One compact answer for the Android app, small enough to keep for offline reading. */
   async mobile(c) {
-    const { s, ws, gate } = c, leads = await visibleLeads(c);
-    const rows = (await s.all(CALLS + " WHERE c.workspace_id=? ORDER BY c.started_at DESC LIMIT 300", ws)).filter((r) => maySeeCall(c, r, leads)).slice(0, 60);
+    const { s, ws, gate } = c, leads2 = await visibleLeads(c);
+    const rows = (await s.all(CALLS + " WHERE c.workspace_id=? ORDER BY c.started_at DESC LIMIT 300", ws)).filter((r) => maySeeCall(c, r, leads2)).slice(0, 60);
     const summaries = gate.voice("transcripts") && rows.length ? await s.all(`SELECT call_id,summary,reviewed_at FROM voice_summaries WHERE workspace_id=? AND call_id IN (${rows.map(() => "?").join(",")})`, ws, ...rows.map((r) => r.id)) : [];
     const by = new Map(summaries.map((r) => [r.call_id, r]));
-    const o = await handlers.overview(c);
+    const o = await handlers2.overview(c);
     return {
       at: c.now,
       workspace: c.w.settings.branding.name || c.w.name,
@@ -27898,9 +28375,9 @@ var handlers = {
       followUps: o.followUps,
       // Names and states only. Addresses, account ids and credentials never leave the server.
       voice: { ...o.voice, providers: o.voice.providers.map(({ kind, name, enabled, health }) => ({ kind, name, enabled, health })) },
-      campaigns: (await handlers.campaigns(c)).campaigns.slice(0, 20).map((v) => ({ id: v.id, name: v.name, mode: v.mode, status: v.status, leads: v.leads, finished: v.finished, stopReason: v.stopReason, rev: v.rev })),
-      calls: rows.map((r) => ({ ...publicCall(c, r, leads), summary: by.get(r.id)?.summary?.requirement || "", reviewed: !!by.get(r.id)?.reviewed_at })),
-      appointments: (await handlers.appointments(c)).appointments.slice(0, 40)
+      campaigns: (await handlers2.campaigns(c)).campaigns.slice(0, 20).map((v) => ({ id: v.id, name: v.name, mode: v.mode, status: v.status, leads: v.leads, finished: v.finished, stopReason: v.stopReason, rev: v.rev })),
+      calls: rows.map((r) => ({ ...publicCall(c, r, leads2), summary: by.get(r.id)?.summary?.requirement || "", reviewed: !!by.get(r.id)?.reviewed_at })),
+      appointments: (await handlers2.appointments(c)).appointments.slice(0, 40)
     };
   },
   /* ---------------------------------------------------------------- agents */
@@ -27958,7 +28435,7 @@ var handlers = {
     const a = await mine2(c, "voice_agents", c.x.id, "Agent");
     const v = await c.s.one("SELECT config FROM voice_agent_versions WHERE agent_id=? AND version=?", a.id, a.latest_version);
     const docs = (await c.s.all("SELECT document_id FROM voice_agent_knowledge WHERE agent_id=?", a.id)).map((r) => r.document_id);
-    return handlers.agent_save({ ...c, x: { data: { name: a.name.slice(0, 50) + " copy " + String(c.now).slice(-3), purpose: a.purpose, config: v.config, knowledge: docs } } });
+    return handlers2.agent_save({ ...c, x: { data: { name: a.name.slice(0, 50) + " copy " + String(c.now).slice(-3), purpose: a.purpose, config: v.config, knowledge: docs } } });
   },
   async agent_routing(c) {
     const a = await mine2(c, "voice_agents", c.x.id, "Agent");
@@ -27988,7 +28465,7 @@ var handlers = {
   },
   async agent_template(c) {
     check2(c.x.template === "kavya", "Choose a template.");
-    return handlers.agent_save({ ...c, x: { data: kavyaAgent() } });
+    return handlers2.agent_save({ ...c, x: { data: kavyaAgent() } });
   },
   /** Every saved version of every agent, newest first. */
   async agent_versions(c) {
@@ -28096,7 +28573,7 @@ var handlers = {
     const d = await mine2(c, "voice_knowledge_documents", c.x.id, "Document");
     const v = await c.s.one("SELECT * FROM voice_knowledge_versions WHERE document_id=? AND rev=?", d.id, external_exports.number().int().parse(c.x.version));
     check2(v, "Version not found.");
-    return handlers.knowledge_save({ ...c, x: { data: { id: d.id, rev: c.x.rev, title: v.title, kind: d.kind, source: d.source, content: v.content, reviewAt: d.review_at } } });
+    return handlers2.knowledge_save({ ...c, x: { data: { id: d.id, rev: c.x.rev, title: v.title, kind: d.kind, source: d.source, content: v.content, reviewAt: d.review_at } } });
   },
   async knowledge_reindex(c) {
     const p = await embedder(c.ctx, c.w);
@@ -28111,13 +28588,13 @@ var handlers = {
     check2(c.x.bytes?.length, "Choose a file.");
     const f = fileText(c.x.name, c.x.bytes);
     check2(f.text.length <= MAX_TEXT, "Split this document into smaller files (200,000 characters each).");
-    return handlers.knowledge_save({ ...c, x: { data: { title: text(150, 1).parse(String(c.x.title || c.x.name).slice(0, 150)), kind: f.kind, source: String(c.x.name).slice(0, 200), content: f.text } } });
+    return handlers2.knowledge_save({ ...c, x: { data: { title: text(150, 1).parse(String(c.x.title || c.x.name).slice(0, 150)), kind: f.kind, source: String(c.x.name).slice(0, 200), content: f.text } } });
   },
   async knowledge_website(c) {
     check2(c.env.EXTERNAL, "External services are switched off for this installation. Paste the page text instead.");
     const r = await websiteText(text(500, 8).parse(c.x.url));
     check2(r.text.length >= 10, "No readable text on that page.");
-    return handlers.knowledge_save({ ...c, x: { data: { title: text(150, 1).parse(c.x.title || new URL(r.url).hostname), kind: "website", source: r.url.slice(0, 500), content: r.text.slice(0, MAX_TEXT) } } });
+    return handlers2.knowledge_save({ ...c, x: { data: { title: text(150, 1).parse(c.x.title || new URL(r.url).hostname), kind: "website", source: r.url.slice(0, 500), content: r.text.slice(0, MAX_TEXT) } } });
   },
   async knowledge_delete(c) {
     await mine2(c, "voice_knowledge_documents", c.x.id, "Document");
@@ -28142,14 +28619,14 @@ var handlers = {
   async campaign_get(c) {
     const r = await campaignRow(c, id4.parse(c.x.id));
     check2(r, "Campaign not found.");
-    const leads = await visibleLeads(c);
-    const rows = (await c.s.all("SELECT l.*,q.state AS queue_state,q.reason,q.run_at,q.id AS queue_id FROM voice_campaign_leads l LEFT JOIN voice_call_queue q ON q.campaign_id=l.campaign_id AND q.lead_id=l.lead_id WHERE l.campaign_id=? ORDER BY l.added_at,l.lead_id LIMIT 2000", r.id)).filter((l) => leads.has(l.lead_id));
+    const leads2 = await visibleLeads(c);
+    const rows = (await c.s.all("SELECT l.*,q.state AS queue_state,q.reason,q.run_at,q.id AS queue_id FROM voice_campaign_leads l LEFT JOIN voice_call_queue q ON q.campaign_id=l.campaign_id AND q.lead_id=l.lead_id WHERE l.campaign_id=? ORDER BY l.added_at,l.lead_id LIMIT 2000", r.id)).filter((l) => leads2.has(l.lead_id));
     const outcomes = {};
     for (const l of rows) if (l.outcome) outcomes[l.outcome] = (outcomes[l.outcome] || 0) + 1;
     return {
       campaign: { ...publicCampaign(r), simulatedClock: r.sim_clock_at },
       outcomes,
-      leads: rows.map((l) => ({ lead: l.lead_id, name: leads.get(l.lead_id).name, demo: !!leads.get(l.lead_id).demo, state: l.state, queue: l.queue_id, queueState: l.queue_state, reason: l.reason || "", outcome: l.outcome, attempts: l.attempts, runAt: l.run_at }))
+      leads: rows.map((l) => ({ lead: l.lead_id, name: leads2.get(l.lead_id).name, demo: !!leads2.get(l.lead_id).demo, state: l.state, queue: l.queue_id, queueState: l.queue_state, reason: l.reason || "", outcome: l.outcome, attempts: l.attempts, runAt: l.run_at }))
     };
   },
   async campaign_save(c) {
@@ -28195,10 +28672,10 @@ var handlers = {
   async campaign_add(c) {
     const { x, s, ctx, w, now, email: email4 } = c, k = await mine2(c, "voice_campaigns", x.id, "Campaign");
     check2(!["cancelled", "completed"].includes(k.status), "This campaign has ended.");
-    const leads = [];
-    for (const key2 of external_exports.array(id4).min(1).max(500).parse(x.leads)) leads.push(await leadFor(c, key2));
+    const leads2 = [];
+    for (const key2 of external_exports.array(id4).min(1).max(500).parse(x.leads)) leads2.push(await leadFor(c, key2));
     return s.tx(async () => {
-      const added = await addToCampaign(ctx, w, k, leads, email4, now);
+      const added = await addToCampaign(ctx, w, k, leads2, email4, now);
       await c.audit("Added leads to campaign", k.id, { added });
       return { added };
     });
@@ -28208,23 +28685,23 @@ var handlers = {
     check2(k.mode === "simulation", "Demo leads belong in simulations only.");
     check2(!["cancelled", "completed"].includes(k.status), "This campaign has ended.");
     check2((await s.one("SELECT count(*) AS c_n FROM voice_campaign_leads WHERE campaign_id=?", k.id)).c_n < 100, "This campaign already has enough demo leads.");
-    const names = ["Ananya Rao", "Rohit Jain", "Nisha K", "Sanjay Gowda", "Priya Shah", "Kiran M"], leads = [], persona = {};
+    const names = ["Ananya Rao", "Rohit Jain", "Nisha K", "Sanjay Gowda", "Priya Shah", "Kiran M"], leads2 = [], persona = {};
     const agent = await ctx.agent(k.agent_id, c.ws);
     return s.tx(async () => {
       for (const [i, [kind]] of PERSONAS.entries()) {
-        const lead = { id: uid("l"), kind: "lead", demo: true, name: names[i] + " (demo)", phone: "", normalized: "", company: "", email: "", city: "Bengaluru", service: "General enquiry", channel: "Other", stage: studioConfig.pipelines[0].stages[0].name, value: 0, owner: c.gate.access.memberId, permission: "Unknown", archived: false, tags: "Demo", language: agent.config.languages[i % agent.config.languages.length], created: now, stageHistory: [], ...tag2(c) };
+        const lead = { id: uid("l"), kind: "lead", demo: true, name: names[i] + " (demo)", phone: "", normalized: "", company: "", email: "", city: "Bengaluru", service: "General enquiry", channel: "Other", stage: studioConfig.pipelines[0].stages[0].name, value: 0, owner: c.gate.access.memberId, permission: "Unknown", archived: false, tags: "Demo", language: agent.config.languages[i % agent.config.languages.length], created: now, stageHistory: [], ...tag3(c) };
         await crm.insert(lead, now);
         await s.insert("voice_consents", { id: uid("vn"), workspace_id: c.ws, lead_id: lead.id, phone: leadPhone(lead), kind: "call", status: "granted", source: "Demo", evidence: "Fictional person created for a simulation", recorded_by: email4, recorded_at: now });
-        leads.push(lead);
+        leads2.push(lead);
         persona[lead.id] = kind;
       }
-      return { added: await addToCampaign(ctx, w, k, leads, email4, now, persona) };
+      return { added: await addToCampaign(ctx, w, k, leads2, email4, now, persona) };
     });
   },
   async campaign_check(c) {
     const k = await mine2(c, "voice_campaigns", c.x.id, "Campaign"), { ctx, w, now, s } = c;
-    const agent = await ctx.agent(k.agent_id, c.ws), leads = (await s.one("SELECT count(*) AS c_n FROM voice_call_queue WHERE campaign_id=? AND state IN ('queued','suspended')", k.id)).c_n;
-    if (k.mode === "simulation") return { blocks: [], leads, estimateMinor: 0, note: "Simulation: nothing is dialled and nothing is charged." };
+    const agent = await ctx.agent(k.agent_id, c.ws), leads2 = (await s.one("SELECT count(*) AS c_n FROM voice_call_queue WHERE campaign_id=? AND state IN ('queued','suspended')", k.id)).c_n;
+    if (k.mode === "simulation") return { blocks: [], leads: leads2, estimateMinor: 0, note: "Simulation: nothing is dialled and nothing is charged." };
     const blocks = workspaceBlocks(ctx, w), options = await candidates(ctx, w, agent, k), found = [];
     if (!ruleFor(w, "campaign")) blocks.push("Automatic calling for campaigns is switched off. Turn it on under Automatic Calling.");
     for (const o of options) found.push(await readyProvider(ctx, w, o, now));
@@ -28238,7 +28715,7 @@ var handlers = {
     if (!await aiProvider(ctx, "tts", w.settings.providers.tts, w)) blocks.push("Speech output is not configured.");
     if (!nextOpen(now, windowFor(w, agent, k, true), k.config.timezone)) blocks.push("The calling hours never overlap.");
     const rate = first?.provider.cost_per_minute_minor || 0, each = Math.min(agent.config.limits.minutes, k.config.maxMinutes);
-    return { blocks, leads, estimateMinor: rate * each * leads, perCallMinor: rate * each, spendLimitMinor: k.spend_limit_minor, monthSpentMinor: (await spending(s, c.ws, now)).month, monthLimitMinor: w.settings.limits.monthlySpendMinor };
+    return { blocks, leads: leads2, estimateMinor: rate * each * leads2, perCallMinor: rate * each, spendLimitMinor: k.spend_limit_minor, monthSpentMinor: (await spending(s, c.ws, now)).month, monthLimitMinor: w.settings.limits.monthlySpendMinor };
   },
   async campaign_action(c) {
     const { x, s, now } = c, k = await mine2(c, "voice_campaigns", x.id, "Campaign"), act = external_exports.enum(["start", "pause", "resume", "cancel"]).parse(x.do);
@@ -28251,7 +28728,7 @@ var handlers = {
       check2(k.config.autoEnrol || await s.one("SELECT 1 AS x FROM voice_campaign_leads WHERE campaign_id=? LIMIT 1", k.id), "Add leads first.");
       check2(!k.config.endAt || k.config.endAt > now, "The campaign end date has passed.");
       if (k.mode === "live") {
-        const ready = await handlers.campaign_check(c);
+        const ready = await handlers2.campaign_check(c);
         check2(!ready.blocks.length, ready.blocks[0]);
         check2(x.confirm === "START REAL CALLS", "Confirm that this campaign places real calls.");
         check2(k.spend_limit_minor > 0 || !ready.perCallMinor, "Set a campaign spending limit.");
@@ -28290,15 +28767,15 @@ var handlers = {
       where.push(sql);
       args.push(v);
     }
-    const leads = await visibleLeads(c), out = [];
+    const leads2 = await visibleLeads(c), out = [];
     let offset = 0;
     while (out.length <= PAGE) {
       const rows = await c.s.all(`${CALLS} WHERE ${where.join(" AND ")} ORDER BY c.started_at DESC,c.id LIMIT 500 OFFSET ${offset}`, ...args);
-      out.push(...rows.filter((r) => maySeeCall(c, r, leads)));
+      out.push(...rows.filter((r) => maySeeCall(c, r, leads2)));
       if (rows.length < 500) break;
       offset += 500;
     }
-    return { calls: out.slice(0, PAGE).map((r) => publicCall(c, r, leads)), next: out.length > PAGE ? out[PAGE - 1].started_at : null };
+    return { calls: out.slice(0, PAGE).map((r) => publicCall(c, r, leads2)), next: out.length > PAGE ? out[PAGE - 1].started_at : null };
   },
   async call_get(c) {
     const { s, gate } = c, { row: row2, view: view3, lead } = await callFor(c, c.x.id);
@@ -28321,13 +28798,13 @@ var handlers = {
     return out;
   },
   async transcripts(c) {
-    const f = external_exports.object({ mode: external_exports.enum(["", "simulation", "live"]).default(""), agent: optionalId, q: text(100).default("") }).parse(c.x.filter || {}), leads = await visibleLeads(c);
+    const f = external_exports.object({ mode: external_exports.enum(["", "simulation", "live"]).default(""), agent: optionalId, q: text(100).default("") }).parse(c.x.filter || {}), leads2 = await visibleLeads(c);
     const rows = await c.s.all("SELECT c.*,a.name AS agent_name,t.source AS t_source,t.language AS t_language,t.turns,t.translation,m.reviewed_at FROM voice_transcripts t JOIN voice_calls c ON c.id=t.call_id LEFT JOIN voice_agents a ON a.id=c.agent_id LEFT JOIN voice_summaries m ON m.call_id=c.id WHERE c.workspace_id=? AND (?='' OR c.mode=?) AND (?='' OR c.agent_id=?) ORDER BY c.started_at DESC LIMIT 1000", c.ws, f.mode, f.mode, f.agent, f.agent);
     const q = f.q.toLowerCase().normalize("NFC"), out = [];
     for (const r of rows) {
       if (out.length === 100) break;
-      if (!maySeeCall(c, r, leads)) continue;
-      const name = leads.get(r.lead_id)?.name || "Unknown caller", hit = q ? r.turns.find((t) => t.text.toLowerCase().normalize("NFC").includes(q)) : r.turns.find((t) => t.who === "customer");
+      if (!maySeeCall(c, r, leads2)) continue;
+      const name = leads2.get(r.lead_id)?.name || "Unknown caller", hit = q ? r.turns.find((t) => t.text.toLowerCase().normalize("NFC").includes(q)) : r.turns.find((t) => t.who === "customer");
       if (q && !hit && !name.toLowerCase().includes(q)) continue;
       out.push({ call: r.id, leadName: name, agentName: r.agent_name || "", mode: r.mode, language: r.t_language, source: r.t_source, at: r.started_at, turns: r.turns.length, extract: (hit?.text || "").slice(0, 200), translated: !!r.translation, reviewed: !!r.reviewed_at });
     }
@@ -28367,9 +28844,9 @@ var handlers = {
     return { ok: true };
   },
   async intelligence(c) {
-    const f = external_exports.object({ mode: external_exports.enum(["simulation", "live"]), days: external_exports.number().int().min(1).max(366), agent: optionalId }).parse(c.x.filter), leads = await visibleLeads(c);
-    const rows = (await c.s.all("SELECT c.*,a.name AS agent_name,m.summary,m.generated_by,m.reviewed_at FROM voice_summaries m JOIN voice_calls c ON c.id=m.call_id LEFT JOIN voice_agents a ON a.id=c.agent_id WHERE c.workspace_id=? AND c.mode=? AND c.started_at>=? AND (?='' OR c.agent_id=?) ORDER BY c.started_at DESC LIMIT 2000", c.ws, f.mode, c.now - f.days * 864e5, f.agent, f.agent)).filter((r) => maySeeCall(c, r, leads));
-    const base2 = (r) => ({ call: r.id, leadName: leads.get(r.lead_id)?.name || "Unknown caller", at: r.started_at }), each = (key2) => rows.flatMap((r) => (r.summary[key2] || []).map((text2) => ({ ...base2(r), text: text2 }))).slice(0, 100);
+    const f = external_exports.object({ mode: external_exports.enum(["simulation", "live"]), days: external_exports.number().int().min(1).max(366), agent: optionalId }).parse(c.x.filter), leads2 = await visibleLeads(c);
+    const rows = (await c.s.all("SELECT c.*,a.name AS agent_name,m.summary,m.generated_by,m.reviewed_at FROM voice_summaries m JOIN voice_calls c ON c.id=m.call_id LEFT JOIN voice_agents a ON a.id=c.agent_id WHERE c.workspace_id=? AND c.mode=? AND c.started_at>=? AND (?='' OR c.agent_id=?) ORDER BY c.started_at DESC LIMIT 2000", c.ws, f.mode, c.now - f.days * 864e5, f.agent, f.agent)).filter((r) => maySeeCall(c, r, leads2));
+    const base2 = (r) => ({ call: r.id, leadName: leads2.get(r.lead_id)?.name || "Unknown caller", at: r.started_at }), each = (key2) => rows.flatMap((r) => (r.summary[key2] || []).map((text2) => ({ ...base2(r), text: text2 }))).slice(0, 100);
     return {
       total: rows.length,
       unreviewed: rows.filter((r) => !r.reviewed_at).length,
@@ -28379,13 +28856,13 @@ var handlers = {
     };
   },
   async live(c) {
-    const leads = await visibleLeads(c), { s, ws } = c;
-    const active = (await s.all(CALLS + ` WHERE c.workspace_id=? AND c.status IN (${activeStatuses.map((v) => `'${v}'`).join(",")}) ORDER BY c.started_at DESC LIMIT 200`, ws)).filter((r) => maySeeCall(c, r, leads));
-    const queue = (await s.all("SELECT q.*,p.name AS campaign_name FROM voice_call_queue q LEFT JOIN voice_campaigns p ON p.id=q.campaign_id WHERE q.workspace_id=? AND q.state IN ('queued','leased','suspended','check') ORDER BY q.state='check' DESC,q.run_at LIMIT 300", ws)).filter((q) => leads.has(q.lead_id));
+    const leads2 = await visibleLeads(c), { s, ws } = c;
+    const active = (await s.all(CALLS + ` WHERE c.workspace_id=? AND c.status IN (${activeStatuses.map((v) => `'${v}'`).join(",")}) ORDER BY c.started_at DESC LIMIT 200`, ws)).filter((r) => maySeeCall(c, r, leads2));
+    const queue = (await s.all("SELECT q.*,p.name AS campaign_name FROM voice_call_queue q LEFT JOIN voice_campaigns p ON p.id=q.campaign_id WHERE q.workspace_id=? AND q.state IN ('queued','leased','suspended','check') ORDER BY q.state='check' DESC,q.run_at LIMIT 300", ws)).filter((q) => leads2.has(q.lead_id));
     return {
-      calls: active.map((r) => publicCall(c, r, leads)),
-      queue: queue.map((q) => ({ id: q.id, lead: q.lead_id, leadName: leads.get(q.lead_id).name, campaignName: q.campaign_name || (q.trigger === "manual" ? "Single call" : AUTO_TRIGGERS[q.trigger].label), mode: q.mode, state: q.state, runAt: q.run_at, reason: q.reason, attempts: q.attempts })),
-      handoffs: (await s.all(CALLS + " WHERE c.workspace_id=? AND c.handoff_status IN ('requested','accepted') ORDER BY c.started_at DESC LIMIT 100", ws)).filter((r) => maySeeCall(c, r, leads)).map((r) => publicCall(c, r, leads))
+      calls: active.map((r) => publicCall(c, r, leads2)),
+      queue: queue.map((q) => ({ id: q.id, lead: q.lead_id, leadName: leads2.get(q.lead_id).name, campaignName: q.campaign_name || (q.trigger === "manual" ? "Single call" : AUTO_TRIGGERS[q.trigger].label), mode: q.mode, state: q.state, runAt: q.run_at, reason: q.reason, attempts: q.attempts })),
+      handoffs: (await s.all(CALLS + " WHERE c.workspace_id=? AND c.handoff_status IN ('requested','accepted') ORDER BY c.started_at DESC LIMIT 100", ws)).filter((r) => maySeeCall(c, r, leads2)).map((r) => publicCall(c, r, leads2))
     };
   },
   async call_place(c) {
@@ -28518,8 +28995,8 @@ var handlers = {
   },
   /* ------------------------------------------------------------ recordings */
   async recordings(c) {
-    const leads = await visibleLeads(c);
-    return { recordings: (await c.s.all("SELECT r.*,k.lead_id,k.mode,k.started_at,a.name AS agent_name FROM voice_recordings r JOIN voice_calls k ON k.id=r.call_id LEFT JOIN voice_agents a ON a.id=k.agent_id WHERE r.workspace_id=? ORDER BY r.created_at DESC LIMIT 500", c.ws)).filter((r) => maySeeCall(c, r, leads)).map((r) => ({ id: r.id, call: r.call_id, leadName: leads.get(r.lead_id)?.name || "Unknown caller", agentName: r.agent_name, bytes: r.bytes, source: r.source, createdAt: r.created_at, expiresAt: r.expires_at, callAt: r.started_at })) };
+    const leads2 = await visibleLeads(c);
+    return { recordings: (await c.s.all("SELECT r.*,k.lead_id,k.mode,k.started_at,a.name AS agent_name FROM voice_recordings r JOIN voice_calls k ON k.id=r.call_id LEFT JOIN voice_agents a ON a.id=k.agent_id WHERE r.workspace_id=? ORDER BY r.created_at DESC LIMIT 500", c.ws)).filter((r) => maySeeCall(c, r, leads2)).map((r) => ({ id: r.id, call: r.call_id, leadName: leads2.get(r.lead_id)?.name || "Unknown caller", agentName: r.agent_name, bytes: r.bytes, source: r.source, createdAt: r.created_at, expiresAt: r.expires_at, callAt: r.started_at })) };
   },
   async recording_audio(c) {
     const { row: row2 } = await callFor(c, c.x.id), r = await c.s.one("SELECT * FROM voice_recordings WHERE call_id=? AND workspace_id=?", row2.id, c.ws);
@@ -28529,7 +29006,7 @@ var handlers = {
     await c.audit(c.x.action === "recording_download" ? "Downloaded recording" : "Listened to recording", row2.id);
     return { stream: file2.body, type: r.mime, filename: "ai-call-" + row2.id.slice(-8) + "." + r.ext };
   },
-  recording_download: (c) => handlers.recording_audio(c),
+  recording_download: (c) => handlers2.recording_audio(c),
   async recording_upload(c) {
     const { x, ctx, now } = c, { row: row2, lead } = await callFor(c, x.id);
     check2(x.confirmed === true, "Confirm that the customer agreed to this recording.");
@@ -28610,7 +29087,7 @@ var handlers = {
     return { ok: true };
   },
   async suppression_remove(c) {
-    check2(c.owner || ["Business Owner", "Manager"].includes(c.role), "Ask a manager to remove a number from the do-not-call list.");
+    check2(c.owner || isBusinessAdmin(c.role) || c.role === "Manager", "Ask a manager to remove a number from the do-not-call list.");
     const row2 = await mine2(c, "voice_suppression_list", c.x.id, "Number");
     const reason = text(300, 10).parse(c.x.reason);
     await c.s.run("DELETE FROM voice_suppression_list WHERE id=?", row2.id);
@@ -28619,8 +29096,8 @@ var handlers = {
   },
   /* ---------------------------------------------------------- appointments */
   async appointments(c) {
-    const leads = await visibleLeads(c);
-    return { appointments: (await c.s.all("SELECT * FROM voice_appointments WHERE workspace_id=? AND starts_at>? ORDER BY starts_at LIMIT 500", c.ws, c.now - 30 * 864e5)).filter((r) => leads.has(r.lead_id)).map((r) => ({ id: r.id, lead: r.lead_id, leadName: leads.get(r.lead_id).name, call: r.call_id, startsAt: r.starts_at, minutes: r.minutes, status: r.status, mode: r.mode, by: r.decided_by, reminder: r.reminder, remindedAt: r.reminded_at })) };
+    const leads2 = await visibleLeads(c);
+    return { appointments: (await c.s.all("SELECT * FROM voice_appointments WHERE workspace_id=? AND starts_at>? ORDER BY starts_at LIMIT 500", c.ws, c.now - 30 * 864e5)).filter((r) => leads2.has(r.lead_id)).map((r) => ({ id: r.id, lead: r.lead_id, leadName: leads2.get(r.lead_id).name, call: r.call_id, startsAt: r.starts_at, minutes: r.minutes, status: r.status, mode: r.mode, by: r.decided_by, reminder: r.reminder, remindedAt: r.reminded_at })) };
   },
   async appointment_decide(c) {
     const { s, crm, x, now } = c, a = await mine2(c, "voice_appointments", x.id, "Appointment");
@@ -28643,8 +29120,8 @@ var handlers = {
   async analytics(c) {
     const f = external_exports.object({ from: at, to: at, mode: external_exports.enum(["simulation", "live"]) }).parse(c.x.filter);
     check2(f.to > f.from && f.to - f.from <= 366 * 864e5, "Choose a period of up to one year.");
-    const leads = await visibleLeads(c);
-    const rows = (await c.s.all("SELECT c.id,c.lead_id,c.agent_id,c.campaign_id,c.outcome,c.status,c.seconds,c.started_at,c.language,c.direction,c.cost_minor,a.name AS agent_name FROM voice_calls c LEFT JOIN voice_agents a ON a.id=c.agent_id WHERE c.workspace_id=? AND c.mode=? AND c.started_at>=? AND c.started_at<? ORDER BY c.started_at LIMIT 50000", c.ws, f.mode, f.from, f.to)).filter((r) => maySeeCall(c, r, leads));
+    const leads2 = await visibleLeads(c);
+    const rows = (await c.s.all("SELECT c.id,c.lead_id,c.agent_id,c.campaign_id,c.outcome,c.status,c.seconds,c.started_at,c.language,c.direction,c.cost_minor,a.name AS agent_name FROM voice_calls c LEFT JOIN voice_agents a ON a.id=c.agent_id WHERE c.workspace_id=? AND c.mode=? AND c.started_at>=? AND c.started_at<? ORDER BY c.started_at LIMIT 50000", c.ws, f.mode, f.from, f.to)).filter((r) => maySeeCall(c, r, leads2));
     const group = (key2) => {
       const m = /* @__PURE__ */ new Map();
       for (const r of rows) {
@@ -28716,7 +29193,7 @@ var handlers = {
       const v = { ...publicProvider(p), usage: usage[p.id] || { costMinor: 0, minutes: 0, calls: 0 } };
       if (p.kind === "telephony" && p.secret && env.PUBLIC_ORIGIN) {
         const { hook } = await c.ctx.secrets(p), base2 = env.PUBLIC_ORIGIN + "/api/hooks/voice/" + p.id + "/" + hook;
-        if (c.owner || c.role === "Business Owner") v.hooks = p.type === "exotel" ? { "Status address": base2, "Voicebot stream address": env.PUBLIC_ORIGIN.replace(/^http/, "ws") + "/api/media/hook/" + p.id + "/" + hook } : { "Status address": base2, ...adapters[p.type].answer ? { "Incoming call address": base2 + "/answer" } : {} };
+        if (c.owner || isBusinessAdmin(c.role)) v.hooks = p.type === "exotel" ? { "Status address": base2, "Voicebot stream address": env.PUBLIC_ORIGIN.replace(/^http/, "ws") + "/api/media/hook/" + p.id + "/" + hook } : { "Status address": base2, ...adapters[p.type].answer ? { "Incoming call address": base2 + "/answer" } : {} };
       }
       views.push(v);
     }
@@ -28866,6 +29343,7 @@ var handlers = {
     if (d.crm?.assignTo) await memberHere(c, d.crm.assignTo);
     if (d.crm) for (const stage of [d.crm.qualifiedStage, d.crm.contactedStage]) check2(!stage || c.studioConfig.pipelines[0].stages.some((v) => v.name === stage), "Choose stages from the pipeline.");
     if (d.inbound?.defaultAgent) await mine2(c, "voice_agents", d.inbound.defaultAgent, "Agent");
+    if (d.crm) d.crm = { ...w.settings.crm, ...d.crm };
     await saveSettings(c, { ...w.settings, ...d }, c.x.rev);
     await c.audit("Changed voice settings", ws, { sections: Object.keys(d) });
     return { ok: true };
@@ -28890,13 +29368,13 @@ var handlers = {
   },
   /* ---------------------------------------------------- automatic calling */
   async auto_get(c) {
-    const { s, ws, w, now } = c, leads = await visibleLeads(c), day = startOfLocalDay(now);
+    const { s, ws, w, now } = c, leads2 = await visibleLeads(c), day = startOfLocalDay(now);
     const counts2 = Object.fromEntries((await s.all("SELECT q.trigger,count(DISTINCT q.id) AS queued_n,count(DISTINCT v.id) AS calls_n FROM voice_call_queue q LEFT JOIN voice_calls v ON v.queue_id=q.id AND v.started_at>=? WHERE q.workspace_id=? AND (q.created_at>=? OR v.id IS NOT NULL) GROUP BY q.trigger", day, ws, day)).map((r) => [r.trigger, { events: r.queued_n, calls: r.calls_n }]));
     const waiting = await s.one("SELECT count(*) FILTER (WHERE state='queued') AS queued_n,count(*) FILTER (WHERE state='suspended') AS held_n FROM voice_call_queue WHERE workspace_id=? AND trigger NOT IN ('manual','campaign')", ws);
     const rows = await s.all("SELECT q.*,a.name AS agent_name,(SELECT v.id FROM voice_calls v WHERE v.queue_id=q.id ORDER BY v.attempt DESC LIMIT 1) AS call_id FROM voice_call_queue q JOIN voice_agents a ON a.id=q.agent_id WHERE q.workspace_id=? AND q.trigger NOT IN ('manual','campaign') ORDER BY q.updated_at DESC,q.id LIMIT 60", ws);
     const live2 = await liveBlocks(c), unproved = await phoneBlock(s, ws);
     return {
-      status: await automationStatus(c, leads, day),
+      status: await automationStatus(c, leads2, day),
       paused: !!w.settings.auto.paused,
       superAdmin: c.owner,
       rev: w.rev,
@@ -28909,9 +29387,9 @@ var handlers = {
       hours: w.settings.hours,
       live: w.settings.live.enabled,
       blocks: unproved ? [...live2, unproved] : live2,
-      approver: c.owner || c.role === "Business Owner",
+      approver: c.owner || isBusinessAdmin(c.role),
       agents: await s.all("SELECT id,name,active FROM voice_agents WHERE workspace_id=? AND status='published' ORDER BY lower(name)", ws),
-      recent: rows.filter((q) => leads.has(q.lead_id)).map((q) => ({ id: q.id, trigger: q.trigger, lead: q.lead_id, leadName: leads.get(q.lead_id).name, agentName: q.agent_name, mode: q.mode, state: q.state, reason: q.reason, runAt: q.run_at, attempts: q.attempts, maxAttempts: q.max_attempts, call: q.call_id, at: q.updated_at }))
+      recent: rows.filter((q) => leads2.has(q.lead_id)).map((q) => ({ id: q.id, trigger: q.trigger, lead: q.lead_id, leadName: leads2.get(q.lead_id).name, agentName: q.agent_name, mode: q.mode, state: q.state, reason: q.reason, runAt: q.run_at, attempts: q.attempts, maxAttempts: q.max_attempts, call: q.call_id, at: q.updated_at }))
     };
   },
   async auto_save(c) {
@@ -28923,7 +29401,7 @@ var handlers = {
     const real = (a) => a.enabled ? Object.keys(a.triggers).filter((k) => a.triggers[k].enabled && (k === "campaign" || a.triggers[k].mode === "live")) : [];
     const before = real(old), added = real(d).filter((k) => !before.includes(k) || k !== "campaign" && old.triggers[k].agent !== d.triggers[k].agent);
     if (added.length) {
-      check2(c.owner || c.role === "Business Owner", "Only the business owner can start real automatic calls.");
+      check2(c.owner || isBusinessAdmin(c.role), "Only the business owner can start real automatic calls.");
       const blocks = await liveBlocks(c), unproved = blocks[0] || await phoneBlock(c.s, c.ws);
       check2(!unproved, "Real automatic calls are not possible yet: " + unproved);
       check2(c.x.confirm === "CALL AUTOMATICALLY", "Confirm that these events place real calls without asking.");
@@ -29053,19 +29531,13 @@ var handlers = {
     return { workspaces: list2, policies: Object.fromEntries((await c.s.all("SELECT type,enabled FROM voice_provider_policies")).map((r) => [r.type, r.enabled])), types: [...catalogue().filter((t) => t.type !== "simulation").map((t) => ({ key: t.type, label: t.label })), ...aiCatalogue().map((t) => ({ key: t.kind + ":" + t.type, label: t.label + " (" + AI_KINDS[t.kind].toLowerCase() + ")" }))] };
   },
   async workspace_create(c) {
-    const name = text(80, 2).parse(c.x.name), key2 = uid("ws");
-    check2(!await c.s.one("SELECT id FROM voice_workspaces WHERE lower(name)=lower(?)", name), "A workspace with this name exists.");
-    const settings2 = defaultWorkspaceSettings();
-    settings2.branding.name = name;
-    settings2.billing = { ...settings2.billing, plan: "Client", license: "subscription" };
-    settings2.limits = { ...settings2.limits, agents: 3, concurrentCalls: 1 };
-    await c.s.insert("voice_workspaces", { id: key2, name, settings: settings2, created_at: c.now, updated_at: c.now });
-    await c.s.audit(key2, c.email, "Created workspace", name, {}, c.now);
+    const name = text(80, 2).parse(c.x.name), stmt = (q, ...a) => c.env.DB.prepare(q).bind(...a);
+    const key2 = await createBusiness({ stmt, one: (q, ...a) => stmt(q, ...a).first(), all: async (q, ...a) => (await stmt(q, ...a).all()).results, find: c.crm.find, transaction: c.env.TRANSACTION, email: c.email, now: c.now }, { name, services: c.x.services || ["General enquiry"] });
     if (c.x.template) {
       const source = await c.ctx.agent(id4.parse(c.x.template), MAIN_WORKSPACE);
       check2(source, "Template agent not found.");
       const config2 = { ...source.config, business: { name, about: "", services: "", pricing: "" }, transfer: { to: "", phone: "", note: "" } };
-      await handlers.agent_save({ ...c, ws: key2, w: await c.ctx.workspace(key2), audit: (a, t, d) => c.s.audit(key2, c.email, a, t, d, c.now), x: { data: { name: source.name, purpose: source.purpose, config: config2 } } });
+      await handlers2.agent_save({ ...c, ws: key2, w: await c.ctx.workspace(key2), audit: (a, t, d) => c.s.audit(key2, c.email, a, t, d, c.now), x: { data: { name: source.name, purpose: source.purpose, config: config2 } } });
     }
     return { id: key2 };
   },
@@ -29113,7 +29585,7 @@ var handlers = {
         config2.defaultLanguage = config2.languages[0];
         config2.questions[0].text = a.question.slice(0, 300);
         config2.tools = config2.tools.filter((t) => t !== "transfer_human" || a.transfer);
-        await handlers.agent_save({ ...c, x: { data: { name: a.name.slice(0, 60), purpose: "Imported from Priority Voice", config: config2 } } });
+        await handlers2.agent_save({ ...c, x: { data: { name: a.name.slice(0, 60), purpose: "Imported from Priority Voice", config: config2 } } });
         done.agents++;
       }
       for (const v of p.data.contacts) {
@@ -29122,9 +29594,9 @@ var handlers = {
         if (lead) done.existing++;
         else {
           const blocked = v.stage === "Do not contact";
-          lead = { id: uid("l"), kind: "lead", name: v.name, phone: v.phone, normalized: phone2, company: "", email: "", city: "", service: "General enquiry", channel: "Other", stage: stages.includes(v.stage) ? v.stage : stages[0], value: 0, owner: "me", permission: blocked ? "Opted out" : "Unknown", archived: false, tags: "Priority Voice", created: now, stageHistory: [], ...LANGUAGES.includes(v.language) ? { language: v.language } : {}, ...tag2(c) };
+          lead = { id: uid("l"), kind: "lead", name: v.name, phone: v.phone, normalized: phone2, company: "", email: "", city: "", service: "General enquiry", channel: "Other", stage: stages.includes(v.stage) ? v.stage : stages[0], value: 0, owner: "me", permission: blocked ? "Opted out" : "Unknown", archived: false, tags: "Priority Voice", created: now, stageHistory: [], ...LANGUAGES.includes(v.language) ? { language: v.language } : {}, ...tag3(c) };
           await crm.insert(lead, now);
-          if (v.notes.trim()) await crm.insert({ id: uid("note"), kind: "note", lead: lead.id, body: v.notes, author: c.user.userId, authorName: "Priority Voice import", created: now, ...tag2(c) }, now);
+          if (v.notes.trim()) await crm.insert({ id: uid("note"), kind: "note", lead: lead.id, body: v.notes, author: c.user.userId, authorName: "Priority Voice import", created: now, ...tag3(c) }, now);
           if (blocked) await suppress(c.ctx, { workspace: ws, phone: phone2, lead, reason: "Marked Do not contact in Priority Voice", source: "Import", by: email4, now });
           done.leads++;
           if (!blocked) {
@@ -29146,8 +29618,8 @@ var handlers = {
   }
 };
 var liveKeys = () => [...Object.keys(adapters).filter((t) => t !== "simulation"), ...Object.entries(aiAdapters).flatMap(([k, v]) => Object.keys(v).map((t) => k + ":" + t))];
-async function saveSettings(c, settings2, rev) {
-  changed(await c.s.run("UPDATE voice_workspaces SET settings=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", JSON.stringify(settings2), c.now, c.ws, rev ?? -1));
+async function saveSettings(c, settings2, rev2) {
+  changed(await c.s.run("UPDATE voice_workspaces SET settings=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", JSON.stringify(settings2), c.now, c.ws, rev2 ?? -1));
 }
 async function endCall(ctx, call2) {
   try {
@@ -29163,7 +29635,7 @@ async function endCall(ctx, call2) {
 }
 var MAX_TRIES = 6;
 var retryable = (call2) => !!call2 && (["no_answer", "busy", "failed"].includes(call2.status) || call2.outcome === "no_answer");
-async function automationStatus(c, leads, day) {
+async function automationStatus(c, leads2, day) {
   const { s, ws, w, now, env } = c, [engine, worker] = await Promise.all([engineStatus(env), workerState(s, now)]);
   const waiting = await s.one("SELECT count(*) FILTER (WHERE state='queued' AND run_at>?) AS later_n,count(*) FILTER (WHERE state IN ('queued','leased') AND run_at<=?) AS due_n,count(*) FILTER (WHERE state='suspended') AS held_n,count(*) FILTER (WHERE state='check') AS check_n,min(run_at) FILTER (WHERE state='queued' AND run_at>?) AS next_at FROM voice_call_queue WHERE workspace_id=?", now, now, now, ws);
   const calls = {};
@@ -29191,7 +29663,7 @@ async function automationStatus(c, leads, day) {
     today: Object.fromEntries(Object.entries(calls).map(([k, r]) => [k, { calls: r.calls_n, completed: r.completed_n, failed: r.failed_n, missed: r.missed_n, qualified: r.qualified_n }])),
     providers,
     ...g ? { spent: { month: (await spending(s, ws, now)).month, limit: w.settings.limits.monthlySpendMinor } } : {},
-    attention: look.filter((q) => leads.has(q.lead_id)).map((q) => ({ id: q.id, trigger: q.trigger, leadName: leads.get(q.lead_id).name, agentName: q.agent_name, mode: q.mode, state: q.state, reason: q.reason, attempts: q.attempts, at: q.updated_at, call: q.call_id, retry: q.attempts < MAX_TRIES && (["suspended", "failed"].includes(q.state) || q.state === "done" && retryable({ status: q.call_status, outcome: q.call_outcome })) }))
+    attention: look.filter((q) => leads2.has(q.lead_id)).map((q) => ({ id: q.id, trigger: q.trigger, leadName: leads2.get(q.lead_id).name, agentName: q.agent_name, mode: q.mode, state: q.state, reason: q.reason, attempts: q.attempts, at: q.updated_at, call: q.call_id, retry: q.attempts < MAX_TRIES && (["suspended", "failed"].includes(q.state) || q.state === "done" && retryable({ status: q.call_status, outcome: q.call_outcome })) }))
   };
 }
 var usesOutsideAi = async (c, call2) => {
@@ -29319,22 +29791,22 @@ function resolve(owner, member, members2 = [], studioConfig = null) {
   return { owner: false, memberId: member.id, workspace, voice: voice2, scope: cfg.scope, team: cfg.team, modules: mods, teamIds: [...team] };
 }
 var describe4 = (a) => ({ scope: a.scope, team: a.team, modules: a.modules, workspace: a.workspace || MAIN_WORKSPACE, voice: a.voice });
-function policy(a, leadOwners, userId, enabledModules = null, tenants = null) {
-  const single = a.owner || !tenants;
+function policy(a, leadOwners, userId, enabledModules = null, tenants = null, shared = []) {
+  const single = !tenants;
   const mine3 = (ws) => single || ws === a.workspace;
-  const leadHere = (id6) => mine3(tenants?.leads.get(id6));
-  const memberHere2 = (id6) => mine3(id6 === "me" ? MAIN_WORKSPACE : tenants?.members.get(id6));
+  const leadHere = (id9) => mine3(tenants?.leads.get(id9));
+  const memberHere2 = (id9) => mine3(id9 === "me" ? MAIN_WORKSPACE : tenants?.members.get(id9));
   const inWorkspace = (r) => {
+    if (["profile", "studio_config"].includes(r.kind)) return !shared.length || shared.includes(r.id);
     if (single) return true;
-    if (["profile", "studio_config"].includes(r.kind)) return true;
     if (["note", "call", "msg"].includes(r.kind)) return leadHere(r.lead);
     if (["task", "workitem"].includes(r.kind)) return r.lead ? leadHere(r.lead) : r.workspace ? mine3(r.workspace) : memberHere2(r.owner);
-    if (r.kind === "notification") return memberHere2(r.recipient);
+    if (r.kind === "notification") return r.workspace ? mine3(r.workspace) : r.linkKind === "lead" && tenants.leads.has(r.linkId) ? leadHere(r.linkId) : memberHere2(r.recipient);
     return mine3(workspaceOf(r));
   };
   const ownerInScope = (o) => memberHere2(o) && ownerMatches(o);
   const ownerMatches = (o) => a.scope === "all" || (a.scope === "own" ? o === a.memberId : a.teamIds.includes(o));
-  const leadInScope = (id6) => leadHere(id6) && (a.scope === "all" || leadOwners.has(id6) && ownerMatches(leadOwners.get(id6)));
+  const leadInScope = (id9) => leadHere(id9) && (a.scope === "all" || leadOwners.has(id9) && ownerMatches(leadOwners.get(id9)));
   const moduleEnabled = (m) => !enabledModules || enabledModules[m]?.enabled !== false;
   const can = (module, action) => moduleEnabled(module) && !!a.modules[module]?.[action];
   const inScope = (r) => {
@@ -29369,28 +29841,25 @@ function policy(a, leadOwners, userId, enabledModules = null, tenants = null) {
   const voice2 = (action) => enabledModules?.aivoice?.enabled === true && !!a.voice?.[action];
   return { can, visible: visible2, inScope, inWorkspace, ownerInScope, leadInScope, voice: voice2 };
 }
-async function load({ all, owner, member, userId, studioConfig = null }) {
-  const members2 = owner ? [] : (await all("SELECT id,data FROM records WHERE kind='member'")).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
+async function load({ all, owner, member, userId, studioConfig = null, business = null, shared = [] }) {
+  const members2 = owner && !business ? [] : (await all("SELECT id,data FROM records WHERE kind='member'")).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
   const a = resolve(owner, member, members2, studioConfig);
+  if (owner && business) a.workspace = business;
   const leadOwners = /* @__PURE__ */ new Map();
-  const multi = !owner && (a.workspace !== MAIN_WORKSPACE || (await all("SELECT 1 AS x FROM voice_workspaces WHERE id<>'main' LIMIT 1")).length > 0);
+  const multi = owner ? !!business : a.workspace !== MAIN_WORKSPACE || (await all("SELECT 1 AS x FROM voice_workspaces WHERE id<>'main' LIMIT 1")).length > 0;
   const tenants = multi ? { leads: /* @__PURE__ */ new Map(), members: new Map(members2.map((m) => [m.id, workspaceOf(m)])) } : null;
   if (a.scope !== "all" || multi)
     for (const r of await all("SELECT id,json_extract(data,'$.owner') AS o,json_extract(data,'$.workspace') AS w FROM records WHERE kind='lead'")) {
       leadOwners.set(r.id, r.o);
       tenants?.leads.set(r.id, r.w || MAIN_WORKSPACE);
     }
-  return { access: a, multi, ...policy(a, leadOwners, userId, studioConfig?.modules || null, tenants) };
+  return { access: a, multi, ...policy(a, leadOwners, userId, studioConfig?.modules || null, tenants, shared) };
 }
 var deny = (ok, what = "Your access does not allow this. Ask the owner to update your permissions.") => check2(ok, what);
 
-// server/handler.mjs
-import { createHash as createHash6, createHmac as createHmac3, randomBytes as randomBytes3, timingSafeEqual as timingSafeEqual4 } from "node:crypto";
-var str = external_exports.string().trim().max(220);
-var required2 = str.min(1);
+// server/sync.mjs
+import { createHash as createHash6, createHmac as createHmac3, randomBytes as randomBytes4, timingSafeEqual as timingSafeEqual4 } from "node:crypto";
 var id5 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
-var time3 = external_exports.number().int().min(1).max(9e12);
-var body = external_exports.string().trim().min(1).max(5e3);
 var cursorLifetime = 90 * 864e5;
 var signSyncCursor = (payload, secret2) => {
   const body3 = Buffer.from(JSON.stringify(payload)).toString("base64url");
@@ -29412,56 +29881,103 @@ var readSyncCursor = (token2, secret2, now) => {
     return null;
   }
 };
-var schemas = {
-  lead: external_exports.object({
-    name: required2,
-    company: str.default(""),
-    phone: str.default(""),
-    email: external_exports.union([external_exports.literal(""), str.email()]).default(""),
-    city: str.default(""),
-    service: required2,
-    channel: external_exports.enum([...networks, "Other"]),
-    stage: required2,
-    value: external_exports.number().min(0).max(1e9),
-    owner: str,
-    permission: external_exports.enum(["Unknown", "Opted in", "Opted out"]),
-    archived: external_exports.boolean().default(false),
-    tags: str.default(""),
-    readAt: time3.optional(),
-    custom: external_exports.record(external_exports.string(), external_exports.any()).optional()
-  }),
-  task: external_exports.object({
-    title: required2,
-    due: time3,
-    done: external_exports.boolean(),
-    lead: str,
-    owner: str,
-    aiCall: external_exports.boolean().optional()
-  }),
-  call: external_exports.object({
-    lead: id5,
-    outcome: required2,
-    note: external_exports.string().trim().max(2500),
-    minutes: external_exports.number().min(0).max(1440),
-    direction: external_exports.enum(["Incoming", "Outgoing"])
-  }),
-  note: external_exports.object({ lead: id5, body }),
-  member: external_exports.object({
-    name: required2,
-    email: external_exports.union([external_exports.literal(""), str.email()]),
-    role: required2.max(40),
-    enabled: external_exports.boolean(),
-    // null returns the member to the defaults of their role.
-    access: accessSchema.nullable().optional()
-  }),
-  snippet: external_exports.object({ title: required2, body }),
-  post: external_exports.object({
-    body: body.max(2200),
-    channel: external_exports.enum(["Instagram", "Facebook"]),
-    image: external_exports.string().trim().max(2048).regex(/^(https:\/\/.+)?$/),
-    due: time3.nullable()
-  })
-};
+var unpack = (r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev });
+async function androidSync({ x, user, owner, business, gate, studioConfig, now, stmt, one, all, within, linkedChannels, userSummary }) {
+  const secretValue = randomBytes4(32).toString("base64url");
+  await stmt("INSERT INTO sync_metadata(id,value) VALUES('cursor-secret',?) ON CONFLICT(id) DO NOTHING", secretValue).run();
+  const secret2 = (await one("SELECT value FROM sync_metadata WHERE id='cursor-secret'"))?.value;
+  check2(secret2, "Incremental sync is not initialized.");
+  const visibleLeadIds = gate.access.scope === "all" && !gate.multi ? [] : (await all("SELECT id,kind,data FROM records WHERE kind='lead'" + within.sql, ...within.values)).map((row2) => unpack(row2)).filter(gate.visible).map((lead) => lead.id).sort();
+  const policy2 = createHash6("sha256").update(JSON.stringify({
+    userId: user.userId,
+    multi: gate.multi,
+    business,
+    access: { ...gate.access, teamIds: [...gate.access.teamIds || []].sort() },
+    modules: studioConfig.modules,
+    // Related calls, messages, notes, tasks and work items inherit lead scope.
+    // Reset a scoped client when reassignment changes the set of leads it can see.
+    visibleLeadIds
+  })).digest("hex");
+  const maximum = Number((await one("SELECT COALESCE(MAX(seq),0) AS seq FROM sync_changes"))?.seq || 0);
+  const parsed = readSyncCursor(x.cursor, secret2, now);
+  const valid2 = parsed && parsed.userId === user.userId && parsed.policy === policy2 && parsed.seq <= maximum;
+  const cursorFor = (seq) => signSyncCursor({ seq, userId: user.userId, policy: policy2, at: now }, secret2);
+  const channels2 = await linkedChannels();
+  const summary = await userSummary();
+  if (!valid2 || x.snapshot === true) {
+    const rows = await all(
+      owner ? "SELECT * FROM records WHERE id>? ORDER BY id LIMIT 401" : "SELECT * FROM records WHERE kind<>'blueprint' AND id>? ORDER BY id LIMIT 401",
+      x.after ? id5.parse(x.after) : ""
+    );
+    const more2 = rows.length > 400;
+    return {
+      reset: !valid2,
+      snapshot: true,
+      records: rows.slice(0, 400).map(unpack).filter(gate.visible),
+      removed: [],
+      next: more2 ? rows[399].id : null,
+      more: false,
+      cursor: valid2 ? x.cursor : cursorFor(maximum),
+      channels: channels2,
+      user: summary
+    };
+  }
+  const changes = await all("SELECT seq,record_id,kind,before_scope,deleted FROM sync_changes WHERE seq>? ORDER BY seq LIMIT 401", parsed.seq);
+  const more = changes.length > 400;
+  const page = changes.slice(0, 400);
+  const ids = [...new Set(page.map((change) => change.record_id))];
+  const currentRows = ids.length ? await all(`SELECT * FROM records WHERE id IN (${ids.map(() => "?").join(",")})`, ...ids) : [];
+  const current = new Map(currentRows.map((row2) => [row2.id, unpack(row2)]));
+  const records2 = /* @__PURE__ */ new Map();
+  const removed = /* @__PURE__ */ new Set();
+  const revoked = /* @__PURE__ */ new Set();
+  for (const change of page) {
+    const row2 = current.get(change.record_id);
+    if (row2 && gate.visible(row2)) {
+      records2.set(row2.id, row2);
+      removed.delete(row2.id);
+      revoked.delete(row2.id);
+    } else {
+      let before = change.before_scope;
+      if (typeof before === "string") {
+        try {
+          before = JSON.parse(before);
+        } catch {
+          before = null;
+        }
+      }
+      if (before && gate.visible({ id: change.record_id, kind: change.kind, ...before })) {
+        records2.delete(change.record_id);
+        if (row2) revoked.add(change.record_id);
+        else removed.add(change.record_id);
+      }
+    }
+  }
+  const nextSeq = more ? Number(page.at(-1)?.seq || parsed.seq) : maximum;
+  const prune = await stmt(
+    "INSERT INTO sync_metadata(id,value) VALUES('sync-pruned',?) ON CONFLICT(id) DO UPDATE SET value=excluded.value WHERE sync_metadata.value::bigint < ? RETURNING id",
+    String(now),
+    String(now - 864e5)
+  ).first();
+  if (prune) await stmt("DELETE FROM sync_changes WHERE changed<?", now - cursorLifetime).run();
+  return {
+    reset: false,
+    snapshot: false,
+    records: [...records2.values()],
+    removed: [...removed],
+    revoked: [...revoked],
+    next: null,
+    more,
+    cursor: cursorFor(nextSeq),
+    channels: channels2,
+    user: summary
+  };
+}
+
+// server/channels.mjs
+var str = external_exports.string().trim().max(220);
+var required2 = str.min(1);
+var id6 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 var credential = external_exports.object({
   channel: external_exports.enum(networks),
   asset: required2,
@@ -29477,633 +29993,80 @@ var message = external_exports.object({
 });
 var bytes2 = new TextEncoder();
 var as642 = (b) => btoa(String.fromCharCode(...new Uint8Array(b)));
-var unpack = (r) => r ? { ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev } : null;
 async function hash3(s) {
   return as642(await crypto.subtle.digest("SHA-256", bytes2.encode(s))).replaceAll("/", "_").replaceAll("+", "-").slice(0, 39);
 }
 var socialTime = (m) => Number.isFinite(m.created) && m.created > 0 && m.created < Date.now() + 6e4;
-async function handle(env, user, x) {
-  const db = env.DB, now = Date.now(), stmt = (q, ...a) => a.length ? db.prepare(q).bind(...a) : db.prepare(q);
-  const one = (q, ...a) => stmt(q, ...a).first(), all = async (q, ...a) => (await stmt(q, ...a).all()).results;
-  const find = async (k) => unpack(await one("SELECT * FROM records WHERE id=?", id5.parse(k)));
-  const insert = (r, ignore = false) => stmt(
-    "INSERT " + (ignore ? "OR IGNORE " : "") + "INTO records(id,kind,data,updated) VALUES(?,?,?,?)",
-    r.id,
-    r.kind,
-    JSON.stringify(r),
-    now
-  );
-  const update = (r) => stmt(
-    "UPDATE records SET data=?,rev=rev+1,updated=? WHERE id=? AND rev=?",
-    JSON.stringify(r),
-    now,
-    r.id,
-    r.rev
-  );
-  const email4 = user.email.toLowerCase();
-  if (x.op === "start" && email4 === env.CRM_OWNER_EMAIL)
-    await stmt(
-      "INSERT OR IGNORE INTO access VALUES('owner',?,?)",
-      user.userId,
-      email4
-    ).run();
-  const host = await one("SELECT * FROM access WHERE slot='owner'");
-  check2(host, "Open the workspace as the owner first.");
-  const owner = host.identity === user.userId;
-  const member = owner ? null : unpack(
-    await one(
-      "SELECT * FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1",
-      email4
-    )
-  );
-  check2(
-    owner || member,
-    "The owner must grant your account access to Priority CRM."
-  );
-  const canPublish = owner || ["Manager", "Social media"].includes(member?.role);
-  const studioRow = await find(STUDIO_CONFIG_ID);
-  const studioConfig = studioRow?.kind === "studio_config" ? normalizeStudioConfig(studioRow.config) : defaultStudioConfig();
-  const retentionDays = Math.max(30, Math.min(3650, Number(studioConfig.security?.retentionDays) || 365));
-  const claimed = await stmt(
-    "INSERT INTO maintenance(job,updated) VALUES('recording-retention',?) ON CONFLICT(job) DO UPDATE SET updated=excluded.updated WHERE maintenance.updated < ? RETURNING job",
-    now,
-    now - 864e5
-  ).first();
-  if (claimed) {
-    const cutoff = now - retentionDays * 864e5;
-    let deletedCount = 0;
-    const expired = await all("SELECT call_id FROM call_reviews WHERE updated < ?", cutoff);
-    for (const review of expired) {
-      const removed = (await stmt("DELETE FROM call_reviews WHERE call_id=? AND updated < ? RETURNING data", review.call_id, cutoff).all()).results[0];
-      if (!removed) continue;
-      deletedCount++;
-      const detail = JSON.parse(removed.data);
-      if (detail.audio?.key) await env.BUCKET?.delete(detail.audio.key);
-    }
-    if (deletedCount)
-      await stmt("INSERT INTO actions VALUES(?,?,?,?,?)", "retention_" + now, "system", "Applied call-review retention to " + deletedCount + " item(s)", now, "saved").run();
-  }
-  const gate = await load({ all, owner, member, userId: user.userId, studioConfig });
-  if (["start", "load", "android_sync"].includes(x.op) && studioConfig.automations?.some((rule) => rule?.enabled && rule.trigger === "task_overdue")) {
-    const overdueTasks = (await all(
-      "SELECT * FROM records WHERE kind='task' AND CAST(json_extract(data,'$.done') AS TEXT) IN ('false','0') AND CAST(json_extract(data,'$.due') AS BIGINT)<=? ORDER BY id LIMIT 500",
-      now
-    )).map(unpack);
-    for (const task2 of overdueTasks) {
-      await runAutomations({ trigger: "task_overdue", record: task2, previous: null, actorEmail: "system", now, find, insert, update, stmt }).catch((e) => console.error("Overdue rules failed", { task: task2.id, message: e.message }));
-    }
-  }
-  if (x.op === "access")
-    return { memberId: gate.access.memberId, access: describe4(gate.access), multi: gate.multi };
-  const audit = (what, state = "saved", k = crypto.randomUUID()) => stmt("INSERT INTO actions VALUES(?,?,?,?,?)", k, email4, what, now, state);
-  if (x.op === "notifications") {
-    if (x.action === "markRead" && x.id) {
-      const n = await find(x.id);
-      check2(n?.kind === "notification" && gate.inScope(n), "Notification not found.");
-      const updated = { ...n, read: true };
-      await update(updated).run();
-      return { saved: [{ ...updated, rev: (n.rev || 1) + 1 }] };
-    }
-    if (x.action === "markAllRead") {
-      const rows = (await all("SELECT * FROM records WHERE kind='notification' ORDER BY updated DESC LIMIT 100")).map(unpack).filter((n) => gate.inScope(n) && !n.read);
-      for (const n of rows) await update({ ...n, read: true }).run();
-      return { count: rows.length };
-    }
-    const list2 = (await all("SELECT * FROM records WHERE kind='notification' ORDER BY updated DESC LIMIT 100")).map(unpack).filter(gate.inScope);
-    return { notifications: list2 };
-  }
-  if (x.op === "config_export") {
-    check2(owner, "Only the owner can export installation configuration.");
-    const profile = await find(businessId);
-    const workflows = (await all("SELECT * FROM records WHERE kind IN ('workflow','blueprint')")).map(unpack);
-    await audit("Exported installation configuration").run();
-    return {
-      format: "priority-crm-install-v1",
-      exportedAt: now,
-      profile: profile?.config || null,
-      studioConfig,
-      workflows: workflows.map((w) => ({ id: w.id, kind: w.kind, config: w.config }))
-    };
-  }
-  if (x.op === "config_import") {
-    check2(owner, "Only the owner can import installation configuration.");
-    check2(x.bundle && x.bundle.format === "priority-crm-install-v1", "Invalid configuration bundle.");
-    const nextCfg = normalizeStudioConfig(x.bundle.studioConfig);
-    for (const [i, rule] of nextCfg.automations.entries()) {
-      const { problem, automations } = await checkRules({ ...nextCfg, automations: [rule] }, null, { find, stmt });
-      nextCfg.automations[i] = problem ? { ...rule, enabled: false } : automations[0];
-    }
-    const oldCfg = await find(STUDIO_CONFIG_ID);
-    const cfgRec = {
-      id: STUDIO_CONFIG_ID,
-      kind: "studio_config",
-      created: oldCfg?.created || now,
-      updated: now,
-      ...oldCfg ? { rev: oldCfg.rev } : {},
-      config: nextCfg
-    };
-    await db.batch([oldCfg ? update(cfgRec) : insert(cfgRec), audit("Imported installation configuration")]);
-    return { ok: true, studioConfig: nextCfg };
-  }
-  if (x.op === "import_history") {
-    check2(owner, "Only the owner can view import history.");
-    return {
-      jobs: await all("SELECT * FROM import_jobs ORDER BY created_at DESC LIMIT 50")
-    };
-  }
-  if (x.op === "automation_history") {
-    check2(owner, "Only the owner can view automation history.");
-    return {
-      runs: await all("SELECT * FROM automation_runs ORDER BY executed_at DESC LIMIT 50")
-    };
-  }
-  if (x.op === "backup") {
-    check2(owner, "Only the owner can create a workspace backup.");
-    const records2 = (await all("SELECT * FROM records ORDER BY id LIMIT 20000")).map(unpack);
-    const aiVoice = await exportVoice(all);
-    await audit("Created workspace backup").run();
-    return { format: "priority-crm-backup-v1", exportedAt: now, records: records2, aiVoice };
-  }
-  const linkedHere = owner || gate.access.workspace === MAIN_WORKSPACE;
-  if (x.op === "aivoice")
-    return aivoice({ x, env, user, gate, email: email4, now, find, insert, update, studioConfig, role: owner ? "Owner" : member.role });
-  if (x.op === "studio")
-    return studio({ x, db, owner, find, insert, update, audit, now, gate, stmt });
-  if (x.op === "ai")
-    return handleAi({ x, env, all, find, gate, audit, now, owner, studioConfig });
-  const ownerName = async () => {
-    const p = await find(businessId);
-    return p?.kind === "profile" ? p.config.owner : "Owner";
-  };
-  const userSummary = async () => ({
-    userId: user.userId,
-    owner,
-    email: email4,
-    canPublish,
-    realtimeAvailable: Boolean(env.REALTIME_AVAILABLE),
-    aiAvailable: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN || env.OPENAI_API_KEY),
-    aiGateway: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN),
-    aiTranscribeAvailable: !!env.OPENAI_API_KEY,
-    localAI: !!env.LOCAL_AI,
-    name: owner ? await ownerName() : member.name,
-    role: owner ? "Owner" : member.role,
-    memberId: gate.access.memberId,
-    access: describe4(gate.access)
-  });
-  if (x.op === "voice")
-    return voice({
-      x,
-      user,
-      env,
-      owner,
-      email: email4,
-      now,
-      stmt,
-      one,
-      all,
-      find,
-      update,
-      insert,
-      audit,
-      vault,
-      ownerName,
-      gate
-    });
-  if (x.op === "android_sync") {
-    const secretValue = randomBytes3(32).toString("base64url");
-    await stmt("INSERT INTO sync_metadata(id,value) VALUES('cursor-secret',?) ON CONFLICT(id) DO NOTHING", secretValue).run();
-    const secret2 = (await one("SELECT value FROM sync_metadata WHERE id='cursor-secret'"))?.value;
-    check2(secret2, "Incremental sync is not initialized.");
-    const visibleLeadIds = gate.access.scope === "all" && !gate.multi ? [] : (await all("SELECT id,data FROM records WHERE kind='lead'")).map((row3) => unpack(row3)).filter(gate.visible).map((lead) => lead.id).sort();
-    const policy2 = createHash6("sha256").update(JSON.stringify({
-      userId: user.userId,
-      multi: gate.multi,
-      access: { ...gate.access, teamIds: [...gate.access.teamIds || []].sort() },
-      modules: studioConfig.modules,
-      // Related calls, messages, notes, tasks and work items inherit lead scope.
-      // Reset a scoped client when reassignment changes the set of leads it can see.
-      visibleLeadIds
-    })).digest("hex");
-    const maximum = Number((await one("SELECT COALESCE(MAX(seq),0) AS seq FROM sync_changes"))?.seq || 0);
-    const parsed = readSyncCursor(x.cursor, secret2, now);
-    const valid2 = parsed && parsed.userId === user.userId && parsed.policy === policy2 && parsed.seq <= maximum;
-    const cursorFor = (seq) => signSyncCursor({ seq, userId: user.userId, policy: policy2, at: now }, secret2);
-    const channels = linkedHere ? await all("SELECT name,account,label,verified FROM channels") : [];
-    const summary = await userSummary();
-    if (!valid2 || x.snapshot === true) {
-      const rows = await all(
-        owner ? "SELECT * FROM records WHERE id>? ORDER BY id LIMIT 401" : "SELECT * FROM records WHERE kind<>'blueprint' AND id>? ORDER BY id LIMIT 401",
-        x.after ? id5.parse(x.after) : ""
-      );
-      const more2 = rows.length > 400;
-      return {
-        reset: !valid2,
-        snapshot: true,
-        records: rows.slice(0, 400).map(unpack).filter(gate.visible),
-        removed: [],
-        next: more2 ? rows[399].id : null,
-        more: false,
-        cursor: valid2 ? x.cursor : cursorFor(maximum),
-        channels,
-        user: summary
-      };
-    }
-    const changes = await all("SELECT seq,record_id,kind,before_scope,deleted FROM sync_changes WHERE seq>? ORDER BY seq LIMIT 401", parsed.seq);
-    const more = changes.length > 400;
-    const page = changes.slice(0, 400);
-    const ids = [...new Set(page.map((change) => change.record_id))];
-    const currentRows = ids.length ? await all(`SELECT * FROM records WHERE id IN (${ids.map(() => "?").join(",")})`, ...ids) : [];
-    const current = new Map(currentRows.map((row3) => [row3.id, unpack(row3)]));
-    const records2 = /* @__PURE__ */ new Map();
-    const removed = /* @__PURE__ */ new Set();
-    const revoked = /* @__PURE__ */ new Set();
-    for (const change of page) {
-      const row3 = current.get(change.record_id);
-      if (row3 && gate.visible(row3)) {
-        records2.set(row3.id, row3);
-        removed.delete(row3.id);
-        revoked.delete(row3.id);
-      } else {
-        let before = change.before_scope;
-        if (typeof before === "string") {
-          try {
-            before = JSON.parse(before);
-          } catch {
-            before = null;
-          }
-        }
-        if (before && gate.visible({ id: change.record_id, kind: change.kind, ...before })) {
-          records2.delete(change.record_id);
-          if (row3) revoked.add(change.record_id);
-          else removed.add(change.record_id);
-        }
-      }
-    }
-    const nextSeq = more ? Number(page.at(-1)?.seq || parsed.seq) : maximum;
-    const prune = await stmt(
-      "INSERT INTO sync_metadata(id,value) VALUES('sync-pruned',?) ON CONFLICT(id) DO UPDATE SET value=excluded.value WHERE sync_metadata.value::bigint < ? RETURNING id",
-      String(now),
-      String(now - 864e5)
-    ).first();
-    if (prune) await stmt("DELETE FROM sync_changes WHERE changed<?", now - cursorLifetime).run();
-    return {
-      reset: false,
-      snapshot: false,
-      records: [...records2.values()],
-      removed: [...removed],
-      revoked: [...revoked],
-      next: null,
-      more,
-      cursor: cursorFor(nextSeq),
-      channels,
-      user: summary
-    };
-  }
-  if (x.op === "start" || x.op === "load") {
-    const rows = await all(
-      owner ? "SELECT * FROM records WHERE id>? ORDER BY id LIMIT 401" : "SELECT * FROM records WHERE kind<>'blueprint' AND id>? ORDER BY id LIMIT 401",
-      x.after ? id5.parse(x.after) : ""
-    );
-    const more = rows.length > 400;
-    const channels = linkedHere ? await all("SELECT name,account,label,verified FROM channels") : [];
-    return {
-      records: rows.slice(0, 400).map(unpack).filter(gate.visible),
-      next: more ? rows[399].id : null,
-      channels,
-      user: {
-        userId: user.userId,
-        owner,
-        email: email4,
-        canPublish,
-        realtimeAvailable: Boolean(env.REALTIME_AVAILABLE),
-        aiAvailable: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN || env.OPENAI_API_KEY),
-        aiGateway: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN),
-        aiTranscribeAvailable: !!env.OPENAI_API_KEY,
-        localAI: !!env.LOCAL_AI,
-        name: owner ? await ownerName() : member.name,
-        role: owner ? "Owner" : member.role,
-        memberId: gate.access.memberId,
-        access: describe4(gate.access)
-      },
-      actions: owner ? await all(
-        "SELECT actor,what,at,state FROM actions ORDER BY at DESC LIMIT 40"
-      ) : []
-    };
-  }
-  if (x.op === "export") {
-    check2(x.kind === "leads", "Choose what to export.");
-    deny(gate.can("leads", "export"), "Your access does not include exporting leads.");
-    const rows = (await all("SELECT * FROM records WHERE kind='lead' ORDER BY id LIMIT 20000")).map(unpack).filter(gate.visible);
-    await audit("Exported " + rows.length + " leads").run();
-    return { records: rows };
-  }
-  const validOwner = async (o, workspace) => {
-    if (o === "me") return true;
-    const m = await find(o);
-    return m?.kind === "member" && workspaceOf(m) === workspace;
-  };
-  const workspaceFor = async (r, old) => {
-    if (old) return workspaceOf(old);
-    if (!owner) return gate.access.workspace;
-    if (!r.workspace || r.workspace === MAIN_WORKSPACE) return MAIN_WORKSPACE;
-    check2(await one("SELECT id FROM voice_workspaces WHERE id=?", id5.parse(r.workspace)), "Choose an existing workspace.");
-    return r.workspace;
-  };
-  if (x.op === "save" || x.op === "batch") {
-    const rows = x.op === "save" ? [x.data] : x.rows;
-    check2(
-      Array.isArray(rows) && rows.length > 0 && rows.length <= 200,
-      "Import 1\u2013200 contacts per batch."
-    );
-    const changes = [], saved = [];
-    let before = null;
-    const seen = /* @__PURE__ */ new Set();
-    if (x.op === "batch") {
-      for (const r of await all(
-        "SELECT json_extract(data,'$.phone') AS p FROM records WHERE kind='lead' AND coalesce(json_extract(data,'$.workspace'),'main')=?",
-        await workspaceFor(rows[0] || {})
-      ))
-        if (r.p) seen.add(phone(r.p));
-    }
-    for (const r of rows) {
-      const kind = r.kind;
-      check2(
-        r.id !== businessId && r.id !== "setup" && r.id !== host.identity,
-        "Reserved id."
-      );
-      check2(
-        Object.hasOwn(schemas, kind) && (x.op !== "batch" || kind === "lead" && !r.rev),
-        "Unsupported record."
-      );
-      check2(kind !== "member" || owner, "Only the owner can edit the team.");
-      const old = x.op === "batch" ? null : await find(r.id);
-      before = old;
-      const module = moduleOf(kind);
-      if (module) {
-        deny(gate.can(module, old ? "edit" : "create"));
-        if (old) deny(gate.inScope(old), "This record is outside your access.");
-      }
-      check2(
-        !old ? !r.rev : old.kind === kind && old.rev === r.rev,
-        "This record changed. Refresh before editing."
-      );
-      check2(!old?.published, "Published posts are read-only.");
-      const data = schemas[kind].parse(r);
-      const workspace = owner && !old && data.lead ? workspaceOf(await find(data.lead)) : await workspaceFor(r, old);
-      if (kind === "note") {
-        data.author = old?.author || user.userId;
-        data.authorName = old?.authorName || (owner ? await ownerName() : member.name);
-      }
-      if (["lead", "task"].includes(kind) && data.owner !== old?.owner)
-        check2(await validOwner(data.owner, workspace), "Choose a team member to assign.");
-      if (kind === "lead" && !!data.archived !== !!old?.archived)
-        deny(gate.can("leads", "delete"), "Your access does not allow archiving leads.");
-      if (kind === "call") {
-        check2(!old, "Log a new call instead of replacing an existing call.");
-        data.loggedBy = user.userId;
-        data.agent = owner ? await ownerName() : member.name;
-      }
-      if (kind === "member") {
-        const validRoles = (studioConfig.roles || []).map((ro) => ro.name).filter((n) => n !== "Owner");
-        check2(
-          validRoles.includes(data.role) || ["Sales", "Manager", "Social media"].includes(data.role),
-          "Choose a valid team role."
-        );
-        check2(
-          !data.enabled || data.email,
-          "Enter a team email to grant access."
-        );
-        check2(
-          !data.email || data.email.toLowerCase() !== host.email,
-          "The owner already has access."
-        );
-        if (data.email)
-          check2(
-            !await one(
-              "SELECT id FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=? AND id<>?",
-              data.email.toLowerCase(),
-              r.id
-            ),
-            "That team email is already listed."
-          );
-      }
-      if (kind === "lead") {
-        if (data.phone)
-          check2(
-            /^[0-9 +().-]{7,30}$/.test(data.phone) && /^\d{8,15}$/.test(phone(data.phone)),
-            "Enter a valid phone number."
-          );
-        if (data.phone && x.op === "batch") {
-          if (seen.has(phone(data.phone))) continue;
-          seen.add(phone(data.phone));
-        }
-        if (data.phone && x.op === "save")
-          check2(
-            !await one(
-              "SELECT id FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=? AND id<>? AND coalesce(json_extract(data,'$.workspace'),'main')=?",
-              phone(data.phone),
-              r.id,
-              workspace
-            ),
-            "This number is already in Leads. Search for it before adding another."
-          );
-        data.normalized = phone(data.phone);
-        if (old?.remote)
-          check2(
-            old.channel === data.channel && (old.channel !== "WhatsApp" || data.normalized === old.normalized),
-            "Synced accounts and WhatsApp numbers cannot be reassigned."
-          );
-        if (pipelineOf(studioConfig).isWon(data.stage)) data.wonAt = old?.wonAt || now;
-        else data.wonAt = null;
-        if (studioConfig.leadFields?.length) {
-          try {
-            data.custom = validateCustomFields(r.custom ?? old?.custom ?? {}, studioConfig.leadFields);
-          } catch (e) {
-            throw new Problem(e.message);
-          }
-        } else if (r.custom) {
-          data.custom = r.custom;
-        }
-        const activeStages = studioConfig.pipelines?.[0]?.stages || [];
-        const targetStage = activeStages.find((s) => s.name === data.stage);
-        if (targetStage?.requiredFields?.length) {
-          for (const fk of targetStage.requiredFields) {
-            const val = data.custom?.[fk] ?? data[fk];
-            check2(val !== void 0 && val !== null && String(val).trim() !== "", `Field "${fk}" is required for stage ${data.stage}.`);
-          }
-        }
-        const prevHistory = Array.isArray(old?.stageHistory) ? old.stageHistory : [];
-        if (!old || old.stage !== data.stage) {
-          data.stageHistory = [
-            ...prevHistory.slice(-49),
-            {
-              from: old?.stage || null,
-              to: data.stage,
-              at: now,
-              by: user.userId,
-              byName: owner ? await ownerName() : member.name
-            }
-          ];
-        } else {
-          data.stageHistory = prevHistory;
-        }
-      }
-      if (data.lead) {
-        const linked = await find(data.lead);
-        check2(
-          linked?.kind === "lead" && (owner || workspaceOf(linked) === workspace),
-          "Choose an existing lead."
-        );
-      }
-      if (module && ["note", "call"].includes(kind))
-        deny(gate.leadInScope(data.lead), "This customer is outside your access.");
-      const row3 = {
-        ...old,
-        ...data,
-        id: id5.parse(r.id),
-        kind,
-        created: old?.created || (kind === "lead" && r.created ? Math.min(now, time3.parse(r.created)) : now)
-      };
-      if (workspace !== MAIN_WORKSPACE) row3.workspace = workspace;
-      if (module && !old) deny(gate.inScope({ ...row3, loggedBy: user.userId, author: user.userId }), "Assign new records to yourself or your team.");
-      changes.push(old ? update(row3) : insert(row3));
-      if (kind === "member" && old && (!data.enabled || data.email.toLowerCase() !== String(old.email || "").toLowerCase())) {
-        const account = await one("SELECT id FROM accounts WHERE lower(email)=?", String(old.email || "").toLowerCase());
-        if (account) changes.push(stmt("DELETE FROM sessions WHERE who=?", account.id));
-      }
-      saved.push({ ...row3, rev: (old?.rev || 0) + 1 });
-    }
-    if (x.op === "batch") {
-      changes.push(
-        stmt(
-          "INSERT INTO import_jobs(id,actor,kind,filename,total_rows,imported_rows,skipped_rows,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-          "imp_" + crypto.randomUUID(),
-          email4,
-          "leads",
-          String(x.filename || "csv-import").slice(0, 120),
-          rows.length,
-          saved.length,
-          rows.length - saved.length,
-          "completed",
-          now
-        )
-      );
-    }
-    changes.push(
-      audit(
-        x.op === "batch" ? "Imported " + saved.length + " leads" : (rows[0].rev ? "Updated " : "Created ") + rows[0].kind
-      )
-    );
-    const results = await db.batch(changes);
-    check2(
-      results.every((r) => r.meta.changes),
-      "The record changed. Refresh and retry."
-    );
-    if (x.op === "save" && saved.length === 1) {
-      const rec = saved[0];
-      if (rec.kind === "lead") {
-        const trigger2 = !before ? "lead_created" : before.stage !== rec.stage ? "stage_changed" : null;
-        const autoRes = trigger2 && await runAutomations({ trigger: trigger2, record: rec, previous: before, actorEmail: email4, now, find, insert, update, stmt });
-        if (autoRes?.createdRecords?.length) saved.push(...autoRes.createdRecords);
-      } else if (rec.kind === "call") {
-        const autoRes = await runAutomations({ trigger: "call_logged", record: rec, previous: null, actorEmail: email4, now, find, insert, update, stmt });
-        if (autoRes?.createdRecords?.length) saved.push(...autoRes.createdRecords);
-      }
-    }
-    const newLeads = saved.filter((r) => r.kind === "lead" && r.rev === 1);
-    if (studioConfig.modules?.aivoice?.enabled === true) {
-      if (newLeads.length) await (x.op === "save" ? leadsArrived : enrolNewLeads)(env, newLeads, email4);
-      if (x.op === "save") {
-        for (const r of saved) if (r.rev === 1 && isMissed(r)) await missedCall(env, r.lead, r.id, email4);
-      }
-    }
-    return { saved };
-  }
-  if (x.op === "remove") {
-    const row3 = await find(x.id);
-    check2(
-      row3 && row3.rev === x.rev && ["snippet", "post", "task", "member"].includes(row3.kind) && !row3.published,
-      "Cannot remove this record. Refresh to check its status."
-    );
-    check2(row3.kind !== "member" || owner, "Owner access required.");
-    if (row3.kind !== "member") {
-      deny(gate.can(moduleOf(row3.kind), "delete"));
-      deny(gate.inScope(row3), "This record is outside your access.");
-    }
-    if (row3.kind === "member")
-      check2(
-        !await one(
-          "SELECT id FROM records WHERE json_extract(data,'$.owner')=?",
-          row3.id
-        ),
-        "Reassign this person\u2019s leads, tasks and workflow records first."
-      );
-    await db.batch([
-      stmt("DELETE FROM records WHERE id=? AND rev=?", row3.id, row3.rev),
-      audit("Removed " + row3.kind)
-    ]);
-    return { ok: true };
-  }
+var unpack2 = (r) => r ? { ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev } : null;
+async function channels({ x, env, db, email: email4, admin, canPublish, gate, studioConfig, now, stmt, one, find, insert, update, audit, home: business }) {
+  const place2 = business === MAIN_WORKSPACE ? {} : { workspace: business };
+  const sealed = (name) => business === MAIN_WORKSPACE ? name : business + ":" + name;
   if (x.op === "connect") {
-    check2(owner, "Owner access required.");
+    check2(admin, "Only the business admin can link accounts.");
     const c2 = credential.parse(x.data);
     check2(
       !c2.relay || c2.readKey.length >= 32,
       "Provide the WhatsApp receiver\u2019s read key."
     );
     const channel2 = await identify(c2);
-    const cipher = await vault(env, c2.channel, channel2);
+    const cipher = await vault(env, sealed(c2.channel), channel2);
+    const taken = await one("SELECT business_id FROM channels WHERE name=? AND account=? AND business_id<>?", c2.channel, channel2.account, business);
+    check2(!taken, "This account is already linked to another business.");
     await db.batch([
       stmt(
-        "INSERT INTO channels VALUES(?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET account=excluded.account,label=excluded.label,secret=excluded.secret,verified=excluded.verified",
+        "INSERT INTO channels(name,account,label,secret,verified,business_id) VALUES(?,?,?,?,?,?) ON CONFLICT(business_id,name) DO UPDATE SET account=excluded.account,label=excluded.label,secret=excluded.secret,verified=excluded.verified",
         c2.channel,
         channel2.account,
         channel2.label,
         cipher,
-        now
+        now,
+        business
       ),
       audit("Linked " + c2.channel)
     ]);
     return { ok: true };
   }
-  deny(linkedHere, "Linked accounts are managed by the agency workspace.");
   const channel = external_exports.enum(networks).parse(x.channel);
   if (x.op === "disconnect") {
-    check2(owner, "Owner access required.");
+    check2(admin, "Only the business admin can link accounts.");
     await db.batch([
-      stmt("DELETE FROM channels WHERE name=?", channel),
+      stmt("DELETE FROM channels WHERE name=? AND business_id=?", channel, business),
       audit("Disconnected " + channel)
     ]);
     return { ok: true };
   }
-  const row2 = await one("SELECT * FROM channels WHERE name=?", channel);
+  const row2 = await one("SELECT * FROM channels WHERE name=? AND business_id=?", channel, business);
   check2(row2, "Connect " + channel + " first.");
-  const c = await vault(env, channel, row2.secret, true);
+  const c = await vault(env, sealed(channel), row2.secret, true);
   check2(x.account === c.account, "The account changed. Refresh to continue.");
   if (x.op === "sync") {
     deny(gate.can("inbox", "edit"), "Your access does not include syncing the inbox.");
     const events = (await inbox(c, !!x.comments)).filter(socialTime);
-    const queries = [], links = /* @__PURE__ */ new Map();
+    const queries = [], enquiries = [], links = /* @__PURE__ */ new Map();
     for (const e of events.sort((a, b) => a.created - b.created)) {
       const remote = String(e.remote), wa = channel === "WhatsApp";
       if (!links.has(remote)) {
-        let lead = unpack(
+        let lead = unpack2(
           await one(
-            "SELECT * FROM records WHERE kind='lead' AND json_extract(data,'$.account')=? AND json_extract(data,'$.remote')=? AND json_extract(data,'$.channel')=?",
+            "SELECT * FROM records WHERE kind='lead' AND json_extract(data,'$.account')=? AND json_extract(data,'$.remote')=? AND json_extract(data,'$.channel')=? AND business_id=?",
             c.account,
             remote,
-            channel
+            channel,
+            business
           )
         );
         if (!lead && wa) {
-          lead = unpack(
+          lead = unpack2(
             await one(
-              "SELECT * FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=? AND json_extract(data,'$.channel')='WhatsApp' AND json_extract(data,'$.account') IS NULL",
-              remote
+              "SELECT * FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=? AND json_extract(data,'$.account') IS NULL AND business_id=? ORDER BY updated DESC LIMIT 1",
+              remote,
+              business
             )
           );
-          if (lead)
-            queries.push(update({ ...lead, remote, account: c.account }));
+          if (lead) {
+            queries.push(update({ ...lead, remote, account: c.account, channel }));
+            enquiries.push([lead.id, "repeat", e, remote]);
+          }
         }
         if (!lead) {
           lead = {
@@ -30123,9 +30086,11 @@ async function handle(env, user, x) {
             stage: pipelineOf(studioConfig).first,
             owner: "me",
             value: 0,
-            permission: "Unknown"
+            permission: "Unknown",
+            ...place2
           };
           queries.push(insert(lead, true));
+          enquiries.push([lead.id, "created", e, remote]);
         }
         links.set(remote, lead.id);
       }
@@ -30140,7 +30105,8 @@ async function handle(env, user, x) {
             mid: e.mid,
             comment: e.comment,
             post: e.post,
-            created: e.created
+            created: e.created,
+            ...place2
           },
           true
         )
@@ -30150,6 +30116,14 @@ async function handle(env, user, x) {
     for (let n = 0; n < queries.length; n += 60) {
       const result2 = await db.batch(queries.slice(n, n + 60));
       added += result2.reduce((s, r) => s + r.meta.changes, 0);
+    }
+    const voice2 = context2(env), fresh = [];
+    for (const [lead, status, e, remote] of enquiries)
+      if (await noteEnquiry(voice2.s, { business, lead, source: channel.toLowerCase(), sourceId: c.account, externalId: remote, status, detail: status === "repeat" ? "The customer was already known." : "", at: e.created, now }) && status === "created") fresh.push(lead);
+    if (fresh.length) {
+      const jobs = fresh.map((lead) => ({ business, kind: "record_event", key: jobKey("record_event", lead, 1), payload: { trigger: "lead_created", id: lead, rev: 1, by: email4 }, now }));
+      await db.batch(jobs.map((j) => jobStatement(stmt, j)));
+      await runJobs(env, { keys: jobs.map((j) => j.key), limit: 100, now });
     }
     await acknowledge(c, events);
     await audit(
@@ -30163,7 +30137,7 @@ async function handle(env, user, x) {
   deny(gate.visible(item), "This record is outside your access.");
   deny(x.op === "publish" ? gate.can("social", "edit") : gate.can("inbox", "create"));
   const posting = x.op === "publish";
-  const action = posting ? "post_" + item.id + "_" + item.rev : "send_" + id5.parse(x.nonce);
+  const action = posting ? "post_" + item.id + "_" + item.rev : "send_" + id6.parse(x.nonce);
   if (posting)
     check2(
       canPublish && item.kind === "post" && !item.published && item.rev === x.rev,
@@ -30175,12 +30149,13 @@ async function handle(env, user, x) {
       "The lead changed. Refresh before replying."
     );
   const reserved = await stmt(
-    "INSERT OR IGNORE INTO actions VALUES(?,?,?,?,?)",
+    "INSERT OR IGNORE INTO actions(id,actor,what,at,state,business_id) VALUES(?,?,?,?,?,?)",
     action,
     email4,
     (posting ? "Publish to " : "Reply on ") + channel,
     now,
-    "pending"
+    "pending",
+    business
   ).run();
   check2(
     reserved.meta.changes,
@@ -30220,9 +30195,10 @@ async function handle(env, user, x) {
         body: m.template ? "Template \xB7 " + m.template + (m.parameters?.length ? " \u2014 " + m.parameters.join(" \xB7 ") : "") : m.body,
         created: Date.now(),
         comment: Boolean(comment),
-        replyTo: comment?.id
+        replyTo: comment?.id,
+        ...place2
       };
-      await insert(msg, true).run();
+      await db.batch([insert(msg, true), contactedStatement(stmt, item.id, Date.now())]);
     }
     await stmt("UPDATE actions SET state='accepted' WHERE id=?", action).run();
     return { ok: true };
@@ -30230,6 +30206,754 @@ async function handle(env, user, x) {
     await stmt("UPDATE actions SET state='check' WHERE id=?", action).run();
     throw error62;
   }
+}
+
+// server/retention.mjs
+async function callReviewRetention({ env, stmt, all, findAny, now }) {
+  const claimed = await stmt("INSERT INTO maintenance(job,updated) VALUES('recording-retention',?) ON CONFLICT(job) DO UPDATE SET updated=excluded.updated WHERE maintenance.updated < ? RETURNING job", now, now - 864e5).first();
+  if (!claimed) return;
+  for (const { id: business } of await all("SELECT id FROM voice_workspaces")) {
+    const { config: config2 } = await businessConfig(findAny, business), days = Math.max(30, Math.min(3650, Number(config2.security?.retentionDays) || 365)), cutoff = now - days * 864e5;
+    let count2 = 0;
+    for (const review of await all("SELECT v.call_id FROM call_reviews v LEFT JOIN records r ON r.id=v.call_id WHERE v.updated<? AND coalesce(r.business_id,'main')=?", cutoff, business)) {
+      const removed = await stmt("DELETE FROM call_reviews WHERE call_id=? AND updated < ? RETURNING data", review.call_id, cutoff).first();
+      if (!removed) continue;
+      count2++;
+      const detail = JSON.parse(removed.data);
+      if (detail.audio?.key) await env.BUCKET?.delete(detail.audio.key);
+    }
+    if (count2) await stmt("INSERT INTO actions(id,actor,what,at,state,business_id) VALUES(?,?,?,?,?,?)", "retention_" + now + "_" + business, "system", "Applied call-review retention to " + count2 + " item(s)", now, "saved", business).run();
+  }
+}
+
+// server/leads/reports.mjs
+var pct = (part, whole) => whole ? Math.round(part / whole * 1e3) / 10 : null;
+var median = (list2) => list2.length ? [...list2].sort((a, b) => a - b)[Math.floor((list2.length - 1) / 2)] : null;
+async function businessReport(ctx, business, { from, to }) {
+  const { s } = ctx, { config: config2 } = await ctx.config(business);
+  const span = [business, from, to], count2 = async (sql, ...a) => (await s.one(sql, ...a)).c_n;
+  const won = config2.pipelines[0].stages.filter((x) => stageOutcome(x) === "won").map((x) => x.name);
+  const wonSql = won.length ? `r.data::jsonb->>'stage' IN (${won.map(() => "?").join(",")})` : "false";
+  const [sources, leads2, converted, calls, attempts, handovers, handoverWon, tasks, campaigns, usage, states] = await Promise.all([
+    s.all("SELECT source,count(*) AS all_n,count(*) FILTER (WHERE status='created') AS new_n,count(*) FILTER (WHERE status='repeat') AS repeat_n,count(*) FILTER (WHERE status='failed') AS failed_n FROM lead_enquiries WHERE business_id=? AND received_at>=? AND received_at<? GROUP BY source ORDER BY all_n DESC", ...span),
+    count2("SELECT count(*) AS c_n FROM records r WHERE r.business_id=? AND r.kind='lead' AND (r.data::jsonb->>'created')::numeric>=? AND (r.data::jsonb->>'created')::numeric<?", ...span),
+    count2(`SELECT count(*) AS c_n FROM records r WHERE r.business_id=? AND r.kind='lead' AND (r.data::jsonb->>'created')::numeric>=? AND (r.data::jsonb->>'created')::numeric<? AND ${wonSql}`, ...span, ...won),
+    s.all("SELECT mode,outcome,status,count(*) AS all_n,coalesce(sum(seconds),0) AS seconds_n FROM voice_calls WHERE workspace_id=? AND started_at>=? AND started_at<? GROUP BY mode,outcome,status", ...span),
+    s.all("SELECT mode,count(DISTINCT lead_id) AS leads_n,count(*) AS calls_n FROM voice_calls WHERE workspace_id=? AND started_at>=? AND started_at<? AND direction='outbound' GROUP BY mode", ...span),
+    s.all("SELECT lead_id,status,assigned_at,accepted_at,contacted_at,simulation FROM handovers WHERE business_id=? AND created_at>=? AND created_at<?", ...span),
+    count2(`SELECT count(DISTINCT h.lead_id) AS c_n FROM handovers h JOIN records r ON r.id=h.lead_id WHERE h.business_id=? AND h.created_at>=? AND h.created_at<? AND NOT h.simulation AND ${wonSql}`, ...span, ...won),
+    s.one("SELECT count(*) AS all_n,count(*) FILTER (WHERE r.data::jsonb->>'done'='true') AS done_n,count(*) FILTER (WHERE r.data::jsonb->>'done'<>'true' AND (r.data::jsonb->>'due')::numeric<?) AS late_n FROM records r WHERE r.business_id=? AND r.kind='task' AND (r.data::jsonb->>'due')::numeric>=? AND (r.data::jsonb->>'due')::numeric<?", Math.min(Date.now(), to), ...span),
+    s.all("SELECT c.id,c.name,c.status,c.mode,(SELECT count(*) FROM voice_campaign_leads l WHERE l.campaign_id=c.id) AS leads_n,(SELECT count(*) FROM voice_calls k WHERE k.campaign_id=c.id AND k.started_at>=? AND k.started_at<?) AS calls_n,(SELECT count(*) FROM voice_calls k WHERE k.campaign_id=c.id AND k.started_at>=? AND k.started_at<? AND k.outcome IN ('qualified','appointment')) AS qualified_n FROM voice_campaigns c WHERE c.workspace_id=? ORDER BY c.updated_at DESC LIMIT 50", from, to, from, to, business),
+    s.all("SELECT mode,coalesce(sum(seconds),0) AS seconds_n,coalesce(sum(cost_minor),0) AS cost_minor FROM voice_usage WHERE workspace_id=? AND at>=? AND at<? GROUP BY mode", ...span),
+    s.all("SELECT ai_state,count(*) AS all_n FROM lead_lifecycle WHERE business_id=? GROUP BY ai_state", business)
+  ]);
+  const ai2 = (mode) => {
+    const rows = calls.filter((c) => c.mode === mode), n = (f) => rows.filter(f).reduce((t, r) => t + r.all_n, 0), talked = n((r) => r.seconds_n > 0), qualified = n((r) => ["qualified", "appointment"].includes(r.outcome));
+    return { calls: n(() => true), leads: attempts.find((a) => a.mode === mode)?.leads_n || 0, talked, qualified, qualificationRate: pct(qualified, talked), outcomes: Object.fromEntries([...new Set(rows.map((r) => r.outcome || "unfinished"))].map((o) => [o, n((r) => (r.outcome || "unfinished") === o)])), minutes: Math.round((usage.find((u) => u.mode === mode)?.seconds_n || 0) / 60), costMinor: usage.find((u) => u.mode === mode)?.cost_minor || 0 };
+  };
+  const live2 = ai2("live"), real = handovers.filter((h) => !h.simulation), waits = real.filter((h) => h.contacted_at && h.assigned_at).map((h) => h.contacted_at - h.assigned_at);
+  return {
+    leads: leads2,
+    converted,
+    conversionRate: pct(converted, leads2),
+    sources: sources.map((r) => ({ source: r.source, enquiries: r.all_n, created: r.new_n, repeat: r.repeat_n, failed: r.failed_n })),
+    ai: live2,
+    simulation: ai2("simulation"),
+    handovers: { all: real.length, simulated: handovers.length - real.length, unassigned: real.filter((h) => h.status === "unassigned").length, contacted: real.filter((h) => h.contacted_at).length, rate: pct(real.length, live2.qualified), responseMinutes: waits.length ? Math.round(median(waits) / 6e4) : null, won: handoverWon, wonRate: pct(handoverWon, new Set(real.map((h) => h.lead_id)).size) },
+    tasks: { all: tasks.all_n, done: tasks.done_n, late: tasks.late_n, completion: pct(tasks.done_n, tasks.all_n) },
+    campaigns: campaigns.map((c) => ({ id: c.id, name: c.name, status: c.status, mode: c.mode, leads: c.leads_n, calls: c.calls_n, qualified: c.qualified_n })),
+    states: Object.fromEntries(states.map((r) => [r.ai_state, r.all_n]))
+  };
+}
+function consolidate(rows) {
+  const sum2 = (f) => rows.reduce((t, r) => t + (f(r) || 0), 0), leads2 = sum2((r) => r.leads), converted = sum2((r) => r.converted), qualified = sum2((r) => r.ai.qualified), talked = sum2((r) => r.ai.talked), all = sum2((r) => r.handovers.all), done = sum2((r) => r.tasks.done), tasks = sum2((r) => r.tasks.all);
+  return { leads: leads2, converted, conversionRate: pct(converted, leads2), aiCalls: sum2((r) => r.ai.calls), simulated: sum2((r) => r.simulation.calls), qualified, qualificationRate: pct(qualified, talked), handovers: all, unassigned: sum2((r) => r.handovers.unassigned), handoverRate: pct(all, qualified), tasks, tasksDone: done, completion: pct(done, tasks), costMinor: sum2((r) => r.ai.costMinor) };
+}
+
+// server/leads/index.mjs
+var DAY3 = 864e5;
+var id7 = external_exports.string().regex(/^[\w-]{1,120}$/);
+var rev = external_exports.number().int().positive();
+async function leads({ x, env, gate, owner, member, email: email4, user, name, now, business }) {
+  const ctx = context2(env), { s } = ctx, ws = business || MAIN_WORKSPACE, a = gate.access;
+  check2(owner || gate.can("leads", "read"), "Your access does not include leads.");
+  const admin = owner || isBusinessAdmin(member?.role), wide = owner || a.scope === "all", me = a.memberId;
+  const view3 = (h) => ({ id: h.id, lead: h.lead_id, leadName: h.name || "", service: h.service || "", reason: h.reason, status: h.status, person: h.assigned_to, why: h.assigned_why, call: h.call_id, simulation: h.simulation, createdAt: h.created_at, assignedAt: h.assigned_at, acceptedAt: h.accepted_at, contactedAt: h.contacted_at, closedAt: h.closed_at, rev: h.rev });
+  const HANDOVERS = "SELECT h.*,r.data::jsonb->>'name' AS name,r.data::jsonb->>'service' AS service FROM handovers h JOIN records r ON r.id=h.lead_id WHERE h.business_id=?";
+  const mayOpen = (h) => wide || h.assigned_to === me || gate.leadInScope(h.lead_id);
+  const handover = async (key2) => {
+    const h = await s.one(HANDOVERS + " AND h.id=?", ws, id7.parse(key2));
+    check2(h && mayOpen(h), "This handover was not found.");
+    return h;
+  };
+  const leadHere = async (key2) => {
+    const lead = await ctx.crm.find(id7.parse(key2));
+    check2(lead?.kind === "lead" && (lead.workspace || MAIN_WORKSPACE) === ws && gate.visible(lead), "Lead not found.");
+    return lead;
+  };
+  const run2 = {
+    /** Every lead this person may see, with the five separate statuses. */
+    async queue() {
+      await refreshLeads(ctx, { business: ws, now });
+      const rows = await s.all("SELECT r.*,l.ai_state,l.ai_reason,l.call_state,l.assignment,l.attempts,l.next_at,l.since_at,(SELECT e.source FROM lead_enquiries e WHERE e.lead_id=r.id ORDER BY e.received_at LIMIT 1) AS source,(SELECT count(*) FROM lead_enquiries e WHERE e.lead_id=r.id) AS enquiries_n FROM records r JOIN lead_lifecycle l ON l.lead_id=r.id WHERE r.business_id=? AND r.kind='lead' AND coalesce(r.data::jsonb->>'archived','false')<>'true' ORDER BY l.since_at DESC LIMIT 20000", ws);
+      const seen = rows.map((r) => ({ row: r, lead: { ...JSON.parse(r.data), id: r.id, kind: "lead" } })).filter((v) => gate.visible(v.lead));
+      const counts2 = Object.fromEntries(Object.keys(AI_STATES).map((k) => [k, 0]));
+      for (const v of seen) counts2[v.row.ai_state]++;
+      const state = x.state && Object.hasOwn(AI_STATES, x.state) ? x.state : null, group = x.group ? Object.keys(AI_STATES).filter((k) => AI_STATES[k].group === x.group) : null;
+      const chosen = seen.filter((v) => state ? v.row.ai_state === state : !group || group.includes(v.row.ai_state)), from = Math.max(0, Number(x.from) || 0);
+      return {
+        counts: counts2,
+        total: chosen.length,
+        leads: chosen.slice(from, from + 100).map(({ row: r, lead: l }) => ({ id: l.id, name: l.name, service: l.service, city: l.city, owner: l.owner, stage: l.stage, demo: l.demo === true, source: r.source || "", enquiries: r.enquiries_n, state: r.ai_state, reason: r.ai_reason, call: r.call_state, assignment: r.assignment, attempts: r.attempts, nextAt: r.next_at, since: r.since_at }))
+      };
+    },
+    async lead() {
+      const lead = await leadHere(x.id);
+      await refreshLeads(ctx, { lead: lead.id, now });
+      const l = await s.one("SELECT * FROM lead_lifecycle WHERE lead_id=?", lead.id);
+      return {
+        status: { ai: l.ai_state, reason: l.ai_reason, call: l.call_state, assignment: l.assignment, stage: lead.stage, attempts: l.attempts, nextAt: l.next_at, since: l.since_at },
+        history: (await s.all("SELECT from_state,to_state,reason,at FROM lead_state_history WHERE lead_id=? ORDER BY at DESC,id LIMIT 50", lead.id)).map((h) => ({ from: h.from_state, to: h.to_state, reason: h.reason, at: h.at })),
+        enquiries: (await s.all("SELECT source,status,service,attribution,received_at FROM lead_enquiries WHERE lead_id=? ORDER BY received_at DESC LIMIT 50", lead.id)).map((e) => ({ source: e.source, status: e.status, service: e.service, attribution: e.attribution, at: e.received_at })),
+        handovers: (await s.all(HANDOVERS + " AND h.lead_id=? ORDER BY h.created_at DESC LIMIT 20", ws, lead.id)).map(view3)
+      };
+    },
+    async handovers() {
+      const open3 = x.closed === true ? "h.status='closed'" : "h.status<>'closed'";
+      const list2 = (await s.all(HANDOVERS + ` AND ${open3} ORDER BY h.status='unassigned' DESC,h.created_at DESC LIMIT 300`, ws)).filter(mayOpen);
+      return { handovers: list2.map(view3), mayAssign: wide && (owner || gate.can("leads", "edit")), people: wide ? (await salesPeople(ctx, ws)).map((m) => ({ id: m.id, name: m.name, role: m.role, available: m.work?.available !== false })) : [] };
+    },
+    /** What the customer said, what the AI concluded and who gets it. The parts are kept apart on purpose. */
+    async handover() {
+      const h = await handover(x.id), lead = await ctx.crm.find(h.lead_id), mine3 = h.assigned_to === me || admin || gate.voice("transcripts");
+      const call2 = h.call_id && await s.one("SELECT c.id,c.mode,c.language,c.outcome,c.seconds,c.started_at,m.summary,t.turns FROM voice_calls c LEFT JOIN voice_summaries m ON m.call_id=c.id LEFT JOIN voice_transcripts t ON t.call_id=c.id WHERE c.id=? AND c.workspace_id=?", h.call_id, ws);
+      return {
+        handover: view3(h),
+        lead: { id: lead.id, name: lead.name, phone: lead.phone, service: lead.service, city: lead.city, company: lead.company, stage: lead.stage, owner: lead.owner },
+        call: call2 && { id: call2.id, simulation: call2.mode === "simulation", language: call2.language, outcome: call2.outcome, seconds: call2.seconds, at: call2.started_at },
+        // Each fact with the customer's own sentence. Suggestions of the AI are marked and never called facts.
+        facts: call2 ? await factsOf(s, ws, call2.id) : [],
+        summary: call2?.summary || null,
+        transcript: mine3 ? call2?.turns || [] : null
+      };
+    },
+    async assign() {
+      check2(wide && (owner || gate.can("leads", "edit")), "Only a manager or the business admin can assign customers.");
+      const r = await assignHandover(ctx, { business: ws, id: id7.parse(x.id), person: id7.parse(x.person), rev: rev.parse(x.rev), by: email4, byName: name, now });
+      await refreshLeads(ctx, { business: ws, now });
+      return r;
+    },
+    async move() {
+      const h = await handover(x.id), to = external_exports.enum(["accepted", "contacted", "closed"]).parse(x.to);
+      check2(h.assigned_to === me || wide, "This customer is with a colleague.");
+      const r = await moveHandover(ctx, { business: ws, id: h.id, rev: rev.parse(x.rev), to, by: email4, now });
+      await refreshLeads(ctx, { lead: h.lead_id, now });
+      return r;
+    },
+    /** What arrived and what became of it. */
+    async intake() {
+      check2(wide, "Only people who see all leads can open the intake history.");
+      const rows = await s.all("SELECT e.*,r.data::jsonb->>'name' AS name FROM lead_enquiries e LEFT JOIN records r ON r.id=e.lead_id WHERE e.business_id=? ORDER BY e.received_at DESC LIMIT 200", ws);
+      return { enquiries: rows.map((e) => ({ id: e.id, lead: e.lead_id, leadName: e.name || "", source: e.source, status: e.status, detail: e.detail, service: e.service, attribution: e.attribution, at: e.received_at })) };
+    },
+    async jobs() {
+      check2(admin, "Only the business admin can see background work.");
+      const rows = await s.all("SELECT id,kind,state,attempts,max_attempts,run_at,error,updated_at FROM jobs WHERE business_id=? AND state<>'done' ORDER BY state='failed' DESC,updated_at DESC LIMIT 100", ws);
+      const counts2 = await s.all("SELECT state,count(*) AS all_n FROM jobs WHERE business_id=? GROUP BY state", ws);
+      return { jobs: rows.map((j) => ({ id: j.id, kind: j.kind, state: j.state, attempts: j.attempts, max: j.max_attempts, runAt: j.run_at, error: j.error, at: j.updated_at })), counts: Object.fromEntries(counts2.map((c) => [c.state, c.all_n])) };
+    },
+    async job_retry() {
+      check2(admin, "Only the business admin can repeat background work.");
+      const j = await s.one("UPDATE jobs SET state='queued',attempts=0,run_at=?,error='',updated_at=? WHERE id=? AND business_id=? AND state='failed' RETURNING dedupe_key", now, now, id7.parse(x.id), ws);
+      check2(j, "Only failed work can be repeated.");
+      await s.audit(ws, email4, "Repeated background work", x.id, {}, now);
+      const [r] = await runJobs(env, { keys: [j.dedupe_key], now });
+      return { ok: !!r?.ok };
+    },
+    async job_cancel() {
+      check2(admin, "Only the business admin can cancel background work.");
+      check2(await s.run("UPDATE jobs SET state='cancelled',updated_at=? WHERE id=? AND business_id=? AND state IN ('queued','failed')", now, id7.parse(x.id), ws), "This work is already running or finished.");
+      await s.audit(ws, email4, "Cancelled background work", x.id, {}, now);
+      return { ok: true };
+    },
+    /** One business, or all of them side by side for the Super Admin. */
+    async report() {
+      check2(wide, "Reports need access to all records.");
+      const to = Math.min(Number(x.to) || now, now) + 1, from = Math.max(to - 366 * DAY3, Number(x.from) || to - 30 * DAY3);
+      check2(from < to, "Choose a valid period.");
+      if (x.all === true) {
+        check2(owner, "Only the Super Admin can compare businesses.");
+        const rows = [];
+        for (const b of await s.all("SELECT id,name,status FROM voice_workspaces ORDER BY id<>'main',lower(name)")) rows.push({ id: b.id, name: b.name, status: b.status, ...await businessReport(ctx, b.id, { from, to }) });
+        return { from, to, businesses: rows, total: consolidate(rows) };
+      }
+      return { from, to, business: await businessReport(ctx, ws, { from, to }) };
+    }
+  };
+  check2(Object.hasOwn(run2, x.action), "Unknown lead action.");
+  return run2[x.action]();
+}
+
+// server/work.mjs
+handleJob("record_event", async (env, { payload: p }, now) => {
+  const ctx = context2(env), record2 = await ctx.crm.find(p.id);
+  return record2 ? automate(ctx, p.trigger, { ...record2, eventRev: p.rev }, p.previous || null, now, p.by, p.actor) : null;
+});
+handleJob("lead_arrived", async (env, { payload: p }) => {
+  const ctx = context2(env), leads2 = (await Promise.all(p.ids.map((id9) => ctx.crm.find(id9)))).filter(Boolean);
+  if (p.imported) await enrolNewLeads(env, leads2, p.by);
+  else await leadsArrived(env, leads2, p.by, { key: p.key || "new_lead", ref: p.ref || null });
+});
+handleJob("missed_call", (env, { payload: p }) => missedCall(env, p.lead, p.ref, p.by));
+handleJob("meta_lead", (env, { payload: p }) => fetchMetaLead(context2(env), p.source, p.id, p.attribution));
+
+// server/handler.mjs
+var str2 = external_exports.string().trim().max(220);
+var required3 = str2.min(1);
+var id8 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
+var time3 = external_exports.number().int().min(1).max(9e12);
+var body = external_exports.string().trim().min(1).max(5e3);
+var schemas = {
+  lead: external_exports.object({
+    name: required3,
+    company: str2.default(""),
+    phone: str2.default(""),
+    email: external_exports.union([external_exports.literal(""), str2.email()]).default(""),
+    city: str2.default(""),
+    service: required3,
+    channel: external_exports.enum([...networks, "Other"]),
+    stage: required3,
+    value: external_exports.number().min(0).max(1e9),
+    owner: str2,
+    permission: external_exports.enum(["Unknown", "Opted in", "Opted out"]),
+    archived: external_exports.boolean().default(false),
+    tags: str2.default(""),
+    readAt: time3.optional(),
+    custom: external_exports.record(external_exports.string(), external_exports.any()).optional()
+  }),
+  task: external_exports.object({
+    title: required3,
+    due: time3,
+    done: external_exports.boolean(),
+    lead: str2,
+    owner: str2,
+    aiCall: external_exports.boolean().optional()
+  }),
+  call: external_exports.object({
+    lead: id8,
+    outcome: required3,
+    note: external_exports.string().trim().max(2500),
+    minutes: external_exports.number().min(0).max(1440),
+    direction: external_exports.enum(["Incoming", "Outgoing"])
+  }),
+  note: external_exports.object({ lead: id8, body }),
+  member: external_exports.object({
+    name: required3,
+    email: external_exports.union([external_exports.literal(""), str2.email()]),
+    role: required3.max(40),
+    enabled: external_exports.boolean(),
+    // null returns the member to the defaults of their role.
+    access: accessSchema.nullable().optional(),
+    // Which qualified customers this person can take over. Empty lists mean "any".
+    work: external_exports.object({
+      available: external_exports.boolean().default(true),
+      languages: external_exports.array(str2.max(40)).max(12).default([]),
+      services: external_exports.array(str2.max(120)).max(30).default([]),
+      maxOpen: external_exports.number().int().min(0).max(1e3).default(0),
+      priority: external_exports.number().int().min(1).max(3).default(2)
+    }).optional()
+  }),
+  snippet: external_exports.object({ title: required3, body }),
+  post: external_exports.object({
+    body: body.max(2200),
+    channel: external_exports.enum(["Instagram", "Facebook"]),
+    image: external_exports.string().trim().max(2048).regex(/^(https:\/\/.+)?$/),
+    due: time3.nullable()
+  })
+};
+var unpack3 = (r) => r ? { ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev } : null;
+async function handle(env, user, x) {
+  const db = env.DB, now = Date.now(), stmt = (q, ...a) => a.length ? db.prepare(q).bind(...a) : db.prepare(q);
+  const one = (q, ...a) => stmt(q, ...a).first(), all = async (q, ...a) => (await stmt(q, ...a).all()).results;
+  const findAny = async (k) => unpack3(await one("SELECT * FROM records WHERE id=?", id8.parse(k)));
+  const insert = (r, ignore = false) => stmt(
+    "INSERT " + (ignore ? "OR IGNORE " : "") + "INTO records(id,kind,data,updated) VALUES(?,?,?,?)",
+    r.id,
+    r.kind,
+    JSON.stringify(r),
+    now
+  );
+  const update = (r) => stmt(
+    "UPDATE records SET data=?,rev=rev+1,updated=? WHERE id=? AND rev=?",
+    JSON.stringify(r),
+    now,
+    r.id,
+    r.rev
+  );
+  const email4 = user.email.toLowerCase();
+  if (x.op === "start" && email4 === env.CRM_OWNER_EMAIL)
+    await stmt(
+      "INSERT OR IGNORE INTO access VALUES('owner',?,?)",
+      user.userId,
+      email4
+    ).run();
+  const host = await one("SELECT * FROM access WHERE slot='owner'");
+  check2(host, "Open the workspace as the owner first.");
+  const owner = host.identity === user.userId;
+  const { business, member, memberships } = await resolveBusiness({ all, one, owner, email: email4, wanted: x.business });
+  check2(
+    owner || member,
+    "The owner must grant your account access to Priority CRM."
+  );
+  const home = business || MAIN_WORKSPACE;
+  const admin = owner || isBusinessAdmin(member?.role);
+  const { config: studioConfig, row: studioRow } = await businessConfig(findAny, home);
+  const profileRow = await findAny(profileId(home)) || await findAny(profileId(MAIN_WORKSPACE));
+  const shared = [studioRow?.id || configId(home), profileRow?.id || profileId(home)];
+  const within = business ? { sql: " AND (business_id=? OR id IN (?,?))", values: [business, ...shared] } : { sql: "", values: [] };
+  const find = async (k) => {
+    const row2 = await one("SELECT * FROM records WHERE id=?", id8.parse(k));
+    return row2 && (!business || row2.business_id === business || shared.includes(row2.id) || owner && row2.kind === "blueprint") ? unpack3(row2) : null;
+  };
+  await callReviewRetention({ env, stmt, all, findAny, now });
+  const gate = await load({ all, owner, member, userId: user.userId, studioConfig, business, shared });
+  const canPublish = owner || gate.can("social", "edit");
+  const overdueRules = async () => [studioConfig, ...business ? [] : (await all("SELECT data FROM records WHERE kind='studio_config'")).map((r) => JSON.parse(r.data).config)].some((cfg) => cfg?.automations?.some((rule) => rule?.enabled && rule.trigger === "task_overdue"));
+  if (["start", "load", "android_sync"].includes(x.op) && await overdueRules()) {
+    const overdueTasks = (await all(
+      "SELECT * FROM records WHERE kind='task' AND CAST(json_extract(data,'$.done') AS TEXT) IN ('false','0') AND CAST(json_extract(data,'$.due') AS BIGINT)<=?" + (business ? " AND business_id=?" : "") + " ORDER BY id LIMIT 500",
+      now,
+      ...business ? [business] : []
+    )).map(unpack3);
+    for (const task2 of overdueTasks) {
+      await runAutomations({ trigger: "task_overdue", record: task2, previous: null, actorEmail: "system", now, find: findAny, insert, update, stmt, transaction: env.TRANSACTION }).catch((e) => console.error("Overdue rules failed", { task: task2.id, message: e.message }));
+    }
+  }
+  if (x.op === "access")
+    return { memberId: gate.access.memberId, access: describe4(gate.access), multi: gate.multi, business };
+  const audit = (what, state = "saved", k = crypto.randomUUID()) => stmt("INSERT INTO actions(id,actor,what,at,state,business_id) VALUES(?,?,?,?,?,?)", k, email4, what, now, state, home);
+  if (x.op === "businesses") return businesses({ x, owner, stmt, one, all, find: findAny, transaction: env.TRANSACTION, email: email4, now });
+  if (x.op === "notifications") {
+    if (x.action === "markRead" && x.id) {
+      const n = await find(x.id);
+      check2(n?.kind === "notification" && gate.inScope(n), "Notification not found.");
+      const updated = { ...n, read: true };
+      await update(updated).run();
+      return { saved: [{ ...updated, rev: (n.rev || 1) + 1 }] };
+    }
+    if (x.action === "markAllRead") {
+      const rows = (await all("SELECT * FROM records WHERE kind='notification' AND json_extract(data,'$.recipient')=?" + within.sql + " ORDER BY updated DESC LIMIT 100", gate.access.memberId, ...within.values)).map(unpack3).filter((n) => gate.inScope(n) && !n.read);
+      for (const n of rows) await update({ ...n, read: true }).run();
+      return { count: rows.length };
+    }
+    const list2 = (await all("SELECT * FROM records WHERE kind='notification' AND json_extract(data,'$.recipient')=?" + within.sql + " ORDER BY updated DESC LIMIT 100", gate.access.memberId, ...within.values)).map(unpack3).filter(gate.inScope);
+    return { notifications: list2 };
+  }
+  if (x.op === "config_export") {
+    check2(admin, "Only the owner can export installation configuration.");
+    const profile = profileRow;
+    const workflows = (await all("SELECT * FROM records WHERE kind IN ('workflow','blueprint')" + within.sql, ...within.values)).map(unpack3);
+    await audit("Exported installation configuration").run();
+    return {
+      format: "priority-crm-install-v1",
+      exportedAt: now,
+      profile: profile?.config || null,
+      studioConfig,
+      workflows: workflows.map((w) => ({ id: w.id, kind: w.kind, config: w.config }))
+    };
+  }
+  if (x.op === "config_import") {
+    check2(admin, "Only the owner can import installation configuration.");
+    check2(x.bundle && x.bundle.format === "priority-crm-install-v1", "Invalid configuration bundle.");
+    const nextCfg = normalizeStudioConfig(x.bundle.studioConfig);
+    for (const [i, rule] of nextCfg.automations.entries()) {
+      const { problem, automations } = await checkRules({ ...nextCfg, automations: [rule] }, null, { find, stmt }, home);
+      nextCfg.automations[i] = problem ? { ...rule, enabled: false } : automations[0];
+    }
+    const oldCfg = await find(configId(home));
+    const cfgRec = {
+      id: configId(home),
+      kind: "studio_config",
+      created: oldCfg?.created || now,
+      updated: now,
+      ...oldCfg ? { rev: oldCfg.rev } : {},
+      config: nextCfg,
+      ...home === MAIN_WORKSPACE ? {} : { workspace: home }
+    };
+    await db.batch([oldCfg ? update(cfgRec) : insert(cfgRec), audit("Imported installation configuration")]);
+    return { ok: true, studioConfig: nextCfg };
+  }
+  if (x.op === "import_history") {
+    check2(admin, "Only the owner can view import history.");
+    return {
+      jobs: await all("SELECT * FROM import_jobs" + (business ? " WHERE business_id=?" : "") + " ORDER BY created_at DESC LIMIT 50", ...business ? [business] : [])
+    };
+  }
+  if (x.op === "automation_history") {
+    check2(admin, "Only the owner can view automation history.");
+    return {
+      runs: await all("SELECT * FROM automation_runs" + (business ? " WHERE business_id=?" : "") + " ORDER BY executed_at DESC LIMIT 50", ...business ? [business] : [])
+    };
+  }
+  if (x.op === "backup") {
+    check2(owner, "Only the owner can create a workspace backup.");
+    const records2 = (await all("SELECT * FROM records ORDER BY id LIMIT 20000")).map(unpack3);
+    const aiVoice = await exportVoice(all);
+    await audit("Created workspace backup").run();
+    return { format: "priority-crm-backup-v1", exportedAt: now, records: records2, aiVoice };
+  }
+  const linkedChannels = () => all("SELECT name,account,label,verified FROM channels WHERE business_id=? ORDER BY name", home);
+  if (x.op === "aivoice")
+    return aivoice({ x: owner && !x.workspace && business ? { ...x, workspace: business } : x, env, user, gate, email: email4, now, find, insert, update, studioConfig, role: owner ? "Owner" : member.role });
+  if (x.op === "studio")
+    return studio({ x, db, owner, admin, home, find, insert, update, audit, now, gate, stmt });
+  if (x.op === "ai")
+    return handleAi({ x, env, all, find, gate, audit, now, owner, studioConfig, within });
+  const ownerName = async () => {
+    const p = await findAny(profileId(MAIN_WORKSPACE));
+    return p?.kind === "profile" ? p.config.owner : "Owner";
+  };
+  const userSummary = async () => ({
+    userId: user.userId,
+    owner,
+    email: email4,
+    canPublish,
+    realtimeAvailable: Boolean(env.REALTIME_AVAILABLE),
+    aiAvailable: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN || env.OPENAI_API_KEY),
+    aiGateway: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN),
+    aiTranscribeAvailable: !!env.OPENAI_API_KEY,
+    localAI: !!env.LOCAL_AI,
+    name: owner ? await ownerName() : member.name,
+    role: owner ? "Owner" : member.role,
+    memberId: gate.access.memberId,
+    access: describe4(gate.access),
+    admin,
+    business,
+    // Every business this account may open. The Super Admin may open all of them.
+    businesses: owner ? (await all("SELECT id,name,status FROM voice_workspaces ORDER BY id<>'main',lower(name)")).map((b) => ({ ...b, role: "Owner" })) : memberships.filter((m) => m.active).map((m) => ({ id: m.business, name: m.name, status: "active", role: m.member.role }))
+  });
+  const c = { x, env, db, user, email: email4, owner, admin, member, business, home, gate, canPublish, studioConfig, now, stmt, one, all, find, insert, update, audit, within, linkedChannels, userSummary };
+  if (x.op === "leads") return leads({ ...c, name: owner ? await ownerName() : member.name });
+  if (x.op === "voice")
+    return voice({
+      x,
+      user,
+      env,
+      owner,
+      email: email4,
+      now,
+      stmt,
+      one,
+      all,
+      find,
+      update,
+      insert,
+      audit,
+      vault,
+      ownerName,
+      gate
+    });
+  if (x.op === "android_sync") return androidSync(c);
+  if (x.op === "start" || x.op === "load") {
+    const rows = await all(
+      "SELECT * FROM records WHERE " + (owner ? "" : "kind<>'blueprint' AND ") + "id>?" + within.sql + " ORDER BY id LIMIT 401",
+      x.after ? id8.parse(x.after) : "",
+      ...within.values
+    );
+    const more = rows.length > 400;
+    return {
+      records: rows.slice(0, 400).map(unpack3).filter(gate.visible),
+      next: more ? rows[399].id : null,
+      channels: await linkedChannels(),
+      user: await userSummary(),
+      actions: admin ? await all(
+        "SELECT actor,what,at,state FROM actions" + (business ? " WHERE business_id=?" : "") + " ORDER BY at DESC LIMIT 40",
+        ...business ? [business] : []
+      ) : []
+    };
+  }
+  if (x.op === "export") {
+    check2(x.kind === "leads", "Choose what to export.");
+    deny(gate.can("leads", "export"), "Your access does not include exporting leads.");
+    const rows = (await all("SELECT * FROM records WHERE kind='lead'" + within.sql + " ORDER BY id LIMIT 20000", ...within.values)).map(unpack3).filter(gate.visible);
+    await audit("Exported " + rows.length + " leads").run();
+    return { records: rows };
+  }
+  const validOwner = async (o, workspace) => {
+    if (o === "me") return true;
+    const m = await find(o);
+    return m?.kind === "member" && workspaceOf(m) === workspace;
+  };
+  const workspaceFor = async (r, old) => {
+    if (old) return workspaceOf(old);
+    check2(!business || !r.workspace || r.workspace === business, "This record belongs to another business.");
+    if (business) return business;
+    if (!r.workspace || r.workspace === MAIN_WORKSPACE) return MAIN_WORKSPACE;
+    check2(await one("SELECT id FROM voice_workspaces WHERE id=?", id8.parse(r.workspace)), "Choose an existing workspace.");
+    return r.workspace;
+  };
+  if (x.op === "save" || x.op === "batch") {
+    const rows = x.op === "save" ? [x.data] : x.rows;
+    check2(
+      Array.isArray(rows) && rows.length > 0 && rows.length <= 200,
+      "Import 1\u2013200 contacts per batch."
+    );
+    const changes = [], saved = [];
+    const seen = /* @__PURE__ */ new Set();
+    const jobs = [], importId = crypto.randomUUID(), aivoiceOn = studioConfig.modules?.aivoice?.enabled === true;
+    const work3 = (kind, key2, payload, place2) => {
+      jobs.push(jobKey(kind, key2));
+      changes.push(jobStatement(stmt, { business: place2, kind, key: jobKey(kind, key2), payload, now }));
+    };
+    const enquiry = (lead, source) => stmt(
+      "INSERT INTO lead_enquiries(id,business_id,lead_id,source,source_id,external_id,status,service,received_at,updated_at) VALUES(?,?,?,?,?,?,'created',?,?,?)",
+      "le_" + crypto.randomUUID().replaceAll("-", ""),
+      workspaceOf(lead),
+      lead.id,
+      source,
+      source === "import" ? importId : "",
+      lead.id,
+      lead.service,
+      lead.created || now,
+      now
+    );
+    if (x.op === "batch") {
+      for (const r of await all(
+        "SELECT json_extract(data,'$.phone') AS p FROM records WHERE kind='lead' AND coalesce(json_extract(data,'$.workspace'),'main')=?",
+        await workspaceFor(rows[0] || {})
+      ))
+        if (r.p) seen.add(phone(r.p));
+    }
+    for (const r of rows) {
+      const kind = r.kind;
+      check2(
+        !isConfigId(r.id) && r.id !== "setup" && r.id !== host.identity,
+        "Reserved id."
+      );
+      check2(
+        Object.hasOwn(schemas, kind) && (x.op !== "batch" || kind === "lead" && !r.rev),
+        "Unsupported record."
+      );
+      check2(kind !== "member" || admin, "Only the owner can edit the team.");
+      const old = x.op === "batch" ? null : await find(r.id);
+      if (kind === "member" && !owner) check2(!isBusinessAdmin(r.role) && !isBusinessAdmin(old?.role), "Only the Super Admin can appoint or change a Business Admin.");
+      const module = moduleOf(kind);
+      if (module) {
+        deny(gate.can(module, old ? "edit" : "create"));
+        if (old) deny(gate.inScope(old), "This record is outside your access.");
+      }
+      check2(
+        !old ? !r.rev : old.kind === kind && old.rev === r.rev,
+        "This record changed. Refresh before editing."
+      );
+      check2(!old?.published, "Published posts are read-only.");
+      const data = schemas[kind].parse(x.op === "batch" && !owner && (!r.owner || r.owner === "me") ? { ...r, owner: gate.access.memberId } : r);
+      const workspace = owner && !old && data.lead ? workspaceOf(await find(data.lead)) : await workspaceFor(r, old);
+      if (kind === "note") {
+        data.author = old?.author || user.userId;
+        data.authorName = old?.authorName || (owner ? await ownerName() : member.name);
+      }
+      if (["lead", "task"].includes(kind) && data.owner !== old?.owner)
+        check2(await validOwner(data.owner, workspace), "Choose a team member to assign.");
+      if (kind === "lead" && !!data.archived !== !!old?.archived)
+        deny(gate.can("leads", "delete"), "Your access does not allow archiving leads.");
+      if (kind === "call") {
+        check2(!old, "Log a new call instead of replacing an existing call.");
+        data.loggedBy = user.userId;
+        data.agent = owner ? await ownerName() : member.name;
+      }
+      if (kind === "member") {
+        const validRoles = (studioConfig.roles || []).map((ro) => ro.name).filter((n) => n !== "Owner");
+        check2(
+          validRoles.includes(data.role) || ["Sales", "Manager", "Social media"].includes(data.role),
+          "Choose a valid team role."
+        );
+        check2(
+          !data.enabled || data.email,
+          "Enter a team email to grant access."
+        );
+        check2(
+          !data.email || data.email.toLowerCase() !== host.email,
+          "The owner already has access."
+        );
+        if (data.email)
+          check2(
+            !await one(
+              "SELECT id FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=? AND id<>? AND business_id=?",
+              data.email.toLowerCase(),
+              r.id,
+              workspace
+            ),
+            "That team email is already listed."
+          );
+      }
+      if (kind === "lead") {
+        if (data.phone)
+          check2(
+            /^[0-9 +().-]{7,30}$/.test(data.phone) && /^\d{8,15}$/.test(phone(data.phone)),
+            "Enter a valid phone number."
+          );
+        if (data.phone && x.op === "batch") {
+          if (seen.has(phone(data.phone))) continue;
+          seen.add(phone(data.phone));
+        }
+        if (data.phone && x.op === "save")
+          check2(
+            !await one(
+              "SELECT id FROM records WHERE kind='lead' AND json_extract(data,'$.normalized')=? AND id<>? AND coalesce(json_extract(data,'$.workspace'),'main')=?",
+              phone(data.phone),
+              r.id,
+              workspace
+            ),
+            "This number is already in Leads. Search for it before adding another."
+          );
+        data.normalized = phone(data.phone);
+        if (old?.remote)
+          check2(
+            old.channel === data.channel && (old.channel !== "WhatsApp" || data.normalized === old.normalized),
+            "Synced accounts and WhatsApp numbers cannot be reassigned."
+          );
+        if (pipelineOf(studioConfig).isWon(data.stage)) data.wonAt = old?.wonAt || now;
+        else data.wonAt = null;
+        if (studioConfig.leadFields?.length) {
+          try {
+            const fields = studioConfig.leadFields.map((f) => f.required && (x.op === "batch" || old && !String(old.custom?.[f.key] ?? "").trim() && !String(r.custom?.[f.key] ?? "").trim()) ? { ...f, required: false } : f);
+            data.custom = { ...old?.custom, ...validateCustomFields(r.custom ?? old?.custom ?? {}, fields) };
+          } catch (e) {
+            throw new Problem(e.message);
+          }
+        } else if (r.custom) {
+          data.custom = r.custom;
+        }
+        const names = pipelineOf(studioConfig).names;
+        if (x.op === "batch" && !names.includes(data.stage)) data.stage = names[0];
+        check2(names.includes(data.stage) || data.stage === old?.stage, "Choose a stage of this business: " + names.join(", ") + ".");
+        const activeStages = studioConfig.pipelines?.[0]?.stages || [];
+        const targetStage = activeStages.find((s) => s.name === data.stage);
+        if (targetStage?.requiredFields?.length && data.stage !== old?.stage) {
+          for (const fk of targetStage.requiredFields) {
+            const val = data.custom?.[fk] ?? data[fk];
+            check2(val !== void 0 && val !== null && String(val).trim() !== "", `Field "${fk}" is required for stage ${data.stage}.`);
+          }
+        }
+        const prevHistory = Array.isArray(old?.stageHistory) ? old.stageHistory : [];
+        if (!old || old.stage !== data.stage) {
+          data.stageHistory = [
+            ...prevHistory.slice(-49),
+            {
+              from: old?.stage || null,
+              to: data.stage,
+              at: now,
+              by: user.userId,
+              byName: owner ? await ownerName() : member.name
+            }
+          ];
+        } else {
+          data.stageHistory = prevHistory;
+        }
+      }
+      if (data.lead) {
+        const linked = await find(data.lead);
+        check2(
+          linked?.kind === "lead" && workspaceOf(linked) === workspace,
+          "Choose an existing lead."
+        );
+      }
+      if (module && (["note", "call"].includes(kind) || kind === "task" && data.lead && data.lead !== old?.lead))
+        deny(gate.leadInScope(data.lead), "This customer is outside your access.");
+      if (kind === "task" && data.aiCall && !old?.aiCall) deny(gate.voice("callsPlace"), "Your access does not include AI calls.");
+      const row2 = {
+        ...old,
+        ...data,
+        id: id8.parse(r.id),
+        kind,
+        created: old?.created || (kind === "lead" && r.created ? Math.min(now, time3.parse(r.created)) : now)
+      };
+      if (workspace !== MAIN_WORKSPACE) row2.workspace = workspace;
+      if (module && !old) deny(gate.inScope({ ...row2, loggedBy: user.userId, author: user.userId }), "Assign new records to yourself or your team.");
+      changes.push(old ? update(row2) : insert(row2));
+      if (kind === "member" && old && (!data.enabled || data.email.toLowerCase() !== String(old.email || "").toLowerCase())) {
+        const account = await one("SELECT id FROM accounts WHERE lower(email)=?", String(old.email || "").toLowerCase());
+        if (account && !await one("SELECT 1 AS x FROM records WHERE kind='member' AND id<>? AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1", old.id, String(old.email || "").toLowerCase())) changes.push({ ...stmt("DELETE FROM sessions WHERE who=?", account.id), optional: true });
+      }
+      const rev2 = (old?.rev || 0) + 1;
+      saved.push({ ...row2, rev: rev2 });
+      const event = (trigger2, extra = {}) => work3("record_event", row2.id + ":" + rev2 + (trigger2.endsWith("assigned") ? ":" + trigger2 : ""), { trigger: trigger2, id: row2.id, rev: rev2, by: email4, actor: gate.access.memberId, ...extra }, workspace);
+      if (x.op === "save" && kind === "lead") {
+        if (!old) event("lead_created");
+        else if (old.stage !== row2.stage) event("stage_changed", { previous: { stage: old.stage } });
+        if (old && old.owner !== row2.owner) event("lead_assigned");
+      }
+      if (kind === "call") {
+        event("call_logged");
+        changes.push({ ...contactedStatement(stmt, data.lead, now), optional: true });
+      }
+      if (kind === "task" && !row2.done && row2.owner !== old?.owner) event("task_assigned");
+      if (kind === "lead" && !old) changes.push(enquiry(row2, x.op === "batch" ? "import" : "manual"));
+      if (aivoiceOn && x.op === "save") {
+        if (kind === "lead" && !old) work3("lead_arrived", "record:" + row2.id, { ids: [row2.id], by: email4 }, workspace);
+        if (kind === "call" && isMissed(row2)) work3("missed_call", row2.id, { lead: row2.lead, ref: row2.id, by: email4 }, workspace);
+      }
+    }
+    if (x.op === "batch" && aivoiceOn && saved.length) work3("lead_arrived", "import:" + importId, { ids: saved.map((r) => r.id), by: email4, imported: true }, await workspaceFor(rows[0] || {}));
+    if (x.op === "batch") {
+      changes.push(
+        stmt(
+          "INSERT INTO import_jobs(id,actor,kind,filename,total_rows,imported_rows,skipped_rows,status,created_at,business_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
+          "imp_" + importId,
+          email4,
+          "leads",
+          String(x.filename || "csv-import").slice(0, 120),
+          rows.length,
+          saved.length,
+          rows.length - saved.length,
+          "completed",
+          now,
+          home
+        )
+      );
+    }
+    changes.push(
+      audit(
+        x.op === "batch" ? "Imported " + saved.length + " leads" : (rows[0].rev ? "Updated " : "Created ") + rows[0].kind + (rows[0].kind === "member" ? " " + rows[0].name + " (" + rows[0].role + (rows[0].enabled ? "" : ", switched off") + ")" : "")
+      )
+    );
+    const results = await db.batch(changes);
+    check2(
+      results.every((r, i) => r.meta.changes || changes[i].optional),
+      "The record changed. Refresh and retry."
+    );
+    const done = await runJobs(env, { keys: jobs, limit: 100, now });
+    for (const r of done) if (r.result?.createdRecords?.length) saved.push(...r.result.createdRecords);
+    if (x.op === "save" && saved[0]?.kind === "lead" && done.some((r) => r.result?.executed?.length)) saved[0] = await find(saved[0].id) || saved[0];
+    return { saved };
+  }
+  if (x.op === "remove") {
+    const row2 = await find(x.id);
+    check2(
+      row2 && row2.rev === x.rev && ["snippet", "post", "task", "member"].includes(row2.kind) && !row2.published,
+      "Cannot remove this record. Refresh to check its status."
+    );
+    check2(row2.kind !== "member" || admin && (owner || !isBusinessAdmin(row2.role)), "Owner access required.");
+    if (row2.kind !== "member") {
+      deny(gate.can(moduleOf(row2.kind), "delete"));
+      deny(gate.inScope(row2), "This record is outside your access.");
+    }
+    if (row2.kind === "member")
+      check2(
+        !await one(
+          "SELECT id FROM records WHERE json_extract(data,'$.owner')=?",
+          row2.id
+        ),
+        "Reassign this person\u2019s leads, tasks and workflow records first."
+      );
+    await db.batch([
+      stmt("DELETE FROM records WHERE id=? AND rev=?", row2.id, row2.rev),
+      audit("Removed " + row2.kind)
+    ]);
+    return { ok: true };
+  }
+  return channels(c);
 }
 
 // server/http.mjs
@@ -30270,6 +30994,8 @@ var localOps = [
   "automation_history",
   "backup",
   "ai",
+  "leads",
+  "businesses",
   // The voice service applies its own external-service checks to every provider.
   "aivoice"
 ];
@@ -30437,10 +31163,12 @@ function webServer({
           id: q.get("id") || void 0,
           workspace: q.get("workspace") || void 0,
           confirmed: req.headers["x-confirmed"] === "yes",
+          business: q.get("business") || void 0,
           name: String(q.get("name") || "").slice(0, 200),
           bytes: raw
         } : upload ? {
           action: "upload",
+          business: q.get("business") || void 0,
           id: q.get("call"),
           version: Number(q.get("v")),
           consent: req.headers["x-confirmed"] === "yes",
@@ -30460,6 +31188,8 @@ function webServer({
             const sharedAllowed = storage2.consumeRateLimit ? await storage2.consumeRateLimit(source, 25, 6e4) : limit2(source);
             if (!sharedAllowed || working >= 4)
               return fail2(429, "Please wait a minute before trying again.");
+            if (x.action === "login" && storage2.consumeRateLimit && !await storage2.consumeRateLimit("login:" + String(x.email || "").trim().toLowerCase().slice(0, 220), 10, 9e5))
+              return fail2(429, "Too many attempts for this account. Wait 15 minutes, or ask the owner for a new sign-in code.");
           }
           if (expensive) working++;
           try {
@@ -30484,17 +31214,18 @@ function webServer({
         if (!await auth3.principal(token2)) return fail2(401, "Sign in again.");
         if (x.op === "live") {
           check2(realtime, "Neon Realtime is not configured on this server.");
-          const { access } = await handle(
+          const { access, business } = await handle(
             await environment(),
             actor,
-            { op: "access" }
+            { op: "access", business: x.business }
           );
           check2(
-            access.scope === "all" && (actor.owner || !await storage2.DB.prepare("SELECT 1 AS x FROM voice_workspaces WHERE id<>'main' LIMIT 1").first()) && Object.values(access.modules).every((m) => m.read),
+            access.scope === "all" && Object.values(access.modules).every((m) => m.read),
             "Live updates are not available for restricted access. Refresh to see changes."
           );
           const query = rawSql(
-            "SELECT id, kind, data, rev, updated FROM records" + (actor.owner ? "" : " WHERE kind <> 'blueprint'") + " ORDER BY id"
+            "SELECT id, kind, data, rev, updated FROM records" + // Always one business, except for the Super Admin's view of everything. The id was checked against the memberships.
+            (business ? " WHERE business_id = '" + business.replace(/[^\w-]/g, "") + "'" : " WHERE true") + (actor.owner ? "" : " AND kind <> 'blueprint'") + " ORDER BY id"
           );
           return send(200, {
             ...await realtime.seal({ query }),

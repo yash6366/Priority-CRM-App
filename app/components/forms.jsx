@@ -1,6 +1,8 @@
 import { AccessTools, SessionButtons } from "../auth";
 import { PhoneSetup } from "./voice";
 import { LeadVoice } from "./aivoice/lead";
+import { LeadStatus } from "./lead-desk";
+import { isBusinessAdmin } from "../config-studio.mjs";
 import { useState } from "react";
 import {
   Archive,
@@ -45,7 +47,7 @@ import {
   useCRM,
   Empty,
 } from "./ui";
-import { MAIN_WORKSPACE, workspaceOf } from "../voice-config.mjs";
+import { LANGUAGES } from "../voice-config.mjs";
 import { ACCESS_ACTIONS, CALL_REVIEW_ACTIONS, memberAccess } from "../config-studio.mjs";
 import { ownerOptions, SearchBox } from "./pages";
 import { TaskRow } from "./dashboard";
@@ -96,8 +98,9 @@ function Edit({ kind, row, extra }) {
   const leadFields = studioConfig?.leadFields || [];
   const roleChoices = (studioConfig?.roles || [])
     .map((ro) => ro.name)
-    .filter((n) => n !== "Owner");
+    .filter((n) => n !== "Owner" && n !== "Business Owner" && (user?.owner || !isBusinessAdmin(n)));
   const selectRoleList = roleChoices.length ? roleChoices : ["Sales", "Social media", "Manager"];
+  if (row?.role && !selectRoleList.includes(row.role)) selectRoleList.push(row.role);
   // Employees limited to their own or team records create records assigned to themselves.
   const self = user?.owner ? "me" : user?.memberId || "me";
   const presets = {
@@ -449,8 +452,10 @@ function Edit({ kind, row, extra }) {
         {kind === "note" && area("body", "Internal note")}
         {kind === "member" && (
           <>
-            {user?.owner && workspaceOf(r.rev ? r : { workspace }) !== MAIN_WORKSPACE && (
-              <div className="notice span">This person belongs to the client workspace that is open and sees only its records.</div>
+            {user?.owner && user.businesses?.length > 1 && (
+              <div className="notice span">
+                This role applies in {user.businesses.find((b) => b.id === workspace)?.name} only. The same person can have another role in another business with the same email.
+              </div>
             )}
             {input("name", "Full name", { required: true }, true)}
             {input(
@@ -479,6 +484,7 @@ function Edit({ kind, row, extra }) {
               studioConfig={studioConfig}
               onChange={(access) => field("access")(access)}
             />
+            <WorkProfile value={r.work} services={services} set={field("work")} />
             <small className="span">
               Create a sign-in code from Team after saving. No email will be
               sent. Record access applies to the web CRM and the Android app
@@ -547,6 +553,35 @@ function Edit({ kind, row, extra }) {
         />
       </form>
     </Modal>
+  );
+}
+/** Which qualified customers of the AI this person gets. */
+function WorkProfile({ value, services, set }) {
+  const w = { available: true, languages: [], services: [], maxOpen: 0, priority: 2, ...value }, put = (x) => set({ ...w, ...x });
+  const pick = (key, items) => items.map((v) => (
+    <label key={v} className="checkbox">
+      <input type="checkbox" checked={w[key].includes(v)} onChange={(e) => put({ [key]: e.target.checked ? [...w[key], v] : w[key].filter((k) => k !== v) })} />
+      {v}
+    </label>
+  ));
+  return (
+    <fieldset className="span stack">
+      <legend>Customers from the AI</legend>
+      <label className="checkbox">
+        <input type="checkbox" checked={w.available} onChange={(e) => put({ available: e.target.checked })} />
+        Can take over qualified customers now
+      </label>
+      <div><small>Speaks (nothing ticked means any language)</small><div className="row wrap gap">{pick("languages", LANGUAGES)}</div></div>
+      <div><small>Knows (nothing ticked means everything)</small><div className="row wrap gap">{pick("services", services)}</div></div>
+      <div className="row wrap gap">
+        <Field name="Most open customers at once (0 = no limit)">
+          <input type="number" min={0} max={1000} value={w.maxOpen} onChange={(e) => put({ maxOpen: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
+        </Field>
+        <Field name="Order">
+          <Select label="Order" value={w.priority} options={[{ value: 1, label: "First choice" }, { value: 2, label: "Normal" }, { value: 3, label: "Only when nobody else can" }]} onChange={(priority) => put({ priority })} />
+        </Field>
+      </div>
+    </fieldset>
   );
 }
 function Detail({ l }) {
@@ -669,6 +704,7 @@ function Detail({ l }) {
             )}
           </div>
         )}
+        {!l.archived && <LeadStatus lead={l} />}
         {!l.archived && <LeadVoice lead={l} />}
         {Array.isArray(l.stageHistory) && l.stageHistory.length > 0 && (
           <div className="notice" style={{ fontSize: 12 }}>
@@ -890,7 +926,7 @@ function Import() {
   });
   const commit = () =>
     run(async () => {
-      const saved = (await api({ op: "batch", rows: unique.map(place) })).saved;
+      const saved = (await api({ op: "batch", rows: unique })).saved;
       merge(saved);
       close();
       notify(saved.length + " leads imported");
@@ -1122,6 +1158,8 @@ export default function Forms() {
     run,
     load,
     notify,
+    workspace,
+    switchBusiness,
   } = useCRM();
   if (["invite", "password"].includes(type))
     return <AccessTools action={type} member={item} />;
@@ -1130,6 +1168,12 @@ export default function Forms() {
     return (
       <Modal title={company.name}>
         <div className="stack">
+          {user.businesses?.length > 1 && user.businesses.map((b) => (
+            <button key={b.id} className="btn" aria-pressed={b.id === workspace} disabled={busy || b.id === workspace || b.status !== "active"} onClick={() => switchBusiness(b.id)}>
+              {b.name}
+              <small>{b.id === workspace ? "Open now" : b.status !== "active" ? "Deactivated" : b.role === "Owner" ? "Super Admin" : b.role}</small>
+            </button>
+          ))}
           <button
             className="btn"
             disabled={busy}

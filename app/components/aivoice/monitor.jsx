@@ -225,7 +225,7 @@ export function Intelligence() {
   </div>;
 }
 async function audio(action, id, workspace) {
-  const r = await fetch("/api/crm", { method: "POST", headers: { "Content-Type": "application/json", "X-Priority": "1" }, body: JSON.stringify({ op: "aivoice", action, id, workspace }) });
+  const r = await fetch("/api/crm", { method: "POST", headers: { "Content-Type": "application/json", "X-Priority": "1" }, body: JSON.stringify({ op: "aivoice", action, id, workspace, business: workspace }) });
   if (!r.ok) throw Error((await r.json()).error);
   return r.blob();
 }
@@ -247,7 +247,7 @@ function Player({ id, reload, transcript }) {
 function UploadRecording({ id, close }) {
   const { workspace } = useVoice(), { run, notify, user } = useCRM(), [file, setFile] = useState(null), [sure, setSure] = useState(false);
   const send = () => run(async () => {
-    const q = new URLSearchParams({ action: "recording_upload", id, name: file.name.slice(-80), ...(user.owner ? { workspace } : {}) });
+    const q = new URLSearchParams({ action: "recording_upload", id, name: file.name.slice(-80), workspace, business: workspace });
     const r = await fetch("/api/aivoice?" + q, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Priority": "1", "X-Confirmed": "yes" }, body: file });
     if (!r.ok) throw Error((await r.json()).error);
     notify("Recording added");

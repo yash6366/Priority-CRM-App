@@ -34,6 +34,7 @@ import {
   Bot,
   ShieldCheck,
   Download,
+  Headset,
 } from "lucide-react";
 import { Context, Brand, Avatar, Empty } from "./components/ui";
 import {
@@ -59,7 +60,10 @@ import {
 } from "./components/pages";
 import Studio, { WorkflowDesk } from "./components/studio";
 import AiVoice from "./components/ai-voice";
-import { MAIN_WORKSPACE, workspaceOf } from "./voice-config.mjs";
+import LeadDesk from "./components/lead-desk";
+import Businesses from "./components/businesses";
+import { MAIN_WORKSPACE } from "./voice-config.mjs";
+import { inBusiness, openBusiness, setOpenBusiness } from "./open-business.mjs";
 import Forms from "./components/forms";
 import { clearInstallPrompt, subscribeInstallPrompt } from "./pwa.mjs";
 import { createRealtimeClient } from "@neon/realtime/client";
@@ -68,6 +72,7 @@ const menu = [
     "Workspace",
     [
       ["Dashboard", LayoutDashboard],
+      ["Lead desk", Headset],
       ["Inbox", MessagesSquare],
       ["Leads", UsersRound],
       ["Pipeline", Columns3],
@@ -91,6 +96,7 @@ const menu = [
       ["CRM Studio", SlidersHorizontal],
       ["Channels", Plug],
       ["Team", Users],
+      ["Businesses", Building2],
     ],
   ],
 ];
@@ -98,7 +104,7 @@ async function api(data) {
   const r = await fetch("/api/crm", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Priority": "1" },
-    body: JSON.stringify(data),
+    body: JSON.stringify(inBusiness(data)),
   });
   if (!r.headers.get("content-type")?.includes("application/json"))
     throw Error("Sign in to your private site and refresh to continue.");
@@ -110,13 +116,10 @@ async function api(data) {
   if (!r.ok) throw Error(result.error || "Could not save. Please refresh.");
   return result;
 }
-// Records that belong to one business. The Super Admin sees one workspace at a time.
-const tenantKinds = new Set(["lead", "member", "task", "call", "note", "msg", "workitem", "post"]);
 const sorted = (a, b) => b.created - a.created;
 export default function App({ signedIn, externalEnabled }) {
   const [now, tick] = useState(0),
-    [allData, setData] = useState([]),
-    [workspace, chooseWorkspace] = useState(() => localStorage.getItem("crm_workspace") || MAIN_WORKSPACE),
+    [data, setData] = useState([]),
     [live, setLive] = useState(null),
     [page, setPage] = useState("Dashboard"),
     [opts, setOpts] = useState({}),
@@ -138,13 +141,16 @@ export default function App({ signedIn, externalEnabled }) {
   }, []);
   const today = startOfDay(now);
   const superAdmin = !!live?.user?.owner;
-  const data = useMemo(
-    () => (superAdmin ? allData.filter((r) => !tenantKinds.has(r.kind) || workspaceOf(r) === workspace) : allData),
-    [allData, superAdmin, workspace],
-  );
-  function setWorkspace(id) {
-    chooseWorkspace(id);
-    localStorage.setItem("crm_workspace", id);
+  // The server decides which business is open and sends only its records.
+  const workspace = live?.user?.business || MAIN_WORKSPACE;
+  async function switchBusiness(id) {
+    if (lock.current || id === workspace) return;
+    const before = openBusiness();
+    setOpenBusiness(id);
+    close();
+    if (await run(load)) return go("Dashboard");
+    // Refused, for example because it was deactivated: stay where we were.
+    setOpenBusiness(before);
   }
   const identity = live?.user || signedIn;
   const profile = data.find((r) => r.kind === "profile");
@@ -218,13 +224,30 @@ export default function App({ signedIn, externalEnabled }) {
     window.scrollTo(0, 0);
   }
   async function load() {
-    const s = await api({ op: "start" });
+    const asked = openBusiness();
+    let s;
+    try {
+      s = await api({ op: "start" });
+    } catch (e) {
+      // The remembered business is not one of this account any more. Start with the one the server chooses.
+      if (live || !asked || !/not a member|suspended|not exist/i.test(e.message)) throw e;
+      setOpenBusiness("");
+      return load();
+    }
+    // The Super Admin works in one business at a time as well.
+    if (s.user.owner && !s.user.business) {
+      setOpenBusiness(MAIN_WORKSPACE);
+      return load();
+    }
     let cursor = s.next;
     while (cursor) {
       let chunk = await api({ op: "load", after: cursor });
       s.records.push(...chunk.records);
       cursor = chunk.next;
     }
+    // Another business was opened while this was loading. Its own answer counts.
+    if (openBusiness() !== asked) return;
+    if (!asked) setOpenBusiness(s.user.business);
     setLive({ user: s.user, channels: s.channels, actions: s.actions });
     setData(s.records);
     setLastSynced(Date.now());
@@ -275,7 +298,7 @@ export default function App({ signedIn, externalEnabled }) {
     async function connect() {
       try {
         const first = await api({ op: "live" });
-        if (!active) return;
+        if (!active) return; // also when another business was opened meanwhile
         realtimeUrl = first.url;
         const { url, ...sealedQuery } = first;
         client = createRealtimeClient({ url });
@@ -283,7 +306,7 @@ export default function App({ signedIn, externalEnabled }) {
         subscription.onChange((snapshot) => {
           if (snapshot.status === "error")
             setError("Live updates stopped; periodic sync remains available.");
-          if (!Array.isArray(snapshot.data)) return;
+          if (!active || !Array.isArray(snapshot.data)) return;
           try {
             setData(
               snapshot.data.map((row) => ({
@@ -312,7 +335,7 @@ export default function App({ signedIn, externalEnabled }) {
       subscription?.unsubscribe();
       client?.close();
     };
-  }, [live?.user?.userId, live?.user?.realtimeAvailable, live?.user?.access]);
+  }, [live?.user?.userId, live?.user?.realtimeAvailable, live?.user?.business, live?.user?.access]);
   useEffect(() => {
     const t = setInterval(() => tick(Date.now()), 30000);
     function key(e) {
@@ -409,11 +432,9 @@ export default function App({ signedIn, externalEnabled }) {
     const ids = new Set(saved.map((r) => r.id));
     setData((prev) => [...saved, ...prev.filter((r) => !ids.has(r.id))]);
   }
-  // New leads and members belong to the workspace on screen; the server checks it.
-  const place = (row) => (superAdmin && workspace !== MAIN_WORKSPACE && !row.rev && ["lead", "member"].includes(row.kind) ? { ...row, workspace } : row);
   function save(row, success = "Saved", after) {
     return run(async () => {
-      const saved = (await api({ op: "save", data: place(row) })).saved;
+      const saved = (await api({ op: "save", data: row })).saved;
       merge(saved);
       close();
       if (success) notify(success);
@@ -558,8 +579,10 @@ export default function App({ signedIn, externalEnabled }) {
     error,
     user,
     workspace,
-    setWorkspace,
-    place,
+    business: workspace,
+    setWorkspace: switchBusiness,
+    switchBusiness,
+    refreshUser: () => load().catch(() => {}),
     connections,
     external,
     exportLeads,
@@ -614,7 +637,7 @@ export default function App({ signedIn, externalEnabled }) {
             </span>
             <div className="grow">
               <b>{company.name}</b>
-              <small>{superAdmin && workspace !== MAIN_WORKSPACE ? "Client workspace open" : "Live workspace"}</small>
+              <small>{user.businesses?.length > 1 ? "Change business" : "Live workspace"}</small>
             </div>
             <ChevronsUpDown size={15} />
           </button>
@@ -632,7 +655,10 @@ export default function App({ signedIn, externalEnabled }) {
                 "AI Voice": "aivoice",
               };
               const visibleLinks = links.filter(([n]) => {
-                if (n === "CRM Studio") return user.owner;
+                if (n === "CRM Studio") return user.owner || user.admin;
+                if (n === "Businesses") return user.owner;
+                if (n === "Lead desk") return can("leads", "read");
+                if (["Leads", "Tasks", "Calls", "Inbox", "Workflows", "Social planner"].includes(n) && !can(modKey[n], "read")) return false;
                 if (n === "AI Voice") return studioConfig.modules?.aivoice?.enabled === true && (user.owner || user.access?.voice?.view);
                 const k = modKey[n];
                 return !k || studioConfig.modules?.[k]?.enabled !== false;
@@ -738,7 +764,7 @@ export default function App({ signedIn, externalEnabled }) {
               </button>
             )}
           </header>
-          <main id="main-content" key={serial} tabIndex={-1}>
+          <main id="main-content" key={workspace + serial} tabIndex={-1}>
             {error && !modal && (
               <div role="alert" className="warning">
                 {error}
@@ -747,19 +773,17 @@ export default function App({ signedIn, externalEnabled }) {
                 </button>
               </div>
             )}
-            {superAdmin && workspace !== MAIN_WORKSPACE && page !== "AI Voice" && (
-              <div className="notice">
-                You are viewing a client workspace.{" "}
-                <button className="btn" onClick={() => setWorkspace(MAIN_WORKSPACE)}>Back to main workspace</button>
-              </div>
-            )}
             {page === "Dashboard" ? (
               <Dashboard />
             ) : page === "Inbox" ? (
               <Inbox />
             ) : page === "Leads" || page === "Pipeline" ? (
               <Leads board={page === "Pipeline"} />
-            ) : page === "CRM Studio" && user.owner ? (
+            ) : page === "Lead desk" ? (
+              <LeadDesk />
+            ) : page === "Businesses" && user.owner ? (
+              <Businesses />
+            ) : page === "CRM Studio" && (user.owner || user.admin) ? (
               <Studio />
             ) : page === "Workflows" ? (
               <WorkflowDesk />

@@ -26,6 +26,15 @@
         "tools/demo.mjs"
       ],
       "port": 4390
+    },
+    {
+      "name": "demo-two",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.DEMO_PORT='4396';import('./tools/demo.mjs')"
+      ],
+      "port": 4396
     }
   ]
 }

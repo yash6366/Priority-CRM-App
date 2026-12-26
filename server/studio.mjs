@@ -3,13 +3,10 @@ import {
   template,
   validEntry,
   businessProfile,
-  businessId,
 } from "../app/workflows.mjs";
-import {
-  STUDIO_CONFIG_ID,
-  normalizeStudioConfig,
-} from "../app/config-studio.mjs";
+import { normalizeStudioConfig } from "../app/config-studio.mjs";
 import { checkRules } from "./automations.mjs";
+import { configId, profileId } from "./businesses.mjs";
 import { MAIN_WORKSPACE, workspaceOf } from "../app/voice-config.mjs";
 const valid = (fn, ...args) => {
   try {
@@ -22,6 +19,8 @@ export async function studio({
   x,
   db,
   owner,
+  admin,
+  home,
   find,
   insert,
   update,
@@ -36,13 +35,13 @@ export async function studio({
     "Choose a workflow or record.",
   );
   const design = r.kind !== "workitem";
-  check(!design || owner, "Only the owner can edit workflow designs.");
+  check(!design || (r.kind === "blueprint" ? owner : admin), "Only the owner can edit workflow designs.");
   check(
-    (r.kind === "profile") === (r.id === businessId),
+    (r.kind === "profile") === (r.id === profileId(home)),
     "Invalid workspace profile.",
   );
   check(
-    (r.kind === "studio_config") === (r.id === STUDIO_CONFIG_ID),
+    (r.kind === "studio_config") === (r.id === configId(home)),
     "Invalid configuration studio record.",
   );
   const old = await find(r.id);
@@ -63,11 +62,12 @@ export async function studio({
     updated: now,
   };
   if (old) row.rev = old.rev;
+  if (design && r.kind !== "blueprint" && home !== MAIN_WORKSPACE) row.workspace = home;
   if (r.kind === "profile") {
     row.config = valid(businessProfile, r.config);
   } else if (r.kind === "studio_config") {
     row.config = normalizeStudioConfig(r.config);
-    const { problem, automations } = await checkRules(row.config, old?.config, { find, stmt });
+    const { problem, automations } = await checkRules(row.config, old?.config, { find, stmt }, home);
     check(!problem, problem);
     row.config.automations = automations;
   } else if (design) {

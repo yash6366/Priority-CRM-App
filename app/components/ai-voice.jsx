@@ -34,7 +34,7 @@ export default function AiVoice() {
   const ctx = useCRM(), { user, api, workspace, setWorkspace, opts } = ctx;
   const [section, setSection] = useState(opts.section || "Overview"), [focus, setFocus] = useState(opts.focus || null), [options, setOptions] = useState(null), [error, setError] = useState("");
   const allowed = useCallback((key) => user.owner || !!user.access?.voice?.[key], [user]);
-  const act = useCallback((action, x = {}) => api({ ...x, op: "aivoice", action, ...(user.owner ? { workspace: x.workspace || workspace } : {}) }), [api, user.owner, workspace]);
+  const act = useCallback((action, x = {}) => api({ ...x, op: "aivoice", action, workspace: x.workspace || workspace }), [api, user.owner, workspace]);
   const refresh = useCallback(async () => {
     try {
       setOptions(await act("options"));
@@ -51,12 +51,12 @@ export default function AiVoice() {
   return (
     <div className="aivoice" style={options?.workspace.accent ? { "--green": options.workspace.accent } : undefined}>
       <Page title={section} hint={options ? options.workspace.name + (options.live ? " · real calls approved" : " · simulation only") : ""}>
-        {options?.superAdmin && options.workspaces.length > 1 && <Select label="Workspace" value={workspace} onChange={setWorkspace} options={options.workspaces.map((w) => ({ value: w.id, label: w.name + (w.status === "suspended" ? " (suspended)" : "") }))} />}
+        {options?.superAdmin && options.workspaces.length > 1 && <Select label="Business" value={workspace} onChange={setWorkspace} options={options.workspaces.map((w) => ({ value: w.id, label: w.name + (w.status === "suspended" ? " (suspended)" : "") }))} />}
       </Page>
       <nav className="tabs vnav" aria-label="AI Voice sections">
         {visible.map(([n, Icon]) => <button key={n} className={n === section ? "active" : ""} aria-current={n === section ? "page" : undefined} onClick={() => go(n)}><Icon size={16} />{n}</button>)}
       </nav>
-      {error && <div role="alert" className="warning">{error}<button className="btn" onClick={refresh}>Try again</button>{user.owner && workspace !== "main" && <button className="btn" onClick={() => setWorkspace("main")}>Open main workspace</button>}</div>}
+      {error && <div role="alert" className="warning">{error}<button className="btn" onClick={refresh}>Try again</button></div>}
       {options && <Voice.Provider value={value}><Guard key={section + workspace + (focus?.id || "")}><View /></Guard></Voice.Provider>}
     </div>
   );

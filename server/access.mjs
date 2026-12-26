@@ -56,17 +56,19 @@ export function resolve(owner, member, members = [], studioConfig = null) {
 export const describe = (a) => ({ scope: a.scope, team: a.team, modules: a.modules, workspace: a.workspace || MAIN_WORKSPACE, voice: a.voice });
 
 /** `tenants` is null while the installation has a single workspace; otherwise it maps leads and members to workspaces. */
-export function policy(a, leadOwners, userId, enabledModules = null, tenants = null) {
-  const single = a.owner || !tenants;
+export function policy(a, leadOwners, userId, enabledModules = null, tenants = null, shared = []) {
+  const single = !tenants;
   const mine = (ws) => single || ws === a.workspace;
   const leadHere = (id) => mine(tenants?.leads.get(id));
+  // "me" is the Super Admin. A record that names nobody else and no business belongs to the first one.
   const memberHere = (id) => mine(id === "me" ? MAIN_WORKSPACE : tenants?.members.get(id));
   const inWorkspace = (r) => {
+    // Settings: only those that apply in the open business, never the ones of another.
+    if (["profile", "studio_config"].includes(r.kind)) return !shared.length || shared.includes(r.id);
     if (single) return true;
-    if (["profile", "studio_config"].includes(r.kind)) return true;
     if (["note", "call", "msg"].includes(r.kind)) return leadHere(r.lead);
     if (["task", "workitem"].includes(r.kind)) return r.lead ? leadHere(r.lead) : r.workspace ? mine(r.workspace) : memberHere(r.owner);
-    if (r.kind === "notification") return memberHere(r.recipient);
+    if (r.kind === "notification") return r.workspace ? mine(r.workspace) : r.linkKind === "lead" && tenants.leads.has(r.linkId) ? leadHere(r.linkId) : memberHere(r.recipient);
     return mine(workspaceOf(r));
   };
   const ownerInScope = (o) => memberHere(o) && ownerMatches(o);
@@ -104,18 +106,20 @@ export function policy(a, leadOwners, userId, enabledModules = null, tenants = n
 }
 
 /** Loads the lead owner index and builds the policy for this request. */
-export async function load({ all, owner, member, userId, studioConfig = null }) {
-  const members = owner ? [] : (await all("SELECT id,data FROM records WHERE kind='member'")).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
+export async function load({ all, owner, member, userId, studioConfig = null, business = null, shared = [] }) {
+  const members = owner && !business ? [] : (await all("SELECT id,data FROM records WHERE kind='member'")).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
   const a = resolve(owner, member, members, studioConfig);
+  // The Super Admin who opened one business sees only that one.
+  if (owner && business) a.workspace = business;
   const leadOwners = new Map();
-  const multi = !owner && (a.workspace !== MAIN_WORKSPACE || (await all("SELECT 1 AS x FROM voice_workspaces WHERE id<>'main' LIMIT 1")).length > 0);
+  const multi = owner ? !!business : (a.workspace !== MAIN_WORKSPACE || (await all("SELECT 1 AS x FROM voice_workspaces WHERE id<>'main' LIMIT 1")).length > 0);
   const tenants = multi ? { leads: new Map(), members: new Map(members.map((m) => [m.id, workspaceOf(m)])) } : null;
   if (a.scope !== "all" || multi)
     for (const r of await all("SELECT id,json_extract(data,'$.owner') AS o,json_extract(data,'$.workspace') AS w FROM records WHERE kind='lead'")) {
       leadOwners.set(r.id, r.o);
       tenants?.leads.set(r.id, r.w || MAIN_WORKSPACE);
     }
-  return { access: a, multi, ...policy(a, leadOwners, userId, studioConfig?.modules || null, tenants) };
+  return { access: a, multi, ...policy(a, leadOwners, userId, studioConfig?.modules || null, tenants, shared) };
 }
 
 export const deny = (ok, what = "Your access does not allow this. Ask the owner to update your permissions.") => check(ok, what);

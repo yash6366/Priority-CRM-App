@@ -67,9 +67,14 @@ function tryJson(text) {
   }
 }
 
-export async function handleAi({ x, env, all, find, gate, audit, now, owner, studioConfig }) {
+/** Records of one customer that this person may read. What they cannot open in the CRM is not summarised for them either. */
+const about = async (all, gate, lead, kind) =>
+  (await all("SELECT * FROM records WHERE kind=? AND json_extract(data,'$.lead')=? ORDER BY updated", kind, lead.id)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.visible);
+
+export async function handleAi({ x, env, all, find, gate, audit, now, owner, studioConfig, within = { sql: "", values: [] } }) {
   const pipeline = pipelineOf(studioConfig);
   const { action } = x;
+  check(studioConfig.modules?.ai?.enabled !== false, "The AI assistant is switched off.");
   const aiConfigured = Boolean(
     (env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN) ||
       env.OPENAI_API_KEY,
@@ -78,10 +83,10 @@ export async function handleAi({ x, env, all, find, gate, audit, now, owner, stu
   if (action === "summarize_lead") {
     const lead = await find(x.leadId);
     check(lead?.kind === "lead" && gate.visible(lead), "Lead not found or outside your access.");
-    const notes = (await all("SELECT * FROM records WHERE kind='note'")).map((r) => JSON.parse(r.data)).filter((n) => n.lead === lead.id);
-    const msgs = (await all("SELECT * FROM records WHERE kind='msg'")).map((r) => JSON.parse(r.data)).filter((m) => m.lead === lead.id);
-    const calls = (await all("SELECT * FROM records WHERE kind='call'")).map((r) => JSON.parse(r.data)).filter((c) => c.lead === lead.id);
-    const tasks = (await all("SELECT * FROM records WHERE kind='task'")).map((r) => JSON.parse(r.data)).filter((t) => t.lead === lead.id && !t.done);
+    const notes = await about(all, gate, lead, "note");
+    const msgs = await about(all, gate, lead, "msg");
+    const calls = await about(all, gate, lead, "call");
+    const tasks = (await about(all, gate, lead, "task")).filter((t) => !t.done);
 
     if (!aiConfigured) {
       return {
@@ -118,8 +123,8 @@ export async function handleAi({ x, env, all, find, gate, audit, now, owner, stu
   if (action === "suggest_followup") {
     const lead = await find(x.leadId);
     check(lead?.kind === "lead" && gate.visible(lead), "Lead not found or outside your access.");
-    const msgs = (await all("SELECT * FROM records WHERE kind='msg'")).map((r) => JSON.parse(r.data)).filter((m) => m.lead === lead.id);
-    const notes = (await all("SELECT * FROM records WHERE kind='note'")).map((r) => JSON.parse(r.data)).filter((n) => n.lead === lead.id);
+    const msgs = await about(all, gate, lead, "msg");
+    const notes = await about(all, gate, lead, "note");
 
     if (!aiConfigured) {
       return {
@@ -148,6 +153,7 @@ export async function handleAi({ x, env, all, find, gate, audit, now, owner, stu
   }
 
   if (action === "translate_transcript") {
+    check(gate.can("calls", "transcript"), "Your access does not include call transcripts.");
     const text = String(x.transcript || "").trim();
     const targetLanguage = String(x.targetLanguage || "English").trim().slice(0, 32);
     check(text.length > 0 && text.length <= 12000, "Provide a valid transcript to translate.");
@@ -163,10 +169,10 @@ export async function handleAi({ x, env, all, find, gate, audit, now, owner, stu
 
   if (action === "employee_insights") {
     check(owner || gate.access.scope === "all", "Manager or owner access required for team performance insights.");
-    const leads = (await all("SELECT * FROM records WHERE kind='lead'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
-    const tasks = (await all("SELECT * FROM records WHERE kind='task'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
-    const calls = (await all("SELECT * FROM records WHERE kind='call'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
-    const members = (await all("SELECT * FROM records WHERE kind='member'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const leads = (await all("SELECT * FROM records WHERE kind='lead'" + within.sql, ...within.values)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const tasks = (await all("SELECT * FROM records WHERE kind='task'" + within.sql, ...within.values)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const calls = (await all("SELECT * FROM records WHERE kind='call'" + within.sql, ...within.values)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
+    const members = (await all("SELECT * FROM records WHERE kind='member'" + within.sql, ...within.values)).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
 
     const metrics = members.map((m) => {
       const mLeads = leads.filter((l) => l.owner === m.id);

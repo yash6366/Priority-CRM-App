@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Modal, Field, Add, Avatar, Page, useCRM, Empty } from "./ui";
 import { uid, date, time, digits } from "../crm-utils.mjs";
+import { inBusiness } from "../open-business.mjs";
 import { outline } from "../transcript-analysis.mjs";
 const accept = ".mp3,.m4a,.wav,.mp4,.flac,.webm,.ogg,.mpeg";
 async function request(input, file) {
@@ -36,6 +37,7 @@ async function request(input, file) {
     (file
       ? "?" +
         new URLSearchParams({
+          ...inBusiness({}),
           call: input.id,
           v: String(input.version),
           ext: file.name.split(".").pop(),
@@ -48,7 +50,7 @@ async function request(input, file) {
       "X-Priority": "1",
       "X-Confirmed": input.consent ? "yes" : "no",
     },
-    body: file || JSON.stringify(input),
+    body: file || JSON.stringify(inBusiness(input)),
     cache: "no-store",
   });
   if (r.ok && ["audio", "download"].includes(input.action)) return r.blob();

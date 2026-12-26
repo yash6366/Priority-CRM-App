@@ -72,7 +72,7 @@ export default function ConfigStudioPanel() {
       const res = await ctx.api({
         op: "studio",
         data: {
-          id: STUDIO_CONFIG_ID,
+          id: ctx.studioRecord?.id || STUDIO_CONFIG_ID,
           kind: "studio_config",
           rev: ctx.studioRecord?.rev,
           config: normalized,
@@ -726,9 +726,9 @@ export default function ConfigStudioPanel() {
               <Upload size={14} /> Import Installation Config
               <input type="file" accept="application/json" style={{ display: "none" }} onChange={importInstallBundle} />
             </label>
-            <button className="btn" onClick={exportBackup}>
-              <Database size={14} /> Download Workspace Backup
-            </button>
+            {ctx.user.owner && <button className="btn" onClick={exportBackup}>
+              <Database size={14} /> Download Complete Backup (all businesses)
+            </button>}
             <button className="btn" onClick={loadHistory}>
               <RefreshCw size={14} /> Load Execution & Import History
             </button>

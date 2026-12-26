@@ -4,10 +4,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { graph, phone as normal } from "../meta.mjs";
 import { callBlock } from "./gates.mjs";
-import { leadsArrived, missedCall, sourceTrigger } from "./auto.mjs";
+import { missedCall, sourceTrigger } from "./auto.mjs";
+import { jobKey, jobStatement, runJobs } from "../jobs.mjs";
+import { attributionOf, noteEnquiry, receiveLead } from "../leads/intake.mjs";
 import { LANGUAGES, MAIN_WORKSPACE, activeStatuses } from "../../app/voice-config.mjs";
 import { adapters, fingerprint } from "./telephony.mjs";
-import { automate, complete, connection, context, importRecording, leadPhone, providerSpent, spending, tick, windowFor, workspaceBlocks } from "./calls.mjs";
+import { complete, connection, context, importRecording, leadPhone, providerSpent, spending, tick, windowFor, workspaceBlocks } from "./calls.mjs";
 import { DEFAULT_ZONE, isOpen, startOfLocalDay } from "./time.mjs";
 import { digest, token, uid } from "./store.mjs";
 
@@ -144,7 +146,7 @@ export async function inbound(ctx, p, event) {
   const r = await takeCall(ctx, p, event);
   if (r.missed) {
     const lead = await ctx.crm.byPhone(p.row.workspace_id, normal(event.from));
-    if (lead && (await ctx.studio()).modules.aivoice.enabled) await missedCall(ctx.env, lead.id, "ring:" + event.id, "caller").catch((e) => console.error("Missed call was not queued", e.message));
+    if (lead && (await ctx.studio(p.row.workspace_id)).modules.aivoice.enabled) await missedCall(ctx.env, lead.id, "ring:" + event.id, "caller").catch((e) => console.error("Missed call was not queued", e.message));
   }
   return r;
 }
@@ -181,9 +183,10 @@ async function takeCall(ctx, p, event) {
     if ((await count("workspace_id=? AND " + busy, w.id)) >= w.settings.limits.concurrentCalls || (estimate && (await spending(s, w.id, now)).month + estimate > w.settings.limits.monthlySpendMinor)) return no;
     let lead = await crm.byPhone(w.id, from);
     if (!lead) {
-      const studio = await ctx.studio();
+      const studio = await ctx.studio(w.id);
       lead = { id: uid("l"), kind: "lead", name: "Caller " + from.slice(-4), phone: "+" + from, normalized: from, company: "", email: "", city: "", service: "General enquiry", channel: "Other", stage: studio.pipelines[0].stages[0].name, value: 0, owner: w.settings.crm.assignTo || "me", permission: "Unknown", archived: false, tags: "Inbound call", created: now, ...(w.id === MAIN_WORKSPACE ? {} : { workspace: w.id }) };
       await crm.insert(lead, now);
+      await noteEnquiry(s, { business: w.id, lead: lead.id, source: "call", sourceId: number.id, externalId: event.id, status: "created", now });
     }
     const call = { id: uid("vc"), workspace_id: w.id, lead_id: lead.id, agent_id: r.agent.id, agent_version: r.agent.version, mode: "live", direction: "inbound", provider_id: number.provider_id, provider_type: payer.type, provider_call_id: event.id, phone: from, status: "in_progress", language, media_hash: digest(media), started_at: now, answered_at: now, reserved_minor: estimate, created_by: "caller", updated_at: now };
     await s.insert("voice_calls", call);
@@ -232,27 +235,25 @@ async function metaHook(ctx, src, headers, raw) {
   if (w.status !== "active") return reply(403, { error: "Workspace suspended." });
   // Meta repeats an unanswered notice for hours, so nothing is lost while outside services are off.
   if (!env.EXTERNAL) return reply(503, { error: "External services are switched off." });
-  let ids;
+  const found = new Map();
   try {
-    ids = [...new Set((JSON.parse(raw.toString("utf8")).entry || []).flatMap((e) => e.changes || []).filter((c) => c.field === "leadgen").map((c) => String(c.value?.leadgen_id)))].filter((v) => /^\d{5,32}$/.test(v)).slice(0, 100);
+    for (const c of (JSON.parse(raw.toString("utf8")).entry || []).flatMap((e) => e.changes || [])) {
+      const v = c.value || {}, id = String(v.leadgen_id);
+      if (c.field === "leadgen" && /^\d{5,32}$/.test(id) && found.size < 100) found.set(id, attributionOf({ adId: v.ad_id, adsetId: v.adgroup_id, formId: v.form_id, page: v.page_id }));
+    }
   } catch {
     return reply(400, { error: "Unreadable request." });
   }
-  let failed = 0;
-  for (const id of ids) {
-    if (await s.one("SELECT 1 AS x FROM voice_lead_receipts WHERE source_id=? AND external_id=?", src.id, id)) continue;
-    try {
-      const entry = await graph(secret.pageToken, id, { fields: "id,created_time,form_id,field_data,custom_disclaimer_responses" });
-      const d = String(entry.id) === id && metaLead(entry, src.config);
-      if (d) await acceptLead(ctx, src, w, d);
-      else if (await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, id, Date.now()))
-        await ctx.notify(src.owner, "A Meta lead has no usable phone number", "Open it in Meta’s Leads Centre. Lead " + id + " from " + src.name + ".", "", "", Date.now());
-    } catch (e) {
-      failed++;
-      console.error("Meta lead could not be read", { source: src.id, message: e.safe ? e.message : e.name });
-    }
+  // Written down first. What Meta cannot hand over now is fetched again later, by us or by Meta's next notice.
+  const keys = [];
+  for (const [id, attribution] of found) {
+    const key = jobKey("meta_lead", src.id, id), now = Date.now();
+    keys.push(key);
+    await jobStatement((q, ...v) => env.DB.prepare(q).bind(...v), { business: w.id, kind: "meta_lead", key, payload: { source: src.id, id, attribution }, max: 12, now }).run();
+    await s.run("UPDATE jobs SET run_at=? WHERE dedupe_key=? AND state='queued'", now, key);
   }
-  return failed ? reply(503, { error: "Try again later." }) : reply(200, { ok: true });
+  const done = await runJobs(env, { keys, limit: 100 });
+  return done.some((r) => !r.ok) ? reply(503, { error: "Try again later." }) : reply(200, { ok: true });
 }
 async function leadHook(ctx, key, headers, raw) {
   const now = Date.now(), src = await leadSource(ctx, key);
@@ -276,26 +277,35 @@ async function leadHook(ctx, key, headers, raw) {
 }
 /** Stores one lead from an authenticated source, once, then lets campaigns and automatic calling see it. */
 async function acceptLead(ctx, src, w, d) {
-  const { s, crm, env } = ctx, now = Date.now(), phone = normal(d.phone), studio = await ctx.studio();
-  const tag = w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
-  const r = await s.tx(async () => {
-    await s.lock(w.id);
-    if (!(await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, d.id, now))) return { duplicate: true };
-    let lead = await crm.byPhone(w.id, phone), created = false;
-    if (!lead) {
-      created = true;
-      lead = { id: uid("l"), kind: "lead", name: d.name, phone: "+" + phone, normalized: phone, email: d.email, city: d.city, company: d.company, service: d.service || src.service, channel: src.kind === "meta" ? "Facebook" : "Other", stage: studio.pipelines[0].stages[0].name, value: 0, owner: src.owner, permission: "Unknown", archived: false, tags: src.name, created: now, stageHistory: [], ...(d.language ? { language: d.language } : {}), ...tag };
-      await crm.insert(lead, now);
-    }
-    // Dated when it was given, so a late form cannot undo a later withdrawal.
-    if (d.callConsent && lead.permission !== "Opted out" && !(await s.one("SELECT 1 AS x FROM voice_suppression_list WHERE workspace_id=? AND phone=?", w.id, phone)))
-      await s.insert("voice_consents", { id: uid("vn"), workspace_id: w.id, lead_id: lead.id, phone: leadPhone(lead), kind: "call", status: "granted", source: src.name, evidence: d.callConsent.text + " (" + new Date(d.callConsent.at).toISOString() + ", ref " + d.id + ")", recorded_by: "source:" + src.id, recorded_at: Math.min(now, d.callConsent.at) });
-    await s.run("UPDATE voice_lead_receipts SET lead_id=? WHERE source_id=? AND external_id=?", lead.id, src.id, d.id);
-    await s.run("UPDATE voice_lead_sources SET received=received+1,last_at=? WHERE id=?", now, src.id);
-    return { lead: { ...lead, rev: lead.rev || 1 }, created };
+  const { s, env } = ctx, now = Date.now(), phone = normal(d.phone);
+  const r = await receiveLead(ctx, {
+    business: w.id, source: src.kind === "meta" ? "meta" : src.kind === "website" ? "website" : "other", sourceId: src.id, sourceName: src.name, externalId: d.id, attribution: d.attribution,
+    person: { ...d, service: d.service || src.service }, channel: src.kind === "meta" ? "Facebook" : "Other", owner: src.owner, event: sourceTrigger(src.kind), by: "source:" + src.id, now,
+    // Receipts from before the intake history existed still stop a repeated delivery.
+    seen: async () => !!(await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, d.id, now)),
+    afterLead: async (lead) => {
+      // Dated when it was given, so a late form cannot undo a later withdrawal.
+      if (d.callConsent && lead.permission !== "Opted out" && !(await s.one("SELECT 1 AS x FROM voice_suppression_list WHERE workspace_id=? AND phone=?", w.id, phone)))
+        await s.insert("voice_consents", { id: uid("vn"), workspace_id: w.id, lead_id: lead.id, phone: leadPhone(lead), kind: "call", status: "granted", source: src.name, evidence: d.callConsent.text + " (" + new Date(d.callConsent.at).toISOString() + ", ref " + d.id + ")", recorded_by: "source:" + src.id, recorded_at: Math.min(now, d.callConsent.at) });
+      await s.run("UPDATE voice_lead_receipts SET lead_id=? WHERE source_id=? AND external_id=?", lead.id, src.id, d.id);
+      await s.run("UPDATE voice_lead_sources SET received=received+1,last_at=? WHERE id=?", now, src.id);
+    },
   });
   if (r.duplicate) return reply(200, { ok: true, duplicate: true });
-  if (r.created) await automate(ctx, "lead_created", r.lead, null, now);
-  if (studio.modules.aivoice.enabled) await leadsArrived(env, [r.lead], "source:" + src.id, { key: sourceTrigger(src.kind), ref: src.id + ":" + d.id });
+  await runJobs(env, { keys: r.jobs });
   return reply(200, { ok: true, created: r.created });
+}
+/** Reads one lead form entry from Meta and stores it. Throws when Meta cannot be reached, so that the job is repeated. */
+export async function fetchMetaLead(ctx, sourceId, id, attribution = {}) {
+  const { s } = ctx, src = await s.one("SELECT * FROM voice_lead_sources WHERE id=? AND enabled", sourceId);
+  if (!src || (await s.one("SELECT 1 AS x FROM voice_lead_receipts WHERE source_id=? AND external_id=?", src.id, id))) return;
+  if (!ctx.env.EXTERNAL) throw Error("External services are switched off.");
+  const w = await ctx.workspace(src.workspace_id), secret = await ctx.secrets(src);
+  const entry = await graph(secret.pageToken, id, { fields: "id,created_time,form_id,field_data,custom_disclaimer_responses" });
+  const d = String(entry.id) === id && metaLead(entry, src.config);
+  if (d) await acceptLead(ctx, src, w, { ...d, attribution: { platform: "Meta", formId: entry.form_id, ...attribution } });
+  else if (await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, id, Date.now())) {
+    await noteEnquiry(s, { business: w.id, source: "meta", sourceId: src.id, externalId: id, status: "failed", detail: "The form has no usable phone number. Open it in Meta’s Leads Centre.", attribution });
+    await ctx.notify(src.owner, "A Meta lead has no usable phone number", "Open it in Meta’s Leads Centre. Lead " + id + " from " + src.name + ".", "", "", Date.now(), w.id);
+  }
 }

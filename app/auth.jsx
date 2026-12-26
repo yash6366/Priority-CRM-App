@@ -130,14 +130,14 @@ export function Login({ ready, done, business, count }) {
             "password",
             {
               maxLength: 160,
-              minLength: 6,
+              minLength: 10,
               autoComplete: normal ? "current-password" : "new-password",
             },
           )}
           {!normal &&
             field("again", "Confirm password", "password", {
               maxLength: 160,
-              minLength: 6,
+              minLength: 10,
               autoComplete: "new-password",
             })}
           {message && (
@@ -268,7 +268,7 @@ export function AccessTools({ action, member }) {
         <Field name="New password · 6+ characters">
           <input
             name="password"
-            minLength={6}
+            minLength={10}
             maxLength={160}
             type="password"
             autoComplete="new-password"
@@ -279,7 +279,7 @@ export function AccessTools({ action, member }) {
           <input
             name="again"
             type="password"
-            minLength={6}
+            minLength={10}
             maxLength={160}
             autoComplete="new-password"
             required

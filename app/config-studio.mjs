@@ -85,7 +85,7 @@ const allowModFlags = (...allowed) => ({
   export: allowed.includes("export"),
 });
 export const defaultRoleModules = (scopeOrRole = "Sales") => {
-  if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || scopeOrRole === "Business Owner" || scopeOrRole === "all") {
+  if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || isBusinessAdmin(scopeOrRole) || scopeOrRole === "all") {
     return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullCallFlags(), inbox: fullModFlags(), social: fullModFlags(), workflows: fullModFlags() };
   }
   if (scopeOrRole === "Social media") {
@@ -111,6 +111,9 @@ export const defaultRoleModules = (scopeOrRole = "Sales") => {
   };
 };
 
+/** Roles that manage one whole business: its people, settings and agents. Only the Super Admin can give them. */
+export const ADMIN_ROLES = ["Business Admin", "Business Owner"];
+export const isBusinessAdmin = (role) => ADMIN_ROLES.includes(role);
 export const ACCESS_MODULES = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
 export const ACCESS_ACTIONS = ["create", "read", "edit", "delete", "export"];
 export const CALL_REVIEW_ACTIONS = ["listen", "transcript", "aiReview", "download"];
@@ -120,7 +123,7 @@ export function roleAccess(role, studioConfig = null) {
   const set = role !== "Owner" && Array.isArray(studioConfig?.roles) ? studioConfig.roles.find((r) => r.name === role) : null;
   const base = defaultRoleModules(role === "Owner" || role === "all" ? "" : role);
   return {
-    scope: set?.scope || (["Manager", "Business Owner"].includes(role) ? "all" : "own"),
+    scope: set?.scope || ((role === "Manager" || isBusinessAdmin(role)) ? "all" : "own"),
     team: "",
     modules: Object.fromEntries(ACCESS_MODULES.map((m) => [m, { ...noFlags(m), ...(set?.modules?.[m] || base[m]) }])),
   };
@@ -144,6 +147,7 @@ const SYSTEM_ROLES = [
   ["role_manager", "Manager", "all"],
   ["role_sales", "Sales", "own"],
   ["role_social", "Social media", "own"],
+  ["role_business_admin", "Business Admin", "all"],
   ["role_business_owner", "Business Owner", "all"],
   ["role_team_leader", "Team Leader", "team"],
   ["role_sales_executive", "Sales Executive", "own"],

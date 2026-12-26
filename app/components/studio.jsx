@@ -142,7 +142,7 @@ function Business({ close }) {
         onSubmit={(e) => {
           e.preventDefault();
           write(
-            { ...profile, id: businessId, kind: "profile", config: p },
+            { ...profile, id: profile?.id || businessId, kind: "profile", config: p },
             close,
           );
         }}
@@ -188,14 +188,14 @@ function Business({ close }) {
   );
 }
 export default function Studio() {
-  const { company, designs, boards, go, opts, byId, run, setError } =
+  const { company, designs, boards, go, opts, byId, run, setError, user } =
     useStudio();
   const [row, R] = useState(() =>
     opts.copy && byId[opts.copy]?.kind === "workflow"
       ? fresh("blueprint", { config: byId[opts.copy].config })
       : null,
   );
-  const [tab, T] = useState("Templates"),
+  const [tab, T] = useState("Configuration"),
     [profile, P] = useState(false);
   const file = useRef();
   function choose(config, source) {
@@ -264,7 +264,7 @@ export default function Studio() {
       <div className="stack studio">
         <div className="between st-nav">
           <div className="tabs">
-            {["Configuration", "Templates", "Saved designs", "Installed"].map((x) => (
+            {["Configuration", "Templates", ...(user.owner ? ["Saved designs"] : []), "Installed"].map((x) => (
               <button
                 className={tab === x ? "active" : ""}
                 key={x}
@@ -279,7 +279,7 @@ export default function Studio() {
           </div>
           <small className="inline">
             <FolderLock size={15} />
-            Owner access
+            {user.owner ? "Super Admin" : "Business admin"}
           </small>
         </div>
         {tab === "Configuration" ? (
@@ -397,7 +397,7 @@ export default function Studio() {
   );
 }
 function Designer({ original, back, saved }) {
-  const { write, go, company, busy, setError, boards } = useStudio();
+  const { write, go, company, busy, setError, boards, user } = useStudio();
   const [v, V] = useState(original.config),
     [ask, A] = useState(false);
   const patch = (o) => V({ ...v, ...o });
@@ -459,7 +459,7 @@ function Designer({ original, back, saved }) {
           <Download />
           Export setup
         </button>
-        <button
+        {user.owner && <button
           className="btn"
           disabled={busy}
           onClick={() =>
@@ -468,7 +468,7 @@ function Designer({ original, back, saved }) {
         >
           <Save />
           Save design
-        </button>
+        </button>}
         <button
           className="primary"
           disabled={busy}
@@ -951,12 +951,12 @@ export function WorkflowDesk() {
               Icon={Layers3}
               title="No workflows yet"
               sub={
-                user.owner
+                user.admin
                   ? "Set up orders, appointments, tickets or a process of your own."
                   : "The owner can add workflows in CRM Studio."
               }
               action={
-                user.owner && <Add label="Open CRM Studio" click={studio} />
+                user.admin && <Add label="Open CRM Studio" click={studio} />
               }
             />
           </div>
@@ -1047,7 +1047,7 @@ export function WorkflowDesk() {
             : "")
         }
       >
-        {user.owner && (
+        {user.admin && (
           <button
             className="btn"
             onClick={() => go("CRM Studio", { copy: board.id })}
@@ -1090,7 +1090,7 @@ export function WorkflowDesk() {
           options={["Open & complete", "Follow-up due", "Archived"]}
           onChange={F}
         />
-        {user.owner && (
+        {user.admin && (
           <button className="link" onClick={studio}>
             <SlidersHorizontal />
             CRM Studio

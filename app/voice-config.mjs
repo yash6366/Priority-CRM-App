@@ -27,6 +27,7 @@ const permit = (...allowed) => Object.fromEntries(voicePermissionKeys.map((k) =>
 const everything = () => permit(...voicePermissionKeys);
 const roleDefaults = {
   Owner: everything,
+  "Business Admin": everything,
   "Business Owner": everything,
   Manager: () => ({ ...everything(), settings: false, billingManage: false }),
   "Team Leader": () => permit("view", "agentsTest", "callsPlace", "campaigns", "consent", "transcripts", "recordings", "reports"),
@@ -430,7 +431,7 @@ export const defaultWorkspaceSettings = () => ({
   auto: defaultAuto(),
   hours: { from: "10:00", to: "19:00" },
   recording: { enabled: false, retentionDays: 90, transcriptDays: 180, transcribe: false },
-  crm: { qualifiedStage: "Qualified", contactedStage: "Contacted", assignTo: "", followUpMinutes: 60 },
+  crm: { qualifiedStage: "Qualified", contactedStage: "Contacted", assignTo: "", followUpMinutes: 60, assignment: { mode: "auto", team: "", matchLanguage: true, matchService: true } },
   inbound: { defaultAgent: "", unanswered: "message" },
   billing: { plan: "Internal", license: "internal", monthlyMinor: 0, includedMinutes: 0, overageMinor: 0 },
 });

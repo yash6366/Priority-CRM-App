@@ -77,6 +77,22 @@ if (process.env.DEMO_EMPTY !== "1") {
     await voice("knowledge_save", { data: { title: "Services (fictional)", kind: "service", content: "Priority Ads Agency manages Instagram ads, Facebook ads and Google Ads for local businesses.\n\nWebsite design takes 3 weeks after the content is ready.\n\nThe team works Monday to Saturday, 10 am to 7 pm.", agents: [kavya] } });
   }
 }
+if (process.env.DEMO_EMPTY !== "1") {
+  // A second business with its own admin, two sellers and simulated conversations, to see that nothing mixes.
+  const business = (await post("/api/crm", { op: "businesses", action: "create", data: { name: "Demo Academy", services: ["Digital marketing course", "Design course"], copyFrom: "main" } })).id;
+  const crm = (x) => post("/api/crm", { business, ...x }), voice = (action, x = {}) => crm({ op: "aivoice", action, ...x });
+  const people = [["academy-admin", "Demo Academy Admin", "Business Admin"], ["academy-asha", "Asha Demo", "Sales"], ["academy-ravi", "Ravi Demo", "Sales"]];
+  for (const [id, name, role] of people) {
+    await crm({ op: "save", data: { id, kind: "member", name, email: id + "@example.invalid", role, enabled: true } });
+    const { code } = await post("/api/auth", { action: "issue", id });
+    await fetch(origin + "/api/auth", { method: "POST", headers: { origin, "x-priority": "1", "content-type": "application/json" }, body: JSON.stringify({ action: "activate", code, email: id + "@example.invalid", password }) });
+  }
+  const { id } = await voice("agent_save", { data: { name: "Course guide", config: defaultAgentConfig("Demo Academy") } });
+  await voice("agent_publish", { id, rev: (await voice("agent_get", { id })).agent.rev });
+  const campaign = (await voice("campaign_save", { data: { name: "Course enquiries (practice)", agent: id, mode: "simulation", config: { retries: 0 } } })).id;
+  await voice("campaign_demo", { id: campaign });
+  await voice("campaign_action", { id: campaign, rev: (await voice("campaign_get", { id: campaign })).campaign.rev, do: "start" });
+}
 if (folder) writeFileSync(join(folder, "key"), storage.CHANNEL_KEY);
 }
 console.log(`Demo ready at ${origin}\nSign in with ${email} / ${password}. ${folder ? "Everything is kept in " + folder + "." : "Everything is deleted when this stops."}`);

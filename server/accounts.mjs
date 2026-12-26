@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { businessId, businessProfile, tones } from "../app/workflows.mjs";
 import { check, Problem } from "./meta.mjs";
+import { isBusinessAdmin } from "../app/config-studio.mjs";
 const secret = () => randomBytes(32).toString("base64url");
 const digest = (raw) => createHash("sha256").update(raw).digest("hex");
 const derive = promisify(scrypt);
@@ -18,10 +19,9 @@ const email = (x) => z.string().trim().max(220).email().parse(x).toLowerCase();
 const passPhrase = (x) => {
   check(
     typeof x === "string" &&
-      x.length >= 6 &&
       x.length <= 160 &&
-      x.trim().length >= 6,
-    "Choose a password of 6–160 characters.",
+      x.trim().length >= 10,
+    "Choose a password of 10–160 characters.",
   );
   return x;
 };
@@ -46,14 +46,25 @@ export function accounts(
   const run = (sql, ...a) => db.prepare(sql).bind(...a).run();
   const host = async () => one("SELECT * FROM access WHERE slot='owner'");
   const user = async (id) => one("SELECT * FROM accounts WHERE id=?", id);
+  /** Enabled memberships. The sign-in e-mail connects them to one account. */
   const member = async (id) =>
     one(
-      "SELECT lower(json_extract(data,'$.email')) email FROM records WHERE kind='member' AND id=? AND json_extract(data,'$.enabled')=1",
+      "SELECT lower(json_extract(data,'$.email')) email,business_id,json_extract(data,'$.role') role FROM records WHERE kind='member' AND id=? AND json_extract(data,'$.enabled')=1",
       id,
     );
+  const works = async (mail) =>
+    one("SELECT 1 AS x FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1 LIMIT 1", mail);
+  /** The account a membership signs in with: the one that has its e-mail, else a new one named after the membership. */
+  const accountFor = async (id, mail) => {
+    const known = await one("SELECT id FROM accounts WHERE email=?", mail);
+    if (known) return known.id;
+    const old = await user(id);
+    // The membership changed its e-mail. Its old account is only taken along when nobody else signs in with it.
+    return !old || !(await works(old.email)) ? id : "acct_" + randomUUID();
+  };
   const audit = (who, what) =>
     run(
-      "INSERT INTO actions VALUES(?,?,?,?,'saved')",
+      "INSERT INTO actions(id,actor,what,at,state) VALUES(?,?,?,?,'saved')",
       randomUUID(),
       who,
       what,
@@ -67,7 +78,7 @@ export function accounts(
     );
     if (!row) return null;
     const owner = (await host())?.identity === row.id;
-    return owner || (await member(row.id))?.email === row.email
+    return owner || (await works(row.email))
       ? { email: row.email, userId: row.id, owner }
       : null;
   };
@@ -175,12 +186,18 @@ export function accounts(
     }
     if (x.action === "login") {
       const row = await one("SELECT * FROM accounts WHERE email=?", email(x.email));
-      await verify(row, x.password);
+      try {
+        await verify(row, x.password);
+      } catch (e) {
+        if (row) await audit(row.email, "Sign-in refused: wrong password");
+        throw e;
+      }
       check((await user(row.id))?.hash === row.hash, invalid);
       check(
-        (await host())?.identity === row.id || (await member(row.id))?.email === row.email,
+        (await host())?.identity === row.id || (await works(row.email)),
         invalid,
       );
+      await audit(row.email, "Signed in");
       return session(row.id);
     }
     if (x.action === "activate") {
@@ -196,10 +213,11 @@ export function accounts(
         check(
           (await host())?.identity === who
             ? (await host())?.email === mail
-            : (await member(who))?.email === mail,
+            : await works(mail),
           "This account is disabled.",
         );
         await run("DELETE FROM sessions WHERE who=?", who);
+        check(!(await one("SELECT id FROM accounts WHERE email=? AND id<>?", mail, who)), "Check the email and activation code.");
         await run(
           "INSERT INTO accounts VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,hash=excluded.hash,salt=excluded.salt,updated=excluded.updated",
           who,
@@ -216,13 +234,18 @@ export function accounts(
     check(a, "Sign in again.");
     if (x.action === "issue") {
       check(
-        a.owner && typeof x.id === "string",
+        typeof x.id === "string",
         "Only the business owner can invite a teammate.",
       );
       const target = await member(x.id);
+      const manages = a.owner || (target && !isBusinessAdmin(target.role) && isBusinessAdmin((await one("SELECT json_extract(data,'$.role') role FROM records WHERE kind='member' AND business_id=? AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1", target.business_id, a.email))?.role));
+      check(manages, "Only the business owner can invite a teammate.");
       check(target?.email, "Enable the employee and enter their email first.");
+      const who = await accountFor(x.id, target.email);
+      // A code sets a new password. For somebody who also works elsewhere that would open the other business too.
+      check(a.owner || !(await user(who)) || !(await one("SELECT 1 AS x FROM records WHERE kind='member' AND business_id<>? AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1 LIMIT 1", target.business_id, target.email)), "This person already signs in to another business. They can use the same password here. Only the Super Admin can reset it.");
       await audit(a.email, "Created sign-in code for " + target.email);
-      return { code: await invite(x.id, target.email) };
+      return { code: await invite(who, target.email) };
     }
     if (x.action === "password") {
       const row = await user(a.userId);

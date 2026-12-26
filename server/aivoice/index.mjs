@@ -30,6 +30,9 @@ import { RATES, aiBlock, aiSpent, recordOne } from "./usage.mjs";
 export { enrolNewLeads };
 import { consentArrived, ruleFor } from "./auto.mjs";
 import { AUTO_TRIGGERS } from "../../app/voice-config.mjs";
+import { ASSIGN_MODES } from "../../app/lead-lifecycle.mjs";
+import { createBusiness } from "../businesses.mjs";
+import { isBusinessAdmin } from "../../app/config-studio.mjs";
 
 const text = (max, min = 0) => z.string().trim().min(min).max(max);
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
@@ -88,7 +91,7 @@ const settingsSchema = z.object({
   fallbacks: z.array(id).max(5),
   hours: hours,
   recording: z.object({ enabled: z.boolean(), retentionDays: z.number().int().min(1).max(3650), transcriptDays: z.number().int().min(1).max(3650), transcribe: z.boolean() }),
-  crm: z.object({ qualifiedStage: text(40), contactedStage: text(40), assignTo: optionalId, followUpMinutes: z.number().int().min(5).max(10080) }),
+  crm: z.object({ qualifiedStage: text(40), contactedStage: text(40), assignTo: optionalId, followUpMinutes: z.number().int().min(5).max(10080), assignment: z.object({ mode: z.enum(Object.keys(ASSIGN_MODES)), team: text(60).default(""), matchLanguage: z.boolean(), matchService: z.boolean() }).optional() }),
   inbound: z.object({ defaultAgent: optionalId, unanswered: z.literal("message") }),
 }).partial();
 const autoRule = z.object({ enabled: z.boolean(), agent: optionalId, mode: z.enum(["simulation", "live"]), delayMinutes: z.number().int().min(0).max(1440), retries: z.number().int().min(0).max(5), gapMinutes: z.number().int().min(5).max(10080), dailyLimit: z.number().int().min(1).max(5000), everyTask: z.boolean().optional(), leadMinutes: z.number().int().min(30).max(10080).optional() });
@@ -128,7 +131,7 @@ export async function aivoice({ x, env, user, gate, email, now, studioConfig, ro
   check(studioConfig.modules?.aivoice?.enabled === true, "AI Voice is not switched on. The owner can enable it in CRM Studio.");
   check(gate.voice("view") && gate.voice(permission), "Your role does not include this AI Voice feature.");
   check(!superOnly.has(x.action) || owner, "Only the Super Admin can do this.");
-  check(!approvers.has(x.action) || owner || role === "Business Owner", "Only the business owner can do this.");
+  check(!approvers.has(x.action) || owner || isBusinessAdmin(role), "Only the business owner can do this.");
   const ctx = context(env), { s, crm } = ctx;
   const ws = owner ? id.parse(x.workspace || MAIN_WORKSPACE) : gate.access.workspace;
   const w = await ctx.workspace(ws);
@@ -225,7 +228,7 @@ const handlers = {
       live: w.settings.live.enabled && !!w.settings.live.approvedAt,
       external: !!c.env.EXTERNAL,
       superAdmin: owner,
-      approver: owner || c.role === "Business Owner",
+      approver: owner || isBusinessAdmin(c.role),
     };
   },
   async overview(c) {
@@ -983,7 +986,7 @@ const handlers = {
     return { ok: true };
   },
   async suppression_remove(c) {
-    check(c.owner || ["Business Owner", "Manager"].includes(c.role), "Ask a manager to remove a number from the do-not-call list.");
+    check(c.owner || isBusinessAdmin(c.role) || c.role === "Manager", "Ask a manager to remove a number from the do-not-call list.");
     const row = await mine(c, "voice_suppression_list", c.x.id, "Number");
     const reason = text(300, 10).parse(c.x.reason);
     await c.s.run("DELETE FROM voice_suppression_list WHERE id=?", row.id);
@@ -1095,7 +1098,7 @@ const handlers = {
       if (p.kind === "telephony" && p.secret && env.PUBLIC_ORIGIN) {
         const { hook } = await c.ctx.secrets(p), base = env.PUBLIC_ORIGIN + "/api/hooks/voice/" + p.id + "/" + hook;
         // Private addresses the owner copies into the provider's dashboard. Shown to approvers only.
-        if (c.owner || c.role === "Business Owner") v.hooks = p.type === "exotel" ? { "Status address": base, "Voicebot stream address": env.PUBLIC_ORIGIN.replace(/^http/, "ws") + "/api/media/hook/" + p.id + "/" + hook } : { "Status address": base, ...(adapters[p.type].answer ? { "Incoming call address": base + "/answer" } : {}) };
+        if (c.owner || isBusinessAdmin(c.role)) v.hooks = p.type === "exotel" ? { "Status address": base, "Voicebot stream address": env.PUBLIC_ORIGIN.replace(/^http/, "ws") + "/api/media/hook/" + p.id + "/" + hook } : { "Status address": base, ...(adapters[p.type].answer ? { "Incoming call address": base + "/answer" } : {}) };
       }
       views.push(v);
     }
@@ -1246,6 +1249,7 @@ const handlers = {
     if (d.crm?.assignTo) await memberHere(c, d.crm.assignTo);
     if (d.crm) for (const stage of [d.crm.qualifiedStage, d.crm.contactedStage]) check(!stage || c.studioConfig.pipelines[0].stages.some((v) => v.name === stage), "Choose stages from the pipeline.");
     if (d.inbound?.defaultAgent) await mine(c, "voice_agents", d.inbound.defaultAgent, "Agent");
+    if (d.crm) d.crm = { ...w.settings.crm, ...d.crm };
     await saveSettings(c, { ...w.settings, ...d }, c.x.rev);
     await c.audit("Changed voice settings", ws, { sections: Object.keys(d) });
 
@@ -1279,7 +1283,7 @@ const handlers = {
     return {
       status: await automationStatus(c, leads, day), paused: !!w.settings.auto.paused, superAdmin: c.owner,
       rev: w.rev, auto: w.settings.auto, on: w.settings.auto.enabled && w.settings.enabled, voiceOn: w.settings.enabled, today: counts, waiting: { queued: waiting.queued_n, held: waiting.held_n },
-      limits: w.settings.limits, hours: w.settings.hours, live: w.settings.live.enabled, blocks: unproved ? [...live, unproved] : live, approver: c.owner || c.role === "Business Owner",
+      limits: w.settings.limits, hours: w.settings.hours, live: w.settings.live.enabled, blocks: unproved ? [...live, unproved] : live, approver: c.owner || isBusinessAdmin(c.role),
       agents: (await s.all("SELECT id,name,active FROM voice_agents WHERE workspace_id=? AND status='published' ORDER BY lower(name)", ws)),
       recent: rows.filter((q) => leads.has(q.lead_id)).map((q) => ({ id: q.id, trigger: q.trigger, lead: q.lead_id, leadName: leads.get(q.lead_id).name, agentName: q.agent_name, mode: q.mode, state: q.state, reason: q.reason, runAt: q.run_at, attempts: q.attempts, maxAttempts: q.max_attempts, call: q.call_id, at: q.updated_at })),
     };
@@ -1294,7 +1298,7 @@ const handlers = {
     const real = (a) => (a.enabled ? Object.keys(a.triggers).filter((k) => a.triggers[k].enabled && (k === "campaign" || a.triggers[k].mode === "live")) : []);
     const before = real(old), added = real(d).filter((k) => !before.includes(k) || (k !== "campaign" && old.triggers[k].agent !== d.triggers[k].agent));
     if (added.length) {
-      check(c.owner || c.role === "Business Owner", "Only the business owner can start real automatic calls.");
+      check(c.owner || isBusinessAdmin(c.role), "Only the business owner can start real automatic calls.");
       const blocks = await liveBlocks(c), unproved = blocks[0] || (await phoneBlock(c.s, c.ws));
       check(!unproved, "Real automatic calls are not possible yet: " + unproved);
       check(c.x.confirm === "CALL AUTOMATICALLY", "Confirm that these events place real calls without asking.");
@@ -1423,14 +1427,8 @@ const handlers = {
     return { workspaces: list, policies: Object.fromEntries((await c.s.all("SELECT type,enabled FROM voice_provider_policies")).map((r) => [r.type, r.enabled])), types: [...catalogue().filter((t) => t.type !== "simulation").map((t) => ({ key: t.type, label: t.label })), ...aiCatalogue().map((t) => ({ key: t.kind + ":" + t.type, label: t.label + " (" + AI_KINDS[t.kind].toLowerCase() + ")" }))] };
   },
   async workspace_create(c) {
-    const name = text(80, 2).parse(c.x.name), key = uid("ws");
-    check(!(await c.s.one("SELECT id FROM voice_workspaces WHERE lower(name)=lower(?)", name)), "A workspace with this name exists.");
-    const settings = defaultWorkspaceSettings();
-    settings.branding.name = name;
-    settings.billing = { ...settings.billing, plan: "Client", license: "subscription" };
-    settings.limits = { ...settings.limits, agents: 3, concurrentCalls: 1 };
-    await c.s.insert("voice_workspaces", { id: key, name, settings, created_at: c.now, updated_at: c.now });
-    await c.s.audit(key, c.email, "Created workspace", name, {}, c.now);
+    const name = text(80, 2).parse(c.x.name), stmt = (q, ...a) => c.env.DB.prepare(q).bind(...a);
+    const key = await createBusiness({ stmt, one: (q, ...a) => stmt(q, ...a).first(), all: async (q, ...a) => (await stmt(q, ...a).all()).results, find: c.crm.find, transaction: c.env.TRANSACTION, email: c.email, now: c.now }, { name, services: c.x.services || ["General enquiry"] });
     if (c.x.template) {
       const source = await c.ctx.agent(id.parse(c.x.template), MAIN_WORKSPACE);
       check(source, "Template agent not found.");

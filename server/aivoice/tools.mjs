@@ -275,7 +275,7 @@ async function edit(t, changeOf) {
 }
 /** Moves an early-stage lead forward, honouring the pipeline's mandatory fields. */
 async function move(t, wanted) {
-  const stages = (await t.ctx.studio()).pipelines[0].stages, target = stages.findIndex((x) => x.name === wanted);
+  const stages = (await t.ctx.studio(t.w.id)).pipelines[0].stages, target = stages.findIndex((x) => x.name === wanted);
   let why = "";
   const done = await edit(t, (lead) => {
     const from = stages.findIndex((x) => x.name === lead.stage);

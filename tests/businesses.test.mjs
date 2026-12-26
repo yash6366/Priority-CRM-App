@@ -1,0 +1,169 @@
+// Several businesses in one CRM: who may open what, and that nothing crosses from one to the other.
+// Fictional people and an in-memory database. Nothing is dialled and no outside service is contacted.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { inBusiness, twoBusinesses } from "./support/businesses.mjs";
+import { consent, lead, ok } from "./support/voice.mjs";
+import { STUDIO_CONFIG_ID } from "../app/config-studio.mjs";
+
+const refused = (r, pattern) => { assert.equal(r.code, 400, JSON.stringify(r.body).slice(0, 300)); if (pattern) assert.match(r.body.error, pattern); };
+const kinds = (r, kind) => r.records.filter((x) => x.kind === kind);
+
+test("the Super Admin creates businesses; each starts with its own settings and nobody else can", async (t) => {
+  const s = await twoBusinesses(t);
+  const list = ok(await s.owner.crm({ op: "businesses", action: "list" })).businesses;
+  assert.deepEqual(list.map((b) => b.name), ["Priority Ads Agency", "Test Academy", "Test Bakery"]);
+  refused(await s.owner.crm({ op: "businesses", action: "create", data: { name: "test academy", services: ["x"] } }), /exists/);
+  const admin = await s.join(s.academy, "ac-admin", "Business Admin");
+  refused(await admin.crm({ op: "businesses", action: "list" }), /Super Admin/);
+  refused(await admin.crm({ op: "businesses", action: "create", data: { name: "Mine", services: ["x"] } }), /Super Admin/);
+  const seen = ok(await admin.crm({ op: "start" }));
+  assert.deepEqual(kinds(seen, "studio_config").map((r) => r.config.branding.companyName), ["Test Academy"]);
+  assert.deepEqual(kinds(seen, "profile").map((r) => r.config.services[0]), ["Digital marketing course"]);
+  assert.equal(seen.user.admin, true);
+  assert.deepEqual(seen.user.businesses.map((b) => [b.id, b.role]), [[s.academy, "Business Admin"]]);
+  // Changing one business leaves the others alone.
+  const cfg = kinds(seen, "studio_config")[0];
+  cfg.config.pipelines[0].stages[0].name = "New student";
+  ok(await admin.crm({ op: "studio", data: { id: cfg.id, kind: cfg.kind, rev: cfg.rev, config: cfg.config } }));
+  const bakery = ok(await inBusiness(s.owner, s.bakery).crm({ op: "load" }));
+  assert.equal(kinds(bakery, "studio_config")[0].config.pipelines[0].stages[0].name, "New");
+  const main = kinds(ok(await s.owner.crm({ op: "load" })), "studio_config");
+  assert.deepEqual(main.map((r) => r.id), [STUDIO_CONFIG_ID], "the view of everything keeps the settings installed apps know");
+});
+
+test("one sign-in works in two businesses with a different role in each", async (t) => {
+  const s = await twoBusinesses(t), email = "both@example.invalid";
+  const academy = await s.join(s.academy, "both-a", "Manager", { email });
+  ok(await inBusiness(s.owner, s.bakery).crm({ op: "save", data: { id: "both-b", kind: "member", name: "Both", email, role: "Telecaller", enabled: true } }));
+  const bakery = inBusiness(academy, s.bakery);
+  const [a, b] = [ok(await academy.crm({ op: "start" })).user, ok(await bakery.crm({ op: "start" })).user];
+  assert.deepEqual([a.role, a.memberId, a.access.scope], ["Manager", "both-a", "all"]);
+  assert.deepEqual([b.role, b.memberId, b.access.scope], ["Telecaller", "both-b", "own"]);
+  assert.equal(a.businesses.length, 2);
+  // Rights of one business do not reach into the other.
+  ok(await inBusiness(s.owner, s.bakery).crm({ op: "save", data: lead("cake", "+919800000001") }));
+  assert.equal(kinds(ok(await bakery.crm({ op: "load" })), "lead").length, 0, "own records only, as a telecaller");
+  refused(await academy.crm({ op: "save", data: lead("bad", "+919800000002", { owner: "both-b" }) }), /team member/);
+  // Leaving one business keeps the other, without signing out.
+  const row = (await s.sql("SELECT data,rev FROM records WHERE id='both-b'"))[0];
+  ok(await inBusiness(s.owner, s.bakery).crm({ op: "save", data: { ...JSON.parse(row.data), rev: row.rev, enabled: false } }));
+  refused(await bakery.crm({ op: "load" }), /not a member/);
+  assert.equal(ok(await academy.crm({ op: "load" })).user.businesses.length, 1);
+  refused(await inBusiness(academy, "main").crm({ op: "load" }), /not a member/);
+  refused(await inBusiness(academy, "ws_does_not_exist").crm({ op: "load" }), /not a member/);
+});
+
+test("a business admin manages only the own team and cannot make admins or take over accounts", async (t) => {
+  const s = await twoBusinesses(t);
+  const admin = await s.join(s.academy, "ac-admin", "Business Admin"), other = await s.join(s.bakery, "bk-admin", "Business Admin");
+  const seller = await s.join(s.academy, "ac-rep", "Sales", {}, admin);
+  assert.equal(ok(await seller.crm({ op: "load" })).user.role, "Sales");
+  const member = (id, extra) => ({ id, kind: "member", name: id, email: id + "@example.invalid", role: "Sales", enabled: true, ...extra });
+  refused(await admin.crm({ op: "save", data: member("boss", { role: "Business Admin" }) }), /Super Admin/);
+  const self = (await s.sql("SELECT data,rev FROM records WHERE id='ac-admin'"))[0];
+  refused(await admin.crm({ op: "save", data: { ...JSON.parse(self.data), rev: self.rev, name: "Changed" } }), /Super Admin/);
+  refused(await seller.crm({ op: "save", data: member("pal") }), /owner/);
+  // The bakery's people are out of reach: not readable, not editable, no sign-in codes.
+  const rep = (await s.sql("SELECT data,rev FROM records WHERE id='ac-rep'"))[0];
+  refused(await other.crm({ op: "save", data: { ...JSON.parse(rep.data), rev: rep.rev, role: "Manager" } }));
+  refused(await other.crm({ op: "remove", id: "ac-rep", rev: rep.rev }));
+  refused(await other.auth({ action: "issue", id: "ac-rep" }), /invite/);
+  // Adding somebody else's e-mail gives a membership, never a way to set that person's password.
+  ok(await other.crm({ op: "save", data: member("trap", { email: "ac-rep@example.invalid" }) }));
+  refused(await other.auth({ action: "issue", id: "trap" }), /already signs in/);
+  // The same trick against the account of the Super Admin.
+  refused(await other.crm({ op: "save", data: member("trap2", { email: "owner@example.invalid" }) }), /owner already/);
+});
+
+test("records of one business cannot be read, changed or linked from the other", async (t) => {
+  const s = await twoBusinesses(t);
+  const a = await s.join(s.academy, "ac-admin", "Business Admin"), b = await s.join(s.bakery, "bk-admin", "Business Admin");
+  ok(await a.crm({ op: "save", data: lead("student", "+919811111111", { name: "Secret Student" }) }));
+  ok(await a.crm({ op: "save", data: { id: "n1", kind: "note", lead: "student", body: "private note" } }));
+  ok(await a.crm({ op: "save", data: { id: "t1", kind: "task", title: "private task", due: Date.now() + 1e6, done: false, lead: "student", owner: "ac-admin" } }));
+  ok(await consent(a, "student"));
+  const knowledge = ok(await a.voice("knowledge_save", { data: { title: "Fees", kind: "faq", content: "The secret academy fee is 9999 rupees for the course." } }));
+  const agent = await s.agent(a, "Asha");
+  // The same person may be a customer of both businesses. These stay two separate records.
+  ok(await b.crm({ op: "save", data: lead("student-b", "+919811111111") }));
+  const [row] = await s.sql("SELECT rev FROM records WHERE id='student'");
+  for (const x of [
+    { op: "save", data: { ...lead("student", "+919811111111"), rev: row.rev } },
+    { op: "save", data: { id: "n2", kind: "note", lead: "student", body: "x" } },
+    { op: "save", data: { id: "t2", kind: "task", title: "x", due: Date.now(), done: false, lead: "student", owner: "bk-admin" } },
+    { op: "save", data: lead("x1", "+919822222222", { owner: "ac-admin" }) },
+    { op: "save", data: lead("x2", "+919822222223", { workspace: s.academy }) },
+    { op: "remove", id: "t1", rev: 1 },
+    { op: "ai", action: "summarize_lead", leadId: "student" },
+    { op: "leads", action: "lead", id: "student" },
+    { op: "voice", action: "read", id: "student" },
+    { op: "aivoice", action: "agent_get", id: agent },
+    { op: "aivoice", action: "knowledge_get", id: knowledge.id },
+    { op: "aivoice", action: "consent_grant", lead: "student", data: { kinds: ["call"], source: "x", evidence: "xxxxx" } },
+    { op: "aivoice", action: "call_place", data: { lead: "student", agent, mode: "simulation", nonce: "n" } },
+  ]) refused(await b.crm(x));
+  const text = [];
+  for (const x of [{ op: "start" }, { op: "load" }, { op: "export", kind: "leads" }, { op: "android_sync", snapshot: true }, { op: "notifications" }, { op: "config_export" }, { op: "import_history" }, { op: "automation_history" }, { op: "leads", action: "queue" }, { op: "leads", action: "intake" }, { op: "leads", action: "handovers" }, { op: "leads", action: "report" }, { op: "aivoice", action: "options" }, { op: "aivoice", action: "agents" }, { op: "aivoice", action: "knowledge" }, { op: "aivoice", action: "knowledge_search", q: "academy fee" }, { op: "aivoice", action: "consents" }, { op: "aivoice", action: "calls" }, { op: "ai", action: "employee_insights" }])
+    text.push(JSON.stringify((await b.crm(x)).body));
+  for (const secret of ["Secret Student", "private note", "private task", "9999", "ac-admin", "Asha", s.academy]) assert.ok(!text.some((v) => v.includes(secret)), secret + " leaked: " + text.find((v) => v.includes(secret))?.slice(0, 300));
+  // Naming the other business does not help either.
+  refused(await b.crm({ op: "load", business: s.academy }), /not a member/);
+  refused(await b.crm({ op: "backup" }), /owner/);
+  assert.ok(!JSON.stringify(ok(await b.voice("agents", { workspace: s.academy }))).includes("Asha"));
+});
+
+test("the database refuses what crosses two businesses, even past the server", async (t) => {
+  const s = await twoBusinesses(t), a = await s.join(s.academy, "ac-admin", "Business Admin");
+  ok(await a.crm({ op: "save", data: lead("student", "+919811111111") }));
+  const put = (id, kind, data) => s.storage.DB.prepare("INSERT INTO records(id,kind,data,updated) VALUES(?,?,?,1)").bind(id, kind, JSON.stringify(data)).run();
+  await assert.rejects(put("t9", "task", { lead: "student", owner: "me", workspace: s.bakery }), /another business/);
+  await assert.rejects(put("l9", "lead", { name: "x", owner: "ac-admin", workspace: s.bakery }), /another business/);
+  await assert.rejects(s.storage.DB.prepare("UPDATE records SET data=(data::jsonb || jsonb_build_object('workspace',?::text))::text WHERE id='student'").bind(s.bakery).run(), /cannot move/);
+  await assert.rejects(put("m9", "member", { email: "AC-ADMIN@example.invalid", enabled: true, workspace: s.academy }), /unique|duplicate/i);
+  await assert.rejects(s.storage.DB.prepare("INSERT INTO handovers(id,business_id,lead_id,event_key,reason,created_at,updated_at) VALUES('h',?,'student','k','qualified',1,1)").bind(s.bakery).run(), /another business/);
+  await assert.rejects(put("z9", "lead", { workspace: "ws_gone" }), /foreign key/i);
+  await put("n9", "note", { lead: "student", body: "x" });
+  assert.equal((await s.sql("SELECT business_id FROM records WHERE id='n9'"))[0].business_id, s.academy, "a note follows its customer");
+});
+
+test("a deactivated business is closed for its people and its calls, and opens again unchanged", async (t) => {
+  const s = await twoBusinesses(t), a = await s.join(s.academy, "ac-admin", "Business Admin");
+  const b = ok(await s.owner.crm({ op: "businesses", action: "list" })).businesses.find((x) => x.id === s.academy);
+  ok(await s.owner.crm({ op: "businesses", action: "update", id: b.id, rev: b.rev, data: { status: "suspended" } }));
+  refused(await a.crm({ op: "load" }), /suspended/);
+  refused(await s.owner.crm({ op: "businesses", action: "update", id: "main", rev: 1, data: { status: "suspended" } }), /first business/);
+  ok(await s.owner.crm({ op: "businesses", action: "update", id: b.id, rev: b.rev + 1, data: { status: "active" } }));
+  ok(await a.crm({ op: "load" }));
+});
+
+test("phone sync starts again when another business is opened and never mixes them", async (t) => {
+  const s = await twoBusinesses(t), email = "both@example.invalid";
+  const a = await s.join(s.academy, "both-a", "Manager", { email });
+  ok(await inBusiness(s.owner, s.bakery).crm({ op: "save", data: { id: "both-b", kind: "member", name: "Both", email, role: "Manager", enabled: true } }));
+  const b = inBusiness(a, s.bakery);
+  ok(await a.crm({ op: "save", data: lead("student", "+919811111111") }));
+  ok(await b.crm({ op: "save", data: lead("cake", "+919822222222") }));
+  const first = ok(await a.crm({ op: "android_sync" }));
+  assert.deepEqual(kinds(first, "lead").map((r) => r.id), ["student"]);
+  const other = ok(await b.crm({ op: "android_sync", cursor: first.cursor }));
+  assert.equal(other.reset, true, "the cursor of one business is worth nothing in the other");
+  assert.deepEqual(kinds(other, "lead").map((r) => r.id), ["cake"]);
+  const delta = ok(await a.crm({ op: "android_sync", cursor: first.cursor }));
+  assert.equal(delta.reset, false);
+  assert.ok(!JSON.stringify(delta.records).includes("cake"));
+});
+
+test("passwords are longer, guessing is limited per person, and sign-ins are recorded", async (t) => {
+  const s = await twoBusinesses(t);
+  ok(await s.owner.crm({ op: "save", data: { id: "p1", kind: "member", name: "P", email: "p1@example.invalid", role: "Sales", enabled: true } }));
+  const { code } = ok(await s.owner.auth({ action: "issue", id: "p1" })), c = s.client();
+  refused(await c.auth({ action: "activate", code, email: "p1@example.invalid", password: "short1" }), /10/);
+  ok(await c.auth({ action: "activate", code, email: "p1@example.invalid", password: "long-enough-1" }));
+  let last;
+  for (let i = 0; i < 11; i++) last = await s.client().auth({ action: "login", email: "p1@example.invalid", password: "wrong-" + i });
+  assert.equal(last.code, 429);
+  assert.match(last.body.error, /this account/);
+  const log = (await s.sql("SELECT what FROM actions WHERE actor='p1@example.invalid'")).map((r) => r.what);
+  assert.ok(log.includes("Sign-in refused: wrong password"));
+});

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { isBusinessAdmin } from "../config-studio.mjs";
 import {
   Search,
   Filter,
@@ -596,14 +597,14 @@ export function Planner() {
   );
 }
 export function Team() {
-  const { members, open, user, actions, company } = useCRM();
+  const { members, open, user, actions, company, business } = useCRM();
   return (
     <>
       <Page title="Team" hint="Manage lead owners and workspace access.">
-        {user.owner && <Add label="Add member" click={() => open("member")} />}
+        {user.admin && <Add label="Add member" click={() => open("member")} />}
       </Page>
       <div className="panel teammates">
-        {[{ id: "me", name: company.owner, role: "Owner" }, ...members].map(
+        {[...(business === "main" || user.owner ? [{ id: "me", name: user.owner ? user.name : company.owner, role: "Owner" }] : []), ...members].map(
           (m) => (
             <div key={m.id} className="line">
               <div className="person grow">
@@ -615,17 +616,17 @@ export function Team() {
               </div>
               <span className="tag">
                 {m.id === "me"
-                  ? "Owner"
+                  ? "Super Admin"
                   : m.enabled
                     ? m.role
                     : "Assignment only"}
               </span>
-              {user.owner && m.enabled && (
+              {user.admin && m.enabled && (user.owner || !isBusinessAdmin(m.role)) && (
                 <button className="btn" onClick={() => open("invite", m)}>
                   Sign-in code
                 </button>
               )}
-              {user.owner && m.id !== "me" && (
+              {user.admin && m.id !== "me" && (user.owner || !isBusinessAdmin(m.role)) && (
                 <button
                   className="icon"
                   aria-label="Edit member"
@@ -638,7 +639,7 @@ export function Team() {
           ),
         )}
       </div>
-      {user.owner && (
+      {user.admin && (
         <>
           <div className="notice">
             For staff access, enable a member with their email, then issue a
@@ -709,7 +710,7 @@ export function Connections() {
               </p>
               {linked && <b>{linked.label}</b>}
               <div className="buttons">
-                {user.owner && (
+                {user.admin && (
                   <button
                     className={linked ? "btn" : "primary"}
                     onClick={() => open("connect", ch)}

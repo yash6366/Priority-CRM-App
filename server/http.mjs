@@ -46,6 +46,8 @@ const localOps = [
   "automation_history",
   "backup",
   "ai",
+  "leads",
+  "businesses",
   // The voice service applies its own external-service checks to every provider.
   "aivoice",
 ];
@@ -247,12 +249,14 @@ export function webServer({
               id: q.get("id") || undefined,
               workspace: q.get("workspace") || undefined,
               confirmed: req.headers["x-confirmed"] === "yes",
+              business: q.get("business") || undefined,
               name: String(q.get("name") || "").slice(0, 200),
               bytes: raw,
             }
           : upload
           ? {
               action: "upload",
+              business: q.get("business") || undefined,
               id: q.get("call"),
               version: Number(q.get("v")),
               consent: req.headers["x-confirmed"] === "yes",
@@ -275,6 +279,9 @@ export function webServer({
               : limit(source);
             if (!sharedAllowed || working >= 4)
               return fail(429, "Please wait a minute before trying again.");
+            // Guessing one person's password from many addresses is limited as well.
+            if (x.action === "login" && storage.consumeRateLimit && !(await storage.consumeRateLimit("login:" + String(x.email || "").trim().toLowerCase().slice(0, 220), 10, 900000)))
+              return fail(429, "Too many attempts for this account. Wait 15 minutes, or ask the owner for a new sign-in code.");
           }
           if (expensive) working++;
           try {
@@ -309,20 +316,21 @@ export function webServer({
         if (x.op === "live") {
           check(realtime, "Neon Realtime is not configured on this server.");
           // The sealed live query is unfiltered, so only employees with full read access may use it.
-          const { access } = await handle(
+          const { access, business } = await handle(
             await environment(),
             actor,
-            { op: "access" },
+            { op: "access", business: x.business },
           );
           check(
             access.scope === "all" &&
-              (actor.owner || !(await storage.DB.prepare("SELECT 1 AS x FROM voice_workspaces WHERE id<>'main' LIMIT 1").first())) &&
               Object.values(access.modules).every((m) => m.read),
             "Live updates are not available for restricted access. Refresh to see changes.",
           );
           const query = rawSql(
             "SELECT id, kind, data, rev, updated FROM records" +
-              (actor.owner ? "" : " WHERE kind <> 'blueprint'") +
+              // Always one business, except for the Super Admin's view of everything. The id was checked against the memberships.
+              (business ? " WHERE business_id = '" + business.replace(/[^\w-]/g, "") + "'" : " WHERE true") +
+              (actor.owner ? "" : " AND kind <> 'blueprint'") +
               " ORDER BY id",
           );
           return send(200, {

@@ -1,6 +1,9 @@
 // Call lifecycle: eligibility, durable queue, provider selection, completion and CRM updates.
 import { check, phone as normal } from "../meta.mjs";
-import { STUDIO_CONFIG_ID, normalizeStudioConfig } from "../../app/config-studio.mjs";
+import { businessConfig } from "../businesses.mjs";
+import { jobKey, jobStatement, runJobs, tidyJobs } from "../jobs.mjs";
+import { openHandover } from "../leads/handover.mjs";
+import { refreshLeads } from "../leads/lifecycle.mjs";
 import { MAIN_WORKSPACE, OUTCOMES, activeStatuses, defaultWorkspaceSettings, workspaceOf } from "../../app/voice-config.mjs";
 import { vault } from "../vault.mjs";
 import { audioInfo } from "../agent.mjs";
@@ -30,10 +33,9 @@ export function context(env) {
   const s = store(env), crm = records(env, s);
   const ctx = {
     env, s, crm,
-    async studio() {
-      const r = await crm.find(STUDIO_CONFIG_ID);
-      return normalizeStudioConfig(r?.config);
-    },
+    /** The CRM settings that apply in one business. */
+    config: (business) => businessConfig(crm.find, business),
+    studio: async (business) => (await businessConfig(crm.find, business)).config,
     async workspace(id) {
       const w = await s.one("SELECT * FROM voice_workspaces WHERE id=?", id);
       return w ? { ...w, settings: merge(defaultWorkspaceSettings(), w.settings) } : null;
@@ -59,8 +61,9 @@ export function context(env) {
     consent: (workspace, leadId, phone, kind, now) => currentConsent(s, workspace, leadId, phone, kind, now),
     event: (call, type, key, detail = {}, at = Date.now()) =>
       s.run("INSERT INTO voice_call_events(id,workspace_id,call_id,type,event_key,detail,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT (call_id,event_key) DO NOTHING", uid("ve"), call.workspace_id, call.id, type, String(key).slice(0, 200), JSON.stringify(detail), at),
-    notify: (recipient, title, body, linkKind, linkId, now) =>
-      crm.insert({ id: uid("notif"), kind: "notification", recipient: recipient || "me", title, body: body.slice(0, 400), linkKind, linkId, read: false, created: now }, now),
+    /** The business of a message follows its recipient or the customer it is about, unless it is given. */
+    notify: (recipient, title, body, linkKind, linkId, now, business = "") =>
+      crm.insert({ id: uid("notif"), kind: "notification", recipient: recipient || "me", title, body: body.slice(0, 400), linkKind, linkId, read: false, created: now, ...(business && business !== MAIN_WORKSPACE ? { workspace: business } : {}) }, now),
     model: async (agent, workspace) => {
       const setting = await s.one("SELECT llm_provider_id FROM voice_agent_settings WHERE agent_id=?", agent.id);
       const p = await aiProvider(ctx, "llm", setting?.llm_provider_id || workspace.settings.providers.llm, workspace);
@@ -240,6 +243,7 @@ export async function runQueue(env, { limit = 10, workspace = null, campaign = n
       await s.run("UPDATE voice_call_queue SET state='queued',requeues=requeues+1,run_at=?,lease_token=NULL,reason='Interrupted; retrying',updated_at=? WHERE id=? AND state='leased' AND lease_token=?", now + 60000, now, item.id, lease);
       results.push({ id: item.id, error: true });
     }
+    await refreshLeads(ctx, { lead: item.lead_id, now });
   }
   if (items.length) await completeCampaigns(ctx, now);
   return results;
@@ -509,6 +513,7 @@ export async function complete(ctx, callId, { status, seconds = 0, costMinor = n
   if (!effects) return false;
   await ctx.event(effects.call, "ended", "ended", { status, outcome: effects.call.outcome }, now);
   await effects.after?.();
+  if (effects.call.lead_id) await refreshLeads(ctx, { lead: effects.call.lead_id, now });
   return true;
 }
 /** The provider reported the end of a call before the conversation finished saving. */
@@ -561,7 +566,7 @@ async function applyToCrm(ctx, { call, w, kept }, now) {
   if (!kept || !call.lead_id) return;
   let lead = await crm.find(call.lead_id);
   if (!lead) return;
-  const cfg = w.settings.crm, studio = await ctx.studio(), sim = call.mode === "simulation";
+  const cfg = w.settings.crm, studio = await ctx.studio(w.id), sim = call.mode === "simulation";
   const write = !sim || lead.demo === true;
   const stages = studio.pipelines[0].stages, early = stages.slice(0, 2).map((x) => x.name);
   const wanted = ["qualified", "appointment"].includes(call.outcome) ? cfg.qualifiedStage : ["callback", "handoff", "enquiry"].includes(call.outcome) ? cfg.contactedStage : null;
@@ -575,14 +580,16 @@ async function applyToCrm(ctx, { call, w, kept }, now) {
   const target = stages.find((x) => x.name === wanted);
   // Only early-stage leads move, and mandatory stage fields still apply.
   if (target && early.includes(lead.stage) && target.name !== lead.stage && stages.indexOf(target) > stages.findIndex((x) => x.name === lead.stage) && target.requiredFields.every((f) => String(lead.custom?.[f] ?? lead[f] ?? "").trim())) change.stage = target.name;
-  const assignee = lead.owner === "me" && cfg.assignTo ? await crm.find(cfg.assignTo) : null;
-  if (assignee?.kind === "member" && assignee.enabled && workspaceOf(assignee) === w.id && ["qualified", "appointment", "handoff", "callback"].includes(call.outcome)) change.owner = assignee.id;
+  // A confirmed interest goes to a person: once per call, chosen by the rules of the business.
+  const reason = write && ["qualified", "appointment", "handoff"].includes(call.outcome) ? call.outcome : null;
+  const passed = reason && (await openHandover(ctx, { w, lead, call, reason, language: call.language || lead.language || "", service: change.service || lead.service, named: reason === "handoff" ? version?.config.transfer?.to : "", now }));
+  if (reason && !passed) return;
+  const assignee = !passed && lead.owner === "me" && cfg.assignTo ? await crm.find(cfg.assignTo) : null;
+  if (passed?.person && passed.person !== "me" && lead.owner === "me") change.owner = passed.person;
+  else if (assignee?.kind === "member" && assignee.enabled && workspaceOf(assignee) === w.id && call.outcome === "callback") change.owner = assignee.id;
   if (call.outcome === "opted_out") change.permission = "Opted out";
   const agent = await s.one("SELECT name,published_version FROM voice_agents WHERE id=?", call.agent_id);
-  // A request for a person goes to whoever the agent names, if they still work here.
-  const person = call.outcome === "handoff" && version?.config.transfer?.to;
-  const named = person && person !== "me" ? await crm.find(person) : null;
-  const owner = person === "me" ? "me" : named?.kind === "member" && named.enabled && workspaceOf(named) === w.id ? named.id : change.owner || lead.owner;
+  const owner = passed?.person || change.owner || lead.owner;
   const slotAt = kept.slot?.at || null;
   const follow = {
     appointment: ["Confirm appointment with " + lead.name, slotAt || now + cfg.followUpMinutes * 60000],
@@ -602,8 +609,9 @@ async function applyToCrm(ctx, { call, w, kept }, now) {
       if (await crm.update(next, now)) {
         await s.audit(w.id, "aivoice", "Updated lead", lead.id, { call: call.id, fields: Object.keys(change) }, now);
         if (change.stage) {
-          const previous = lead;
-          after = () => automate(ctx, "stage_changed", { ...next, rev: previous.rev + 1 }, previous, now);
+          const key = jobKey("record_event", lead.id, lead.rev + 1), { env } = ctx;
+          await jobStatement((q, ...a) => env.DB.prepare(q).bind(...a), { business: w.id, kind: "record_event", key, payload: { trigger: "stage_changed", id: lead.id, rev: lead.rev + 1, previous: { stage: lead.stage }, by: "AI Voice" }, now }).run();
+          after = () => runJobs(env, { keys: [key], now });
         }
         break;
       }
@@ -617,19 +625,22 @@ async function applyToCrm(ctx, { call, w, kept }, now) {
   const tag = w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
   await crm.insert({ id: "call_" + call.id, kind: "call", lead: lead.id, outcome: OUTCOMES[call.outcome] || "Call", note: (sim ? "[Simulation] " : "") + "AI call: " + (kept.summary.requirement || OUTCOMES[call.outcome] || ""), minutes: Math.ceil(call.seconds / 60), direction: call.direction === "inbound" ? "Incoming" : "Outgoing", agent: "AI · " + agent.name, loggedBy: "aivoice", voiceCall: call.id, created: call.started_at, ...tag }, now);
   let task = null;
-  if (follow) {
+  // Without a person there is no task yet. It is made when somebody is assigned.
+  const noOne = passed && !passed.person;
+  if (follow && !noOne) {
     task = { id: "task_" + call.id, kind: "task", title: (sim ? "[Simulation] " : "") + follow[0], due: follow[1], done: false, lead: lead.id, owner, voiceCall: call.id, created: now, updated: now, ...tag };
     await crm.insert(task, now);
   }
   if (call.outcome === "appointment" && slotAt)
     await s.insert("voice_appointments", { id: uid("vp"), workspace_id: w.id, call_id: call.id, lead_id: lead.id, task_id: task?.id, mode: call.mode, starts_at: slotAt, minutes: version?.config.appointment?.minutes || 30, created_at: now, updated_at: now });
-  if (follow) await ctx.notify(owner, { appointment: "Appointment requested", callback: "Callback requested", handoff: "Customer wants a person", qualified: "Qualified lead" }[call.outcome] || "Question to answer", lead.name + (kept.summary.requirement ? ": " + kept.summary.requirement : "") + (sim ? " (simulation)" : ""), "lead", lead.id, now);
+  if (passed && task) await s.run("UPDATE handovers SET task_id=? WHERE id=?", task.id, passed.id);
+  if (follow && !noOne) await ctx.notify(owner, { appointment: "Appointment requested", callback: "Callback requested", handoff: "Customer wants a person", qualified: "Qualified lead" }[call.outcome] || "Question to answer", lead.name + (kept.summary.requirement ? ": " + kept.summary.requirement : "") + (sim ? " (simulation)" : ""), "lead", lead.id, now, w.id);
   return after;
 }
-export function automate(ctx, trigger, record, previous, now) {
+export function automate(ctx, trigger, record, previous, now, by = "AI Voice", actorId = "") {
   const { crm, env } = ctx;
-  const later = (fn) => ({ run: fn });
-  return runAutomations({ trigger, record, previous, actorEmail: "AI Voice", now, find: crm.find, insert: (r) => later(() => crm.insert(r, now)), update: (r) => later(() => crm.update(r, now)), stmt: (q, ...a) => env.DB.prepare(q).bind(...a) }).catch((e) => console.error("Voice automation failed", e.message));
+  const later = (fn) => ({ run: async () => ({ meta: { changes: await fn() } }) });
+  return runAutomations({ trigger, record, previous, actorEmail: by, actorId, now, transaction: env.TRANSACTION, find: crm.find, insert: (r) => later(() => crm.insert(r, now)), update: (r) => later(() => crm.update(r, now)), stmt: (q, ...a) => env.DB.prepare(q).bind(...a) });
 }
 
 /** Adds a number to the do-not-call list, withdraws consent and stops waiting calls at once. */
@@ -715,10 +726,12 @@ export async function tick(env) {
   const failed = [], part = async (name, f) => { try { return await f(); } catch (e) { failed.push(name); console.error("Voice work failed", { part: name, code: e.code || "", name: e.name, message: e.message }); } };
   await part("finding due calls", () => scanDue(env, now));
   const results = (await part("the call queue", () => runQueue(env, { now, mode: env.MEDIA_AVAILABLE ? null : "simulation" }))) || [];
+  await part("background jobs", () => runJobs(env, { now }));
   await part("asking providers about open calls", () => reconcile(env, now));
+  await part("lead states", () => refreshLeads(ctx, { now }));
   await alive(ctx.s, { live: env.MEDIA_AVAILABLE, error: failed.join(", "), now });
   const due = await ctx.s.one("INSERT INTO maintenance(job,updated) VALUES('voice-retention',?) ON CONFLICT(job) DO UPDATE SET updated=excluded.updated WHERE maintenance.updated<? RETURNING job", now, now - 3600000);
-  if (due) await retention(env, now);
+  if (due) await part("clearing old data", async () => { await retention(env, now); await tidyJobs(env, now); });
   return results.length;
 }
 
