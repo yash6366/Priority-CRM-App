@@ -9,7 +9,7 @@ import { dayPart, hourUnclear, relativeTime, timeParts } from "./time.mjs";
 /** confirmed: plainly said. approximate: said with "about" or as a range. inferred: an AI suggestion, never written to
  *  the lead. verified: checked by a person. An unknown detail has no entry at all. */
 export const STATUSES = ["confirmed", "approximate", "inferred", "verified"];
-export const FIELDS = ["service", "city", "company", "email", "budget", "timeline", "notes"];
+export const FIELDS = ["service", "city", "company", "email", "budget", "timeline", "notes", "name", "phone"];
 
 const end = "(?![\\p{L}\\p{M}])", rx = (s) => new RegExp(s.normalize("NFC").replace(/[\u200b-\u200d]/g, ""), "iu");
 const howMuch = rx("ಎಷ್ಟು|how much|how many|कितन");
@@ -27,7 +27,7 @@ const rupees = rx("₹|\\brs\\b|\\brupees?\\b|ರೂಪಾಯಿ|ರೂ\\.|र�
 const otherMoney = rx("\\b(charged|paid|lost|turnover|revenue|sales|profit|salary|rent|loan|last (agency|time|year)|previous|competitor)\\b|ತಗೊಂಡ|ತೆಗೆದುಕೊಂಡ|ಕೊಟ್ಟಿದ್ದ|ಕೊಟ್ಟಿದೆ|ನಷ್ಟ|ಲಾಭ|ವ್ಯಾಪಾರ ಆಗ|ಸೇಲ್ಸ್|ಟರ್ನ್|ಸಂಬಳ|ಬಾಡಿಗೆ|ಸಾಲ|ಹಿಂದಿನ|किराया|तनख्वाह|मुनाफा|पिछल");
 const counts = rx("followers?|customers?|people|clients?|students?|members|orders|sq\\.? ?ft|square|years?|kilomet|\\bkm\\b|pin ?code|number|leads?|ಫಾಲೋವರ್|ಗ್ರಾಹಕ|ಕಸ್ಟಮರ್|ಜನ|ಮಕ್ಕಳು|ಅಡಿ|ಸ್ಕ್ವೇರ್|ವರ್ಷ|ಕಿಲೋ|ನಂಬರ್|ಲೀಡ್ಸ್|ಆರ್ಡರ್|लोग|ग्राहक|साल|नंबर");
 const limit = rx("more than|above|over|ಕ್ಕಿಂತ|ಗಿಂತ|ಜಾಸ್ತಿ|ಮೇಲೆ|से (ज्यादा|ज़्यादा)");
-const yes = rx(`^\\s*(yes|yeah|yep|correct|right|ಹೌದು|ಹೌದ್|ಹಾ${end}|ಹೂಂ|ಬೇಕು|ಸರಿ${end}|हाँ|हां|जी हाँ|जी हां|सही)`), no = rx("ಬೇಡ|ಇಲ್ಲ|ಅಲ್ಲ|\\bno\\b|\\bnot\\b|n't|नहीं|नही|मत");
+const yes = rx(`^\\s*(yes|yeah|yep|correct|right|ok${end}|okay|sure|ಕರೆಕ್ಟ್|ಓಕೆ|ಹೌದು|ಹೌದ್|ಹಾ${end}|ಹೂಂ|ಬೇಕು|ಸರಿ${end}|हाँ|हां|जी हाँ|जी हां|सही)`), no = rx("ಬೇಡ|ಇಲ್ಲ|ಅಲ್ಲ|\\bno\\b|\\bnot\\b|n't|नहीं|नही|मत");
 export const THINKING = rx("think about it|let me think|have to think|will decide|get back to you|let you know|ಯೋಚನೆ ಮಾಡ|ಯೋಚಿಸ|ಆಲೋಚನೆ|(ತಿಳಿಸ್ತ|ತಿಳಿಸುತ್ತ|ಹೇಳ್ತ|ಹೇಳುತ್ತ)(ೀನಿ|ೇನೆ|ೀವಿ|ೇವೆ)|ಡಿಸೈಡ್ ಮಾಡ್ತ|सोच(कर| कर|ूंगा|ूंगी|ना| के)|बताऊंगा|बताऊंगी|बता दूंगा");
 export const HOLDING = rx(`\\b(wait|hold on|hold)\\b|\\bone (minute|min|second|sec|moment)\\b|\\bjust a (minute|min|second|sec|moment)\\b|\\b\\d+ (minutes?|mins?|seconds?|secs?)\\b|ಒಂದ(ು|್) ?(ನಿಮಿಷ|ಸೆಕೆಂಡ್|ಕ್ಷಣ|ಮಿನಿಟ್|minute|second)|\\d+ ?(ನಿಮಿಷ|ಸೆಕೆಂಡ್|ಮಿನಿಟ್)|ಸ್ವಲ್ಪ (ಇರಿ|ತಡೆಯಿರಿ|ನಿಲ್ಲಿ|ವೇಟ್)|ವೇಟ್ ಮಾಡಿ|ತಡೀರಿ|ತಡೆಯಿರಿ|ಇರಿ${end}|ನಿಲ್ಲಿ|एक (मिनट|सेकंड)|रुक(िए|ो)|ठहर`);
 
@@ -104,6 +104,59 @@ export function budgetNow(turns) {
   return { values: last.values, value: written(last), status: last.approx ? "approximate" : "confirmed", turn: last.turn, excerpt: last.excerpt, source: last.source, previous: earlier.map((b) => ({ value: written(b), turn: b.turn })).slice(-5) };
 }
 
+/* ---- phone number and name: read by rule, shown to staff, never written over what the CRM holds ---- */
+const digitWords = new Map(Object.entries({ zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ಸೊನ್ನೆ: 0, ಝೀರೋ: 0, ಜೀರೋ: 0, ಜೀರೊ: 0, ಒಂದು: 1, ಎರಡು: 2, ಮೂರು: 3, ನಾಲ್ಕು: 4, ಐದು: 5, ಆರು: 6, ಏಳು: 7, ಎಂಟು: 8, ಒಂಬತ್ತು: 9, ವನ್: 1, ಒನ್: 1, ಟೂ: 2, ತ್ರೀ: 3, ಥ್ರೀ: 3, ಫೋರ್: 4, ಫೈವ್: 5, ಸಿಕ್ಸ್: 6, ಸೆವೆನ್: 7, ಸೆವನ್: 7, ಏಯ್ಟ್: 8, ಎಯ್ಟ್: 8, ನೈನ್: 9, शून्य: 0, ज़ीरो: 0, जीरो: 0, एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9 }).map(([k, v]) => [k.normalize("NFC"), String(v)]));
+const numberWord = rx("number|ನಂಬರ್|ಫೋನ್|ಮೊಬೈಲ್|whatsapp|ವಾಟ್ಸ್|नंबर");
+/** Digits said one after another, in figures or words. "Double nine" is 99. */
+function dialled(text) {
+  const words = plain(text).match(/[\p{L}\p{M}]+|\d+/gu) || [];
+  let best = "", now = "", times = 1;
+  for (const w of words) {
+    if (/^(double|ಡಬಲ್|डबल)$/.test(w)) { times = 2; continue; }
+    if (/^(triple|ಟ್ರಿಪಲ್)$/.test(w)) { times = 3; continue; }
+    const d = /^\d/.test(w) ? w : digitWords.get(w);
+    now = d === undefined ? "" : now + (times > 1 ? d[0].repeat(times - 1) : "") + d;
+    times = 1;
+    if (now.length > best.length) best = now;
+  }
+  return best.replace(/^(0|91)(?=[6-9]\d{9}$)/, "");
+}
+/** The number the customer gave last: { value, turn, … }, or { partial, turn } when digits are missing. */
+export function phoneNow(turns) {
+  let found = null, part = "";
+  for (const s of statements(turns)) {
+    const d = dialled(s.text), about = numberWord.test(plain(s.text)) || numberWord.test(plain(s.asked)) || part;
+    if (/^[6-9]\d{9}$/.test(d)) found = { value: d, turn: s.turn, excerpt: quote({ text: s.text }), source: "customer’s words", status: "confirmed", previous: found?.value && found.value !== d ? [{ value: found.value, turn: found.turn }] : [] }, part = "";
+    else if (about && d.length >= 4 && d.length < 13) {
+      const whole = part + d;
+      if (/^[6-9]\d{9}$/.test(whole)) found = { value: whole, turn: s.turn, excerpt: quote({ text: s.text }), source: "customer’s words, in parts", status: "confirmed", previous: [] }, part = "";
+      else found = { partial: true, turn: s.turn }, part = d.length < 10 ? d : "";
+    }
+  }
+  return found;
+}
+const named = [rx(`(?:ನನ್ನ|ನಮ್ಮ) ಹೆಸರು\\s+([\\p{L}\\p{M}. ]{2,40})`), rx("\\bmy name is\\s+([\\p{L}\\p{M}. ]{2,40})"), rx("मेरा नाम\\s+([\\p{L}\\p{M}. ]{2,40})")];
+const notName = rx(`^(ಅಂತ|ಅಂದ್ರೆ|ಇದೆ|ನಾನು|ನಮ್ಮ|ನನ್ನ|ಬೇಡ|ಏನು|ಯಾಕೆ|and|from|but|i|है|और|से|ಮತ್ತೆ|ಮಾತಾಡ|ಹೇಳ)`);
+/** The name the customer gave for themselves. */
+export function nameNow(turns) {
+  let found = null;
+  for (const s of statements(turns)) {
+    const m = named.map((r) => String(s.text).normalize("NFC").replace(/[\u200b-\u200d]/g, "").match(r)).find(Boolean);
+    if (!m || QUESTION.test(plain(s.text))) continue;
+    const words = m[1].replace(/\./g, " ").trim().split(/\s+/), stop = words.findIndex((w) => notName.test(w)), value = words.slice(0, stop < 0 ? 3 : Math.min(stop, 3)).join(" ");
+    if (value.length > 1) found = { value, turn: s.turn, excerpt: quote({ text: s.text }), source: "customer’s words", status: "confirmed", previous: found && found.value !== value ? [{ value: found.value, turn: found.turn }] : [] };
+  }
+  return found;
+}
+export const isYes = (text) => yes.test(plain(text)) && !no.test(plain(text));
+export const isNo = (text) => no.test(plain(text));
+/** The customer's turn that said yes when this value was read back to them, or null. It is read from the transcript alone. */
+export function agreedTurn(field, value, turns) {
+  const v = plain(value), n = numbers(v).filter((x) => x >= 100);
+  const holds_ = (asked) => (field === "phone" ? asked.replace(/\D/g, "").includes(v) : field === "budget" ? n.length > 0 && n.every((x) => numbers(asked).includes(x)) : field === "name" ? asked.includes(v) : ["service", "city", "company"].includes(field) && v.split(/,\s*/).every((part) => content(part).length && holds(content(part), asked)));
+  return statements(turns).findLast((s) => s.agreed && holds_(plain(s.agreed)))?.turn || null;
+}
+
 /** "Until what hour?" is not an approximate statement; "about" is. */
 const vague = (t) => hedges.test(t.replace(/ಗಂಟೆ ?ವರೆಗ[\p{L}\p{M}]*/gu, ""));
 /* ---- the other fields ---- */
@@ -167,6 +220,15 @@ export function examine(input, turns) {
   const facts = {}, refused = {};
   for (const [field, proposed] of Object.entries(input)) {
     if (!proposed || !FIELDS.includes(field)) continue;
+    // These two are read from the conversation by rule. A model's version is only compared with that.
+    if (field === "phone" || field === "name") {
+      const now = field === "phone" ? phoneNow(turns) : nameNow(turns);
+      if (now?.value === String(proposed).trim()) facts[field] = now;
+      else refused[field] = { value: String(proposed).trim(), reason: "The customer did not give this." };
+      continue;
+    }
+    // A model that has nothing to say sometimes says so in the field itself.
+    if (/^(un(specified|known|clear)|none|n\/?a|not (specified|stated|mentioned|provided|given|known|said)|null|-+)\b.{0,20}$/i.test(String(proposed).trim())) continue;
     const value = String(proposed).trim(), refuse = (reason, extra = {}) => (refused[field] = { value, reason, ...extra });
     if (field === "budget") {
       const now = budgetNow(turns), n = numbers(value).filter((x) => x >= 100);
@@ -178,12 +240,15 @@ export function examine(input, turns) {
         void values;
         // A range or a limit is never shortened to one exact figure.
         facts.budget = { ...rest, value: now.values.length > 1 ? now.value : asSaid || String(now.values[0]) };
-        if (facts.budget.value !== value) refuse("Part of it was not said.");
+        if (facts.budget.value !== value && facts.budget.value !== value.replace(/[,\s₹]/g, "")) refuse("Part of it was not said.");
       }
       continue;
     }
     if (field === "notes") {
       const note = noteOf(value, turns);
+      // Where the hearing itself was in doubt, the settled detail is the record; a note must not repeat the doubtful word.
+      const unsure = note.value && (turns[note.turn - 1].likely || []).some((l) => !plain(note.value).includes(plain(l.name)));
+      if (unsure) { refuse("It rests on words the recogniser was not sure of."); continue; }
       if (note.value) facts.notes = note;
       if (note.value !== value) refuse(note.reason || "Part of it was not said.");
       continue;
@@ -216,6 +281,9 @@ export function examine(input, turns) {
     facts[field] = { ...last, value: good.join(", ") };
     // The recogniser is known to hear "ads" as "cards" or "arts". A person decides; it is not put in the lead.
     if (field === "service" && misheard.test(good.join(", "))) Object.assign(facts[field], { status: "approximate", reason: "The speech recogniser often hears “ads” this way. Please check." });
+    // The sound of that sentence fitted another word about as well, and the customer has not settled which.
+    const doubt = (turns[facts[field].turn - 1].likely || []).find((l) => l.kind === { service: "service", city: "place" }[field]);
+    if (doubt && !facts[field].reason && facts[field].source !== "yes to a question") Object.assign(facts[field], { status: "approximate", reason: "The recogniser was not sure. It may have been “" + doubt.name + "”. Please check." });
     if (facts[field].value !== value) refuse(why.reason || "Part of it was not said.");
   }
   return { facts, refused };
@@ -256,8 +324,14 @@ export function refresh(talk) {
     (talk.changed ||= []).push({ field, value: f.value, turn: f.turn });
     delete known[field];
   }
+  for (const [field, now] of [["phone", phoneNow(talk.turns)], ["name", nameNow(talk.turns)]]) if (now?.value) remember(talk, { [field]: now });
+  // A read-back the customer answered with "no" is not a fact.
+  for (const d of talk.denied || []) {
+    const [field, ...v] = d.split(":"), value = v.join(":");
+    if (known[field]?.value === value && !agreedTurn(field, value, talk.turns)) delete known[field];
+  }
   const budget = budgetNow(talk.turns);
-  if (budget?.value) {
+  if (budget?.value && !(talk.denied || []).includes("budget:" + budget.value)) {
     const { values, ...fact } = budget;
     void values;
     remember(talk, { budget: fact });

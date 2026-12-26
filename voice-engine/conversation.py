@@ -23,8 +23,9 @@ SENTENCE = re.compile(r"(.+?[.!?।॥…]+[\"')\]]*)(\s+|$)", re.S)
 
 
 class TurnGate(FrameProcessor):
-    def __init__(self, requests, unavailable: str, ending, **kwargs):
+    def __init__(self, requests, unavailable: str, ending, stt=None, **kwargs):
         super().__init__(**kwargs)
+        self._stt = stt
         self._requests, self._unavailable, self._ending = requests, unavailable, ending
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
@@ -35,8 +36,12 @@ class TurnGate(FrameProcessor):
         last = messages[-1] if messages else {}
         if last.get("role") != "user":
             return await self.push_frame(frame, direction)
+        likely = list(getattr(self._stt, "likely", []))
+        if likely:
+            self._stt.likely.clear()
         try:
-            verdict = await self._requests.ask("turn", text=str(last.get("content", "")))
+            # What was heard is sent as it is. Terms that fit the sound go beside it, for the CRM to ask about.
+            verdict = await self._requests.ask("turn", text=str(last.get("content", "")), **({"likely": likely} if likely else {}))
         except TimeoutError:
             # Without the CRM's rules nothing may be answered or promised.
             verdict = {"say": self._unavailable, "end": True}

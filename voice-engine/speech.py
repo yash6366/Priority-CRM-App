@@ -6,6 +6,7 @@ only when the CRM sends one, which it does only after the owner has approved tha
 
 import asyncio
 import os
+import re
 import sys
 import threading
 from collections.abc import AsyncGenerator
@@ -24,7 +25,7 @@ from pipecat.utils.time import time_now_iso8601
 
 MODELS = Path(os.environ.get("ENGINE_MODELS", "models")).resolve()
 THREADS = int(os.environ.get("ENGINE_THREADS", "4"))
-_loaded, _lock = {}, threading.Lock()
+_loaded, _lock = {}, threading.RLock()  # Loading one model may load another that it needs.
 
 
 class NotReady(Exception):
@@ -53,6 +54,25 @@ def kannada_ears():
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = THREADS
     return onnx_asr.load_model("nemo-conformer-tdt", folder("stt-kn", "vocab.txt"), quantization="int8", sess_options=options, providers=["CPUExecutionProvider"])
+
+
+def listener():
+    from vocabulary import Vocabulary
+
+    return Vocabulary(shared("stt-kn", kannada_ears))
+
+
+# How the Kannada voice should say English words it otherwise gets wrong. Checked by listening back with the recogniser.
+SPOKEN = {"sure": "ಶೂರ್", "wrong": "ರಾಂಗ್", "callback": "ಕಾಲ್ ಬ್ಯಾಕ್", "call back": "ಕಾಲ್ ಬ್ಯಾಕ್", "ads": "ಆ್ಯಡ್ಸ್", "priority": "ಪ್ರಯಾರಿಟಿ", "agency": "ಏಜೆನ್ಸಿ"}
+
+
+def spoken_form(text: str, own: dict[str, str] | None = None) -> str:
+    """The text as the Kannada voice should read it. Only sound changes; the transcript keeps the original."""
+    says = {k.lower(): v for k, v in {**SPOKEN, **(own or {})}.items() if k and v}
+    names = "|".join(re.escape(k) for k in sorted(says, key=len, reverse=True))
+    text = re.sub(rf"(?<![A-Za-z])({names})(?![A-Za-z])", lambda m: says[m[1].lower()], text, flags=re.I)
+    # A phone number is read in two halves with a breath between them, digit by digit.
+    return re.sub(r"(?<!\d)(\d{5})[ -]?(\d{5})(?!\d)", lambda m: " ".join(m[1]) + ", " + " ".join(m[2]), text)
 
 
 def whisper_ears():
@@ -96,6 +116,7 @@ def warm() -> None:
             model = shared(LOCAL[(kind, name)][0], load)
             if kind == "stt":
                 model.recognize(np.zeros(16000, dtype=np.float32), sample_rate=16000)
+                shared("vocabulary", listener)
             else:
                 model.synthesize("ನಮಸ್ಕಾರ.", voice="male", seed=1)
 
@@ -106,6 +127,7 @@ class LocalSTT(SegmentedSTTService):
     def __init__(self, listen, language: Language, model: str):
         super().__init__(sample_rate=16000, settings=STTSettings(model=model, language=language))
         self._listen, self._language = listen, language
+        self.likely: list[dict] = []  # Business terms that fit the sound of this turn; taken by TurnGate.
 
     def can_generate_metrics(self) -> bool:
         return True
@@ -194,7 +216,21 @@ async def make_stt(p: dict, setup: dict):
     kind, c, code = p["type"], p.get("config", {}), setup["language"]
     if kind == "engine_kannada":
         model = await asyncio.to_thread(shared, "stt-kn", kannada_ears)
-        return LocalSTT(lambda x: (model.recognize(x, sample_rate=16000), None), Language.KN, "koyal-kn-120m")
+        words = [w for w in setup.get("vocabulary", []) if w.get("name") and w.get("say")]
+        ears = await asyncio.to_thread(shared, "vocabulary", listener) if words else None
+
+        def hear(samples):
+            if ears:
+                try:
+                    text, options = ears.suggest(samples, words)
+                    service.likely += options
+                    return text, None
+                except Exception:
+                    logger.exception("the vocabulary check failed; plain recognition is used")
+            return model.recognize(samples, sample_rate=16000), None
+
+        service = LocalSTT(hear, Language.KN, "koyal-kn-120m")
+        return service
     if kind == "engine_whisper":
         model = await asyncio.to_thread(shared, "whisper-small", whisper_ears)
         terms = ", ".join(setup.get("terms", []))[:400] or None
@@ -240,7 +276,7 @@ async def make_tts(p: dict, setup: dict):
         model = await asyncio.to_thread(shared, "tts-kn", kannada_voice)
 
         async def speak(text):
-            return await asyncio.to_thread(kannada_speech, model, text, c.get("voice") or "male", speed), model.sample_rate
+            return await asyncio.to_thread(kannada_speech, model, spoken_form(text, setup.get("pronounce")), c.get("voice") or "male", speed), model.sample_rate
 
         return SampleTTS(speak, "indic-tiny-tts-kannada", c.get("voice") or "male")
     if kind == "wav_server":

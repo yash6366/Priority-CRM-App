@@ -42,7 +42,7 @@ test("a customer who never mentions money: no invented detail reaches the lead, 
   assert.equal(await h.notes(), "");
   const lead = await h.customer();
   assert.deepEqual([lead.service, lead.city || "", lead.stage], ["General enquiry", "", "New"]);
-  assert.equal(d.facts.filter((f) => !f.suggested).length, 0);
+  assert.deepEqual(d.facts.filter((f) => !f.suggested).map((f) => [f.field, f.value, f.agreed]), [["name", "ಸುರೇಶ್", null]], "only what they really said, and not yet agreed");
   const guess = d.facts.find((f) => f.field === "budget");
   assert.deepEqual([guess.status, guess.suggested, guess.turn, guess.excerpt], ["inferred", true, null, ""], "the guess is kept apart, without a claim of proof");
   assert.doesNotMatch(JSON.stringify(d.session.summary), /10000|ten thousand|ಹತ್ತು ಸಾವಿರ|advance/i);

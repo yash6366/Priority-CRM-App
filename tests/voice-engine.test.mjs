@@ -134,7 +134,10 @@ test("an appointment asked for in Kannada letters is recorded, and never claimed
   assert.match(early.say, /ಯಾವ ದಿನ/);
   assert.match((await a.e.turn("ಸಂಜೆ 4 ಗಂಟೆ", "ಸರಿ, ಅಪಾಯಿಂಟ್ಮೆಂಟ್ request ಮಾಡ್ತೀನಿ.")).spoken, /ಯಾವ ದಿನ/, "the day is still missing");
   assert.equal((await tasksOf(s)).length, 0);
-  assert.match((await a.e.turn("ನಾಳೆ")).spoken, /request/);
+  assert.match((await a.e.turn("ನಾಳೆ")).spoken, /ನಾಳೆ ಸಂಜೆ 4 ಗಂಟೆ .*\?/, "the time is read back first");
+  assert.equal((await tasksOf(s)).length, 0);
+  assert.match((await a.e.ask("check", { text: "ಸರಿ, ನಿಮ್ಮ request register ಮಾಡಿದ್ದೇನೆ." })).say, /ನಾಳೆ ಸಂಜೆ 4/);
+  assert.match((await a.e.turn("ಹೌದು")).spoken, /request/);
   assert.equal((await a.e.turn("ಏನು ಬೇಡ", "ಸರಿ, ನಿಮ್ಮ request register ಮಾಡಿದ್ದೇನೆ.")).allowed, true, "now it is true");
   assert.equal((await a.e.ask("check", { text: "ನಿಮ್ಮ ಅಪಾಯಿಂಟ್\u200cಮೆಂಟ್ ಫಿಕ್ಸ್ ಆಗಿದೆ." })).ok, false, "only the team confirms");
   a.e.end();

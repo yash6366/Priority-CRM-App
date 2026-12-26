@@ -14,7 +14,8 @@ import { NOTICES, LANGUAGES, defaultAgentConfig } from "../app/voice-config.mjs"
 
 const refused = (r, pattern) => { assert.equal(r.code, 400, JSON.stringify(r.body)); assert.match(r.body.error, pattern); };
 /** The next 11:30 in India: inside calling hours and always within a day. */
-const soon = () => { const d = new Date(); d.setUTCHours(6, 0, 0, 0); if (d.getTime() < Date.now() + 600000) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); };
+// The agents rest on Sunday, so the next working day is used.
+const soon = () => { const d = new Date(); d.setUTCHours(6, 0, 0, 0); if (d.getTime() < Date.now() + 600000) d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); };
 const MIN = 60000;
 
 /** Simulated calling with one published agent. */

@@ -6,8 +6,9 @@
 //   3. answers come from the knowledge base; without a good match the agent says so and escalates
 //   4. an optional language model may only phrase replies, and its text is checked before it is spoken
 import { LANGUAGES, LINES, NOTICES } from "../../app/voice-config.mjs";
-import { dayPart, hourUnclear, spokenTime, timeParts } from "./time.mjs";
-import { HOLDING, QUESTION, THINKING, isAnswer, refresh, unclearBudget } from "./evidence.mjs";
+import { dayPart, hourUnclear, relativeTime, spokenTime, timeParts } from "./time.mjs";
+import { HOLDING, QUESTION, THINKING, isAnswer, isNo, isYes, refresh, unclearBudget } from "./evidence.mjs";
+import { check, likelyTerms, notNow, spokenWhen, unsureStop } from "./confirm.mjs";
 import { search, terms } from "./knowledge.mjs";
 
 // Speech recognition writes common English words in Kannada letters, so both spellings are listed.
@@ -153,18 +154,32 @@ export async function hear(s, text, now, { passages = [], llm = null } = {}) {
  * The rules that apply before a language model in the voice engine may answer. Records what was said and
  * returns {} to let the model reply, or fixed wording with an optional action. The caller speaks the wording.
  */
-export function decide(s, text, now) {
+export function decide(s, text, now, likely = []) {
   const said = plain(text).trim().slice(0, 1500);
   s.misses = 0;
   s.waiting = 0;
   s.engine = "model";
-  s.turns.push({ who: "customer", text: said, at: now });
+  const doubts = likelyTerms(likely);
+  s.turns.push({ who: "customer", text: said, at: now, ...(doubts.length ? { likely: doubts } : {}) });
   const last = (outcome, key, act, args = {}) => {
     s.outcome = outcome;
     s.ended = true;
     return { act, args, say: fill(line(s, key) + (outcome === "opted_out" ? "" : " " + line(s, "closing")), s.name, s.config), end: true };
   };
-  if (intents.stop.test(said)) return last("opted_out", "stop", "register_opt_out");
+  // The answer to "should we never call you again?". Any refusal of calls counts; only a clear "no, do call" does not.
+  if (s.stopping) {
+    s.stopping = false;
+    if (intents.stop.test(said) || isYes(said) || /ಬೇಡ|\b(don'?t|never|stop)\b|मत/i.test(said)) return last("opted_out", "stop", "register_opt_out");
+    if (isNo(said) || callMe.test(said)) s.review = (s.review || []).filter((r) => !r.startsWith("Possibly no more calls"));
+  }
+  const later = intents.stop.test(said) && notNow.test(said) && !/ಯಾವತ್ತೂ|ಇನ್ನು ಮುಂದೆ|\b(ever|again|never)\b|कभी/i.test(said);
+  if (intents.stop.test(said) && !later) return last("opted_out", "stop", "register_opt_out");
+  // "Don't call me now, call tomorrow" asks for a callback. Without another time it is not clear, so they are asked.
+  if ((later && !callMe.test(said) && !timeParts(said.replace(/ಇವತ್ತು|\btoday\b|आज/gi, " ")).day) || (!later && unsureStop(said))) {
+    s.stopping = true;
+    (s.review ||= []).push("Possibly no more calls wanted. Customer said: “" + said.slice(0, 160) + "”. Please check before calling.");
+    return { say: line(s, "stopAsk") || LINES.English.stopAsk };
+  }
   if (intents.human.test(said)) return tool(s, "transfer_human") ? last("handoff", "human", "request_human_transfer", { reason: said.slice(0, 200) }) : last("callback", "human", "create_followup_task", { about: "Customer asked for a person" });
   if (s.turns.filter((t) => t.who === "customer").length > s.config.limits.turns) return last(s.outcome || "incomplete", "passOn");
   if (intents.keen.test(said)) s.keen = true;
@@ -174,6 +189,14 @@ export function decide(s, text, now) {
   if (holding(said)) return (s.waiting = 3), { say: line(s, "hold") };
   // "I will think about it" settles nothing, and ends a request that had no time yet.
   if (THINKING.test(said) && !back) return (s.pending = null), {};
+  // The answer to "shall I request tomorrow at 11?". Only yes requests it.
+  if (s.pending?.read) {
+    const p = s.pending, when = p.read, changed = parts.day || parts.hour;
+    delete p.read;
+    if (isYes(said) && !changed) return (s.pending = null), { act: "request_appointment", args: { when: when.slice(-120) }, say: line(s, "book") };
+    if (isNo(said) && !changed) return delete p.day, delete p.hour, { say: line(s, "bookAsk") };
+    if (!changed) return (p.read = when), {};
+  }
   if (intents.refuse.test(said) && !parts.day && !parts.hour) {
     if (book || back) s.pending = null; // "No appointment, thanks."
     return {};
@@ -181,6 +204,8 @@ export function decide(s, text, now) {
   if (book || back) s.pending = { ...s.pending, kind: book ? "book" : s.pending?.kind || "callback", said: s.pending?.said ? s.pending.said + " / " + said : said };
   const p = s.pending;
   if (!p) {
+    const settled = check(s);
+    if (settled) return settled;
     // A bare amount is checked with the customer once instead of being taken for a budget.
     const n = unclearBudget(s.turns);
     if (!n || (s.asked ||= []).includes(n)) return {};
@@ -206,8 +231,11 @@ function arrange(s, p, said, parts, now) {
   const when = [said, words].find((x) => spokenTime(x, now, s.config.timezone));
   if (when && hourUnclear(when) && !p.unclear) return (p.unclear = true), { say: line(s, "amPm") };
   if (when && !hourUnclear(when)) {
+    const heard = spokenWhen(spokenTime(when, now, s.config.timezone), now, s.config.timezone, s.lang);
+    // The customer hears what was understood before an appointment is requested.
+    if (p.kind === "book" && heard && LINES[s.lang].whenAsk) return (p.read = when), (p.ask = line(s, "whenAsk").replace("{when}", () => heard)), { say: p.ask };
     s.pending = null;
-    return p.kind === "book" ? { act: "request_appointment", args: { when: when.slice(-120) }, say: line(s, "book") } : { act: "create_followup_task", args: { about: "Call back " + (s.lead.name || "customer"), when: when.slice(-120) }, say: line(s, "callbackOk") };
+    return p.kind === "book" ? { act: "request_appointment", args: { when: when.slice(-120) }, say: line(s, "book") } : { act: "create_followup_task", args: { about: "Call back " + (s.lead.name || "customer"), when: when.slice(-120) }, say: (heard && !relativeTime(when) ? heard[0].toUpperCase() + heard.slice(1) + ". " : "") + line(s, "callbackOk") };
   }
   // Asked twice without a usable answer: the request is still recorded, with the customer's own words.
   if ((p.asked = (p.asked || 0) + 1) > 2) return { ...unfinished(s), say: line(s, "callbackOk") };
@@ -228,7 +256,7 @@ export function unfinished(s) {
   const p = s.pending;
   s.pending = null;
   if (!(p?.said || p?.day || p?.hour)) return null;
-  return { act: "create_followup_task", args: { about: ((p.kind === "book" ? "Arrange an appointment" : "Call back") + ", no clear time given. Customer said: " + [...new Set([p.said, p.day, p.hour])].filter(Boolean).join(" / ")).slice(0, 160) } };
+  return { act: "create_followup_task", args: { about: ((p.kind === "book" ? "Arrange an appointment" : "Call back") + (p.read ? ", time not confirmed with the customer. Customer said: " : ", no clear time given. Customer said: ") + [...new Set([p.said, p.day, p.hour])].filter(Boolean).join(" / ")).slice(0, 160) } };
 }
 export const callMe = /\bcall me\b|(ಕರೆ|ಕಾಲ್|call|ಫೋನ್|phone) ಮಾಡಿ|(कॉल|फोन) कर/i;
 // What an agent may claim to have arranged or written down, in either spelling.

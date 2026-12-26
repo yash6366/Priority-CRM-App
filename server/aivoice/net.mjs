@@ -99,5 +99,7 @@ export function engineConfig(env = process.env) {
   if (u.href !== u.origin + "/" || !(u.protocol === "https:" || (u.protocol === "http:" && ["127.0.0.1", "localhost", "voice-engine"].includes(u.hostname))))
     throw Error("CRM_VOICE_ENGINE_URL must be a local address such as http://127.0.0.1:8765, or an HTTPS address.");
   if (token.length < 32) throw Error("CRM_VOICE_ENGINE_TOKEN must have at least 32 characters and match the voice engine.");
-  return { url: u.origin, token };
+  // The manager of the local AI answers only on its own computer, so it is offered only when the engine is there too.
+  const near = ["127.0.0.1", "localhost"].includes(u.hostname), service = near ? "http://127.0.0.1:" + ((env.VOICE_PORTS || "").split(",")[3] || "8764") : "";
+  return { url: u.origin, token, service };
 }

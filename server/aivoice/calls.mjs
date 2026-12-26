@@ -7,7 +7,7 @@ import { audioInfo } from "../agent.mjs";
 import { runAutomations } from "../automations.mjs";
 import { adapters, downloadRecording } from "./telephony.mjs";
 import { aiAdapters } from "./ai.mjs";
-import { FIELDS, examine, provable } from "./evidence.mjs";
+import { FIELDS, agreedTurn, examine, provable } from "./evidence.mjs";
 import * as engine from "./engine.mjs";
 import { DEFAULT_ZONE, LEGAL_HOURS, intersect, nextAllowed, nextOpen, period, startOfLocalDay } from "./time.mjs";
 import { digest, records, store, token, uid } from "./store.mjs";
@@ -525,12 +525,12 @@ export async function saveFacts(ctx, { w, conversation, lead, kept, now }) {
   const said = provable(kept.fields, turns);
   for (const [k, f] of Object.entries(said.kept)) facts[k] ||= { ...f, previous: [] };
   for (const [k, f] of Object.entries(said.refused)) if (!facts[k]) refused[k] ||= f;
-  const put = (field, f, suggested) => ctx.s.run("INSERT INTO voice_facts(id,workspace_id,conversation,lead_id,field,value,status,suggested,turn,excerpt,source,reason,previous,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (conversation,field,suggested) DO UPDATE SET value=excluded.value,status=excluded.status,turn=excluded.turn,excerpt=excluded.excerpt,source=excluded.source,reason=excluded.reason,previous=excluded.previous,updated_at=excluded.updated_at WHERE voice_facts.reviewed_at IS NULL",
-    uid("vf"), w.id, conversation, lead || null, field, String(f.value).slice(0, 400), suggested ? "inferred" : f.status, suggested, suggested ? null : f.turn, suggested ? "" : f.excerpt, suggested ? "AI model" : f.source, f.reason || "", JSON.stringify(f.previous || []), now, now);
+  const put = (field, f, suggested) => ctx.s.run("INSERT INTO voice_facts(id,workspace_id,conversation,lead_id,field,value,status,suggested,turn,excerpt,source,reason,previous,agreed_turn,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (conversation,field,suggested) DO UPDATE SET value=excluded.value,status=excluded.status,turn=excluded.turn,excerpt=excluded.excerpt,source=excluded.source,reason=excluded.reason,previous=excluded.previous,agreed_turn=excluded.agreed_turn,updated_at=excluded.updated_at WHERE voice_facts.reviewed_at IS NULL",
+    uid("vf"), w.id, conversation, lead || null, field, String(f.value).slice(0, 400), suggested ? "inferred" : f.status, suggested, suggested ? null : f.turn, suggested ? "" : f.excerpt, suggested ? "AI model" : f.source, f.reason || "", JSON.stringify(f.previous || []), suggested ? null : agreedTurn(field, f.value, turns), now, now);
   for (const [k, f] of Object.entries(facts)) await put(k, f, false);
   for (const [k, f] of Object.entries(refused)) if (FIELDS.includes(k) && f.value && facts[k]?.value !== f.value) await put(k, f, true);
 }
-export const factsOf = async (s, ws, conversation) => (await s.all("SELECT id,field,value,status,suggested,turn,excerpt,source,reason,previous,reviewed_by,reviewed_at,rejected FROM voice_facts WHERE conversation=? AND workspace_id=? ORDER BY suggested,turn,field", conversation, ws)).map((f) => ({ id: f.id, field: f.field, value: f.value, status: f.status, suggested: f.suggested, turn: f.turn, excerpt: f.excerpt, source: f.source, reason: f.reason, previous: f.previous, reviewedBy: f.reviewed_by, reviewedAt: f.reviewed_at, rejected: f.rejected }));
+export const factsOf = async (s, ws, conversation) => (await s.all("SELECT id,field,value,status,suggested,turn,excerpt,source,reason,previous,agreed_turn,reviewed_by,reviewed_at,rejected FROM voice_facts WHERE conversation=? AND workspace_id=? ORDER BY suggested,turn,field", conversation, ws)).map((f) => ({ id: f.id, field: f.field, value: f.value, status: f.status, suggested: f.suggested, turn: f.turn, excerpt: f.excerpt, source: f.source, reason: f.reason, previous: f.previous, agreed: f.agreed_turn, reviewedBy: f.reviewed_by, reviewedAt: f.reviewed_at, rejected: f.rejected }));
 
 /** Adds the outcome to the CRM. A simulation touches only demo leads; for real leads it stores a proposal. */
 async function applyToCrm(ctx, { call, w, kept }, now) {

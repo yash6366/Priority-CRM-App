@@ -135,6 +135,7 @@ export function Turns({ turns, note }) {
         <div key={i} className={"vturn " + (t.who === "agent" ? "agent" : t.who === "customer" ? "customer" : "")}>
           <small>{t.who === "agent" ? "AI agent" : t.who === "customer" ? "Customer" : "Recording"}</small>
           <p>{t.text || "(silence)"}</p>
+          {t.likely?.map((l) => <small key={l.name} className="muted">Heard “{l.heard}”. It may have been “{l.name}”.</small>)}
           {t.source && <small className="vsource">Source: {t.source}</small>}
         </div>
       ))}
@@ -156,7 +157,7 @@ export const Table = ({ head, children }) => (
   <div className="panel scroll vtable"><table><thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>
 );
 
-const DETAILS = { service: "Service", city: "City or area", company: "Business name", email: "Email", budget: "Budget", timeline: "Start", notes: "Notes" };
+export const DETAILS = { service: "Service", city: "City or area", company: "Business name", email: "Email", budget: "Budget", timeline: "Start", notes: "Notes", name: "Name", phone: "Phone number" };
 const STATUS = { confirmed: ["good", "Customer said"], approximate: ["warm", "Approximate"], inferred: ["off", "AI suggestion, not saved"], verified: ["good", "Checked"] };
 /** What the AI recorded, each with the customer's own words behind it. Suggestions without proof are kept apart. */
 export function Facts({ facts = [], reload }) {
@@ -164,12 +165,13 @@ export function Facts({ facts = [], reload }) {
   if (!facts?.length) return null;
   const review = (id, right) => run("fact_review", { id, right }, { say: (r) => (right ? (r.filled ? "Confirmed and added to the lead" : "Confirmed") : "Marked as wrong"), then: reload });
   const list = (items) => items.map((f) => {
-    const [tone, label] = f.rejected ? ["bad", "Wrong"] : STATUS[f.status];
+    const [tone, label] = f.rejected ? ["bad", "Wrong"] : f.agreed && f.status !== "verified" ? ["good", "Customer confirmed"] : STATUS[f.status];
     return (
       <div key={f.id} className="vfact">
         <div className="between"><span><small className="muted">{DETAILS[f.field]}</small><b>{f.value}</b></span><Pill tone={tone}>{label}</Pill></div>
         {f.excerpt ? <blockquote>“{f.excerpt}”<small>Line {f.turn} of the conversation, {f.source}</small></blockquote> : <small className="muted">{f.reason}</small>}
         {f.excerpt && f.reason && <small className="muted">{f.reason}</small>}
+        {f.agreed > 0 && <small className="muted">The agent read it back and the customer said yes, line {f.agreed}.</small>}
         {f.previous?.length > 0 && <small className="muted">Said earlier: {f.previous.map((p) => p.value).join(", ")}</small>}
         {f.reviewedAt ? <small className="muted">{f.reviewedBy}, {when(f.reviewedAt)}</small> : <div className="buttons"><button className="btn" aria-label={DETAILS[f.field] + " is right"} onClick={() => review(f.id, true)}>Right</button><button className="btn" aria-label={DETAILS[f.field] + " is wrong"} onClick={() => review(f.id, false)}>Wrong</button></div>}
       </div>

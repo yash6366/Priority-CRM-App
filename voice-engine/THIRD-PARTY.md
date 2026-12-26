@@ -10,6 +10,8 @@ Nothing from the evaluated repositories was copied into this project. Pipecat is
 | fastapi, onnxruntime, onnx-asr, faster-whisper, ctranslate2 | MIT |
 | numpy, websockets, soundfile, av | BSD-3-Clause (numpy lists further permissive licences) |
 | num2words | LGPL, used unmodified as an installed package |
+| certifi, tqdm | MPL-2.0 (tqdm also MIT), used unmodified |
+| sarvamai | States no licence in its package data. Used only when Sarvam is chosen; check before passing the worker on |
 
 The `av` and `soundfile` packages contain compiled FFmpeg and libsndfile libraries, which have their own LGPL terms. Review these before giving the worker, or a container image of it, to a client.
 
@@ -32,4 +34,4 @@ The `av` and `soundfile` packages contain compiled FFmpeg and libsndfile librari
 
 Credit for both: indic-tiny-tts-kannada by sulabhkatiyar; AI4Bharat Rasa; SYSPIN corpus, Indian Institute of Science, Bangalore. The engine makes the female voice louder and faster than the original.
 
-llama.cpp (MIT) runs the language model and the search model and is installed separately.
+llama.cpp (MIT) runs the language model and the search model and is installed separately. Its download contains the OpenMP licence but not its own MIT text; add that before passing the program on.

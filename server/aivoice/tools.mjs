@@ -11,7 +11,7 @@ import { automate, suppress } from "./calls.mjs";
 import { search } from "./knowledge.mjs";
 import { spokenTime } from "./time.mjs";
 import { content, figuresHeard, heardWord, listen, plain } from "./facts.mjs";
-import { QUESTION, THINKING, examine, refresh, remember, saidOrAgreed, statements, timeEvidence } from "./evidence.mjs";
+import { QUESTION, THINKING, agreedTurn, examine, refresh, remember, saidOrAgreed, statements, timeEvidence } from "./evidence.mjs";
 import { digest, uid } from "./store.mjs";
 import { CLOSE, MIN_SCORE } from "./vectors.mjs";
 import * as engine from "./engine.mjs";
@@ -82,7 +82,7 @@ const tools = {
       // Judged on the newest copy of the lead: a colleague may have filled the field in meanwhile. Only an empty field
       // is filled. A value this conversation wrote itself may follow the customer's correction.
       const fill = (lead) => Object.fromEntries(text.filter(([k, v]) => !talk.facts[k].reason && ["service", "city", "company"].includes(k) && agent.config.fields.includes(k) && lead[k] !== v && (!String(lead[k] || "").trim() || lead[k] === wrote[k] || (k === "service" && lead[k] === "General enquiry"))));
-      const about = (k) => (talk.facts[k].status === "approximate" ? " (approximate)" : "");
+      const about = (k) => (talk.facts[k].status === "approximate" ? " (approximate)" : "") + (talk.facts[k].reason ? " (please check)" : k === "budget" && !agreedTurn(k, talk.facts[k].value, talk.turns) ? " (not yet confirmed by the customer)" : "");
       const done = await write(t, async () => {
         const done = await edit(t, fill);
         if (done) for (const [k, v] of text) if (done.next[k] === v && done.previous[k] !== v) wrote[k] = v;

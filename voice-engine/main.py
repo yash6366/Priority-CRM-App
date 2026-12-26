@@ -7,6 +7,7 @@ import asyncio
 import hmac
 import json
 import os
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
@@ -15,7 +16,10 @@ from loguru import logger
 import session
 import speech
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+# What people say and what the agent is told are personal: they are written nowhere. Finer levels would include them.
+logger.remove()
+logger.add(sys.stderr, level="INFO", backtrace=False, diagnose=False)
 TOKEN = os.environ.get("ENGINE_TOKEN", "")
 LIMIT = int(os.environ.get("ENGINE_SESSIONS", "1"))
 if len(TOKEN) < 32:
@@ -57,7 +61,7 @@ async def talk(ws: WebSocket):
         await ws.accept()
         try:
             setup = json.loads(await asyncio.wait_for(ws.receive_text(), 10))
-            services = await speech.build(setup)
+            services = await asyncio.wait_for(speech.build(setup), 60)
         except WebSocketDisconnect:
             return
         except Exception as e:

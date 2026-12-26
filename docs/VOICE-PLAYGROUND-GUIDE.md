@@ -32,6 +32,15 @@ You can interrupt at any time. **Stop** ends the conversation.
 
 Click a test under **Earlier tests** for the text, summary, actions, delays and usage. Write down what was misheard, what sounded unnatural and whether it cut you off, then **Save test**. Unsaved tests are deleted after a day. The sound itself is never kept.
 
+## Report as a Kannada speaker
+
+1. Open **Native Speakers** and choose a situation from the list.
+2. Talk to Kavya in the Playground in Chrome or Edge. Press Stop at the end.
+3. In the review, choose **Report on this conversation**.
+4. Correct each line to what you really said. Mark the saved details and give your marks. Save.
+
+Say honestly who spoke: recordings and computer voices are counted apart. To keep results of the demo after it stops, start it with `DEMO_DATA` set to a folder, for example `.dev-data/people`. **Download results** saves a table.
+
 ## Kavya's first test
 
 Say these in your own words, with a fictional customer selected:

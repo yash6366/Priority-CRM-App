@@ -3,6 +3,7 @@
 // A model may translate, shorten or guess. Only what can be traced to the customer's own words is kept: amounts and
 // times by value, names and services by sound, because speech recognition writes English words in Indian scripts.
 // A fact that cannot be traced is left out. A missing detail can be asked for; an invented one misleads the team.
+import { VOCABULARY } from "../../app/voice-vocabulary.mjs";
 export const plain = (s) => String(s).normalize("NFC").replace(/[\u200b-\u200d]/g, "").toLowerCase().replace(/[\u0966-\u096f\u0ce6-\u0cef]/g, (c) => String((c.charCodeAt(0) & 0x7f) - 0x66)).replace(/(\d),(?=\d)/g, "$1");
 const wordsOf = (s) => plain(s).match(/[\p{L}\p{M}]+|\d+(?:\.\d+)?/gu) || [];
 
@@ -95,7 +96,10 @@ export function heardWord(word, text, sure = false) {
   if (size === 2) return !sure && text.list.some((w) => sound(w).startsWith(s) && sound(w).length <= s.length + 2 && alike(word, w));
   return text.sounds.some((x) => x.startsWith(s) || (x.length > 3 && s.startsWith(x))) || (size > 3 && text.joined.includes(s));
 }
-export const listen = (lines) => {
+/** Listed places in Kannada letters, with their English names: spelling alone does not tell that ಕೆಂಗೇರಿ is Kengeri. */
+const places = VOCABULARY.filter((v) => v.kind === "place").map((v) => [new RegExp("(?<![\\p{L}\\p{M}])(" + v.say.map((x) => plain(x)).join("|") + ")", "u"), v.name]);
+export const listen = (given) => {
+  const lines = given.flatMap((x) => { const p = plain(x), named = places.filter(([r]) => r.test(p)).map(([, n]) => n); return named.length ? [x, named.join(" ")] : [x]; });
   const all = lines.join("\n"), list = wordsOf(all), sounds = list.map(sound).filter((x) => x.length > 1);
   return { plain: plain(all), list, sounds, joined: once(list.map(sound).join("")), numbers: new Set(lines.flatMap(numbers)) };
 };

@@ -1,5 +1,7 @@
 # AI independence report
 
+> **Update, later on 26 December 2026:** word check, confirmations, service control and new measurements are in [VOICE-OPERATIONAL-READINESS-REPORT.md](VOICE-OPERATIONAL-READINESS-REPORT.md). Current score: 77%, verified local AI 76%.
+
 26 December 2026, commit `d9d699c`.
 
 **For Kannada, the voice engine runs without Sarvam AI, OpenAI, ElevenLabs, CallQuants, Gemini or any other outside AI service. This was verified with outside connections blocked.** English and Hindi agents, and knowledge search by meaning, are not independent yet because no local model is installed for them.

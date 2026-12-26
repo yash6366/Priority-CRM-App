@@ -3,6 +3,7 @@ import { Mic, Square, Trash2 } from "lucide-react";
 import { useCRM } from "../ui";
 import { AI_KINDS, SESSION_STATES } from "../../voice-config.mjs";
 import { converse, microphonePermission, openMicrophone } from "../../microphone.mjs";
+import { TestReport } from "./people";
 import { Area, Facts, Loaded, Pick, Pill, Tick, Turns, length, money, plural, useDo, useLoad, useVoice, when } from "./kit";
 
 const TONES = { listening: "good", speaking: "good", processing: "warm", connecting: "warm", interrupted: "warm", reconnecting: "warm", failed: "bad", ended: "off", off: "off" };
@@ -102,7 +103,7 @@ const PARTS = { endpointing_wait: "Waiting for a pause", turn_detection: "Decidi
 const Delay = ({ parts, total }) => <div><h3>Last reply: {seconds(total)}</h3><dl className="vfacts">{(parts || []).filter((p) => p.ms > 5).map((p) => <div key={p.key}><dt>{PARTS[p.key] || p.key.replaceAll("_", " ")}</dt><dd>{seconds(p.ms)}</dd></div>)}</dl></div>;
 
 function Review({ id, close, reload }) {
-  const from = useLoad("session_get", { id }), run = useDo(), { allowed } = useVoice(), [note, setNote] = useState(null);
+  const from = useLoad("session_get", { id }), run = useDo(), { allowed } = useVoice(), [note, setNote] = useState(null), [report, setReport] = useState(false);
   return (
     <section className="panel pad"><div className="between"><h2>Review</h2><button className="btn" onClick={close}>Close</button></div>
       <Loaded from={from}>{(d) => {
@@ -115,6 +116,7 @@ function Review({ id, close, reload }) {
           {d.actions.length > 0 && <div className="vbox"><h4>CRM actions</h4>{d.actions.map((a, i) => <div key={i} className="between"><span>{action(a.name)}</span><Pill tone={a.ok ? "good" : "warm"}>{a.ok ? "Done" : "Refused"}</Pill></div>)}</div>}
           {allowed("billing") && d.usage.length > 0 && <div className="vbox"><h4>Usage</h4>{d.usage.map((u) => <div key={u.kind} className="between"><span>{u.name}</span><span>{u.kind === "stt" ? u.seconds + " s heard" : u.kind === "tts" ? u.characters + " characters" : u.tokensIn + " + " + u.tokensOut + " tokens"}{u.source === "estimate" ? " · about " + money(u.costMinor) : " · no provider charge"}</span></div>)}</div>}
           {v.turns?.length > 0 && <Turns turns={v.turns} />}
+          {report ? <TestReport session={v} facts={d.facts} close={() => { setReport(false); from.reload(); reload(); }} /> : ["ended", "failed"].includes(v.status) && v.turns?.length > 0 && <div className="notice"><div><b>Did you speak in this conversation?</b><p>Report what you really said and how it sounded. It takes about three minutes.</p><button className="primary" onClick={() => setReport(true)}>Report on this conversation</button></div></div>}
           <Area name="Notes on this test" value={note ?? v.note ?? ""} set={setNote} max={1000} hint="What was misheard, what sounded unnatural, whether it cut you off." />
           <div className="buttons"><button className="primary" onClick={() => run("session_save", { id, note: note ?? v.note ?? "" }, { say: "Test saved", then: () => { from.reload(); reload(); } })}>{v.saved ? "Update notes" : "Save test"}</button><button className="btn" onClick={() => run("session_delete", { id }, { say: "Test deleted", then: () => { close(); reload(); } })}><Trash2 size={15} />Delete</button></div>
         </div>;

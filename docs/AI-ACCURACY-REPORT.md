@@ -1,5 +1,7 @@
 # AI accuracy and CRM data integrity: implementation report
 
+> **Update, later on 26 December 2026:** word check, confirmations, service control and new measurements are in [VOICE-OPERATIONAL-READINESS-REPORT.md](VOICE-OPERATIONAL-READINESS-REPORT.md). Current score: 77%, verified local AI 76%.
+
 26 December 2026. Follows [LOCAL-VOICE-ENGINE-AUDIT.md](LOCAL-VOICE-ENGINE-AUDIT.md). Fictional data on this computer only: no real call, no paid service, no production database, nothing deployed. Live calling stays off.
 
 ## Result

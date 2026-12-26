@@ -1,6 +1,7 @@
 """Runs one conversation from start message to clean shutdown."""
 
 import asyncio
+import re
 import time
 
 from fastapi import WebSocket
@@ -45,6 +46,47 @@ from pipecat.workers.runner import WorkerRunner
 # Seconds of silence that end a turn when the sentence sounds unfinished. The turn model was not trained on
 # Kannada and rarely recognises a finished sentence, so this usually decides. Shorter cuts people off mid-thought.
 PATIENCE = 0.9
+
+# The wait when the recogniser wrote a finished sentence.
+SHORT = 0.5
+UNFINISHED = re.compile(r"(ಮತ್ತೆ|ಮತ್ತು|ಆಮೇಲೆ|ಅಂದ್ರೆ|ಅಂದರೆ|ಆದ್ರೆ|ಆದರೆ|ಅಥವಾ|ಯಾಕಂದ್ರೆ|ಏನಂದ್ರೆ|\b(and|but|or|so|because|the|my|for))\W*$", re.I)
+
+
+def finished(text: str) -> bool:
+    text = text.strip()
+    return text.endswith((".", "?", "!")) and not UNFINISHED.search(text)
+
+
+class PatientStop(TurnAnalyzerUserTurnStopStrategy):
+    """Ends a turn after PATIENCE seconds of silence, or SHORT once the words form a finished sentence."""
+
+    _early: asyncio.Task | None = None
+
+    async def _drop(self):
+        if self._early:
+            task, self._early = self._early, None
+            await self.task_manager.cancel_task(task)
+
+    async def _discard_pending_end_of_turn(self):
+        await self._drop()
+        await super()._discard_pending_end_of_turn()
+
+    async def _handle_vad_user_stopped_speaking(self, frame):
+        self._silent = time.monotonic() - frame.stop_secs
+        await super()._handle_vad_user_stopped_speaking(frame)
+
+    async def _handle_transcription(self, frame):
+        await super()._handle_transcription(frame)
+        if self._vad_stopped and not self._vad_user_speaking and not self._turn_complete and self._text and frame.finalized and finished(frame.text) and not self._early:
+            self._early = self.task_manager.create_task(self._soon(max(0.0, self._silent + SHORT - time.monotonic())), f"{self}::early")
+
+    async def _soon(self, wait: float):
+        await asyncio.sleep(wait)
+        self._early = None
+        if not self._vad_user_speaking and self._text:
+            self._turn_complete = True
+            await self._maybe_report_user_turn_stopped()
+
 
 NAMES = {"stt": "Speech recognition", "llm": "The language model", "tts": "Speech output", "engine": "The voice engine"}
 
@@ -152,7 +194,7 @@ async def run(websocket: WebSocket, setup: dict, services) -> str:
 
     context = LLMContext(messages=[], tools=ToolsSchema(standard_tools=[tool(t) for t in setup.get("tools", [])]))
     vad = SileroVADAnalyzer(params=VADParams(**setup.get("vad", {})))
-    user, assistant = LLMContextAggregatorPair(context, user_params=LLMUserAggregatorParams(vad_analyzer=vad, user_turn_strategies=UserTurnStrategies(stop=[TurnAnalyzerUserTurnStopStrategy(turn_analyzer=LocalSmartTurnAnalyzerV3(params=SmartTurnParams(stop_secs=PATIENCE)))]), user_idle_timeout=float(setup["limits"].get("silence", 0))))
+    user, assistant = LLMContextAggregatorPair(context, user_params=LLMUserAggregatorParams(vad_analyzer=vad, user_turn_strategies=UserTurnStrategies(stop=[PatientStop(turn_analyzer=LocalSmartTurnAnalyzerV3(params=SmartTurnParams(stop_secs=PATIENCE)))]), user_idle_timeout=float(setup["limits"].get("silence", 0))))
     reporter, latency = Reporter(send), UserBotLatencyObserver()
 
     @latency.event_handler("on_latency_breakdown")
@@ -192,16 +234,28 @@ async def run(websocket: WebSocket, setup: dict, services) -> str:
         nonlocal reason
         reason = why
 
-    pipeline = Pipeline([transport.input(), stt, user, TurnGate(requests, setup["unavailable"], ending), llm, ReplyGuard(requests), tts, transport.output(), assistant])
+    pipeline = Pipeline([transport.input(), stt, user, TurnGate(requests, setup["unavailable"], ending, stt), llm, ReplyGuard(requests), tts, transport.output(), assistant])
     worker = PipelineWorker(pipeline, params=PipelineParams(audio_in_sample_rate=RATE_IN, audio_out_sample_rate=RATE_OUT), observers=[reporter, latency], enable_rtvi=False, idle_timeout_secs=None)
     runner = WorkerRunner(handle_sigint=False)
     await runner.add_workers(worker)
+
+    ahead: list[asyncio.Task] = []
 
     @transport.event_handler("on_client_connected")
     async def connected(_t, _ws):
         ready.set()
         await send({"type": "state", "state": "listening", "setupMs": round((time.monotonic() - began) * 1000)})
         await worker.queue_frame(TTSSpeakFrame(setup["greeting"]))
+        # The model reads its instructions and tools while the greeting plays, also waking a sleeping graphics card.
+        # Only on the company's own server, where reading costs nothing.
+        if setup["providers"]["llm"]["type"] in ("own_model", "ollama"):
+            ahead.append(asyncio.create_task(read_ahead()))
+
+    async def read_ahead():
+        try:
+            await llm.run_inference(LLMContext(messages=[{"role": "user", "content": "."}], tools=context.tools), max_tokens=1)
+        except Exception as e:
+            logger.info("could not read ahead: {}", type(e).__name__)
 
     @transport.event_handler("on_client_disconnected")
     async def disconnected(_t, _ws):
@@ -218,6 +272,8 @@ async def run(websocket: WebSocket, setup: dict, services) -> str:
     try:
         await runner.run()
     finally:
+        for t in ahead:
+            t.cancel()
         requests.close()
         logger.info("session finished: {} after {:.1f}s usage={}", reason, time.monotonic() - began, reporter.usage)
     return reason

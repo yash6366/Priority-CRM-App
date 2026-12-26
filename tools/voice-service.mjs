@@ -4,17 +4,21 @@
 //   node --env-file=<file> tools/voice-service.mjs start            check, start everything and keep it running
 //   node --env-file=<file> tools/voice-service.mjs status           what is running now
 //   node --env-file=<file> tools/voice-service.mjs restart <name>   restart one part: llm, embed or speech
-//   node --env-file=<file> tools/voice-service.mjs stop
+//   node --env-file=<file> tools/voice-service.mjs log [name]        what happened, or the end of one part's own log
+//   node --env-file=<file> tools/voice-service.mjs off | on         stop or start the models, keeping this manager running
+//   node --env-file=<file> tools/voice-service.mjs stop             stop everything, including this manager
 //
 // Settings: CRM_VOICE_ENGINE_TOKEN and VOICE_MODEL_KEY (secrets, required to start), VOICE_MODELS (folder of the
 // model files), VOICE_LLAMA (llama-server program), VOICE_PYTHON (Python with the engine's packages),
 // VOICE_PORTS (speech,llm,embed,service; default 8765,8080,8081,8764), VOICE_GPU_LAYERS (default 99; 0 uses no GPU).
 // Nothing is downloaded here. Programs listen on 127.0.0.1 only, and secrets are never put on a command line.
 import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { join, resolve } from "node:path";
+import { createServer as createSocket } from "node:net";
+import { freemem, totalmem } from "node:os";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const home = fileURLToPath(new URL("../voice-engine/", import.meta.url)), win = process.platform === "win32";
@@ -61,13 +65,14 @@ const explain = (report) => Object.entries(report).filter(([, r]) => !r.ok).map(
  * `warm` runs once after every start: a model answers its health check long before its first real answer is quick.
  */
 export function keeper({ name, start, healthy, warm = async () => {}, log = () => {}, every = 5000, startup = 120000, misses = 3, limit = 6, delays = [1000, 2000, 5000, 15000, 30000, 60000] }) {
-  const s = { name, state: "starting", restarts: 0, since: Date.now(), note: "" };
+  const s = { name, state: "starting", restarts: 0, since: Date.now(), note: "", startSeconds: null };
   let child = null, timer = null, stopped = false, fails = 0, deaths = [];
   const set = (state, note = "") => { if (s.state !== state) log(name + ": " + state + (note ? " (" + note + ")" : "")); Object.assign(s, { state, note, since: s.state === state ? s.since : Date.now() }); };
   const run = () => {
     if (stopped) return;
     fails = 0;
     const began = Date.now(), mine = (child = start());
+    s.startSeconds = null;
     let gone = false, warmed = false;
     const died = (why) => {
       if (gone) return;
@@ -89,7 +94,11 @@ export function keeper({ name, start, healthy, warm = async () => {}, log = () =
       if (stopped || gone) return;
       const ok = await healthy().then(async (x) => { if (x && !warmed) { await warm(); warmed = true; } return x; }).catch(() => false);
       if (stopped || gone) return;
-      if (ok) fails = 0, set("ready");
+      if (ok) {
+        fails = 0;
+        s.startSeconds ??= Math.round((Date.now() - began) / 100) / 10;
+        set("ready", s.state === "ready" ? s.note : "answered its first real request after " + s.startSeconds + " s");
+      }
       else if (s.state === "ready" || Date.now() - began > startup) {
         if (++fails >= misses) { log(name + ": not answering, stopping it"); mine.kill("SIGKILL"); return; }
       }
@@ -105,6 +114,24 @@ export function keeper({ name, start, healthy, warm = async () => {}, log = () =
   };
 }
 
+const run = (file, args) => new Promise((ok) => execFile(file, args, { windowsHide: true, timeout: 15000, maxBuffer: 8e6 }, (e, out) => ok(e ? "" : String(out))));
+/** Is this port free on this computer? */
+export const portFree = (port) => new Promise((ok) => { const s = createSocket(); s.once("error", () => ok(false)); s.listen(port, "127.0.0.1", () => s.close(() => ok(true))); });
+/** Memory and processor use of each program with its children, the graphics card, and this computer. */
+export async function resources(pids) {
+  const [table, gpu] = await Promise.all([
+    win ? run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId),$($_.ParentProcessId),$($_.WorkingSetSize),$($_.KernelModeTime + $_.UserModeTime)\" }"]) : run("ps", ["-eo", "pid=,ppid=,rss=,times="]),
+    run("nvidia-smi", ["--query-gpu=memory.used,memory.total,utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"]),
+  ]);
+  const rows = table.split(/\r?\n/).map((l) => l.trim().split(win ? "," : /\s+/).map(Number)).filter((r) => r.length === 4 && r[0]);
+  const family = (pid) => { const all = [pid]; for (let i = 0; i < all.length; i++) for (const r of rows) if (r[1] === all[i] && !all.includes(r[0])) all.push(r[0]); return rows.filter((r) => all.includes(r[0])); };
+  const [used, total, busy, heat] = gpu.trim().split("\n")[0].split(",").map(Number);
+  return {
+    at: Date.now(), memory: { free: freemem(), total: totalmem() }, gpu: total ? { used, total, busy, heat } : null,
+    parts: Object.fromEntries(Object.entries(pids).filter(([, p]) => p).map(([k, p]) => { const f = family(p); return [k, { memory: f.reduce((n, r) => n + r[2] * (win ? 1 : 1024), 0), seconds: Math.round(f.reduce((n, r) => n + (win ? r[3] / 1e7 : r[3]), 0)) }]; })),
+  };
+}
+
 async function start(c) {
   const wrong = [];
   if (c.token.length < 32) wrong.push("Set CRM_VOICE_ENGINE_TOKEN to the same secret of at least 32 characters as the CRM.");
@@ -114,8 +141,6 @@ async function start(c) {
   if (!existsSync(c.models)) wrong.push("The model folder does not exist: " + c.models + ". Set VOICE_MODELS or download the models with voice-engine/fetch_models.py.");
   if (wrong.length) throw Error(wrong.join("\n"));
   console.log("Checking model files in " + c.models);
-  const report = await verify(c.models), bad = explain(report);
-  for (const x of bad) console.error("Problem: " + x);
   mkdirSync(c.logs, { recursive: true });
   const bearer = { Authorization: "Bearer " + c.key }, get = async (port, path, headers) => { const r = await fetch("http://127.0.0.1:" + port + path, { headers, signal: AbortSignal.timeout(4000) }); return r.ok && (await r.json()); };
   const ask = async (port, path, body) => { const r = await fetch("http://127.0.0.1:" + port + path, { method: "POST", headers: { ...bearer, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(90000) }); if (!r.ok) throw Error("HTTP " + r.status); await r.arrayBuffer(); };
@@ -130,38 +155,97 @@ async function start(c) {
     return child;
   };
   const file = (name) => join(c.models, name, Object.keys(manifest[name].files).find((f) => f.endsWith(".gguf")));
-  const log = (x) => console.log(new Date().toISOString().slice(0, 19) + " " + x);
+  // What happened, in order. Only states of programs: no conversation, name or secret is ever written here.
+  const events = [], diary = join(c.logs, "service.log");
+  const log = (x) => { events.push({ at: Date.now(), text: x }); if (events.length > 200) events.shift(); const l = new Date().toISOString().slice(0, 19) + " " + x; console.log(l); try { appendFileSync(diary, l + "\n"); } catch { /* The disk may be full; the service goes on. */ } };
   const parts = {
-    llm: { start: launch("llm", c.llama, ["-m", file("llm"), "--host", "127.0.0.1", "--port", String(c.ports.llm), "--reasoning", "off", "-ngl", c.gpu, "-c", "8192", "-np", "1"], { LLAMA_API_KEY: c.key }), healthy: () => get(c.ports.llm, "/health", bearer), warm: async () => { for (const n of [80, 20, 1]) await talk(n); } },
+    // Three slots: the conversation, choosing facts and taking notes each keep what they have already read.
+    llm: { start: launch("llm", c.llama, ["-m", file("llm"), "--host", "127.0.0.1", "--port", String(c.ports.llm), "--reasoning", "off", "-ngl", c.gpu, "-c", "24576", "-np", "3"], { LLAMA_API_KEY: c.key }), healthy: () => get(c.ports.llm, "/health", bearer), warm: async () => { for (const n of [80, 20, 1]) await talk(n); } },
     embed: { start: launch("embed", c.llama, ["-m", file("embed"), "--embeddings", "--pooling", "cls", "--host", "127.0.0.1", "--port", String(c.ports.embed), "-ngl", c.gpu, "-c", "8192", "-b", "8192", "-ub", "8192", "-np", "1"], { LLAMA_API_KEY: c.key }), healthy: () => get(c.ports.embed, "/health", bearer), warm: () => ask(c.ports.embed, "/v1/embeddings", { model: "bge-m3", input: ["ನಮಸ್ಕಾರ", "The office is open. ".repeat(40)] }) },
     speech: { start: launch("speech", c.python, ["-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", String(c.ports.speech)], { ENGINE_TOKEN: c.token, ENGINE_MODELS: c.models, PYTHONUTF8: "1", NO_COLOR: "1", HF_HUB_OFFLINE: "1" }), healthy: async () => (await get(c.ports.speech, "/health", { Authorization: "Bearer " + c.token })).ok },
   };
-  const running = {}, off = {};
-  for (const [name, p] of Object.entries(parts)) {
-    const missing = NEEDS[name].filter((m) => !report[m].ok);
-    // A part whose files are missing or damaged is left off; the others still run.
-    if (missing.length) off[name] = { name, state: "failed", note: "Its model files are missing or damaged: " + missing.join(", "), restarts: 0, pid: null };
-    else running[name] = keeper({ name, ...p, log });
-  }
-  const status = () => ({ models: Object.fromEntries(Object.entries(report).map(([k, r]) => [k, { ok: r.ok, revision: r.revision, problems: r.problems.slice(0, 3) }])), parts: [...Object.values(running).map((k) => k.status()), ...Object.values(off)] });
-  const stop = async () => { server.close(); await Promise.all(Object.values(running).map((k) => k.stop())); process.exit(0); };
+  const running = {}, off = {}, note = join(c.logs, "running.json");
+  let report = {}, wanted = true, measured = null, measuring = null, turn = Promise.resolve();
+  /** Ends a program left behind when this manager was ended by force. It must answer to our secret and be the program we started. */
+  const leftover = async (name) => {
+    let old = {};
+    try { old = JSON.parse(readFileSync(note, "utf8")); } catch { /* Nothing was left. */ }
+    const pid = old[name];
+    if (!Number.isInteger(pid) || !(await parts[name].healthy().catch(() => false))) return;
+    const image = basename(name === "speech" ? c.python : c.llama).toLowerCase();
+    const list = win ? await run("tasklist", ["/FI", "PID eq " + pid, "/FO", "CSV", "/NH"]) : await run("ps", ["-p", String(pid), "-o", "comm="]);
+    if (!list.toLowerCase().includes(image.slice(0, 15))) return;
+    log(name + ": ending a copy left from before (process " + pid + ")");
+    if (win) await run("taskkill", ["/PID", String(pid), "/T", "/F"]);
+    else try { process.kill(pid, "SIGKILL"); } catch { /* Already gone. */ }
+    for (let i = 0; i < 25 && !(await portFree(c.ports[name])); i++) await new Promise((r) => setTimeout(r, 200));
+  };
+  const remember = () => { try { writeFileSync(note, JSON.stringify(Object.fromEntries(Object.entries(running).map(([k, v]) => [k, v.status().pid])))); } catch { /* Only used after a crash. */ } };
+  const open = async () => {
+    wanted = true;
+    report = await verify(c.models);
+    for (const x of explain(report)) log("model files: " + x);
+    for (const [name, p] of Object.entries(parts)) {
+      if (running[name]) continue;
+      delete off[name];
+      const missing = NEEDS[name].filter((m) => !report[m].ok), fail = (text) => { off[name] = { name, state: "failed", note: text, restarts: 0, pid: null, startSeconds: null, since: Date.now() }; log(name + ": failed (" + text + ")"); };
+      // A part whose files are missing or damaged is left off; the others still run.
+      if (missing.length) { fail("Its model files are missing or damaged: " + missing.join(", ")); continue; }
+      await leftover(name);
+      if (!(await portFree(c.ports[name]))) { fail("Port " + c.ports[name] + " is used by another program. Close it, then restart this part."); continue; }
+      running[name] = keeper({ name, ...p, start: () => { const child = p.start(); setTimeout(remember, 200).unref(); return child; }, log });
+    }
+  };
+  const close = async (why) => {
+    wanted = false;
+    if (why) log("models stopped: " + why);
+    await Promise.all(Object.entries(running).map(async ([name, k]) => { await k.stop(); delete running[name]; off[name] = { name, state: "stopped", note: "", restarts: 0, pid: null, startSeconds: null, since: Date.now() }; }));
+    remember();
+  };
+  // Start and stop never overlap, whoever asks.
+  const next = (f) => (turn = turn.then(f, f));
+  const measure = () => (measuring ||= resources(Object.fromEntries(Object.entries(running).map(([k, v]) => [k, v.status().pid]))).then((r) => { measured = r; }).catch(() => {}).finally(() => { measuring = null; }));
+  const status = () => {
+    // Measuring takes a second, so the last figures are given and new ones are fetched for the next look.
+    if (wanted && (!measured || Date.now() - measured.at > 10000)) measure();
+    return { on: wanted, models: Object.fromEntries(Object.entries(report).map(([k, r]) => [k, { ok: r.ok, revision: r.revision, problems: r.problems.slice(0, 3) }])), parts: Object.keys(parts).map((k) => running[k]?.status() || off[k] || { name: k, state: "starting", note: "checking its files", restarts: 0, pid: null, startSeconds: null, since: Date.now() }), resources: measured, events: events.slice(-40) };
+  };
+  const stop = async () => { server.close(); await next(() => close("the manager was stopped")); process.exit(0); };
   const server = createServer((req, res) => {
     const say = (code, body) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
     // A web page can reach this address too, but never knows the secret.
     if (req.headers.authorization !== "Bearer " + c.token || req.headers.origin) return say(401, { error: "Not allowed." });
-    const { pathname, searchParams } = new URL(req.url, "http://localhost");
+    const { pathname, searchParams } = new URL(req.url, "http://localhost"), name = searchParams.get("name");
     if (req.method === "GET" && pathname === "/status") return say(200, status());
     if (req.method === "POST" && pathname === "/stop") return say(200, { ok: true }), void stop();
+    if (req.method === "POST" && pathname === "/off") return say(200, { ok: true }), void next(() => close("asked by the owner"));
+    if (req.method === "POST" && pathname === "/on") return say(200, { ok: true }), log("start asked by the owner"), void next(open);
     if (req.method === "POST" && pathname === "/restart") {
-      const k = Object.hasOwn(running, searchParams.get("name")) && running[searchParams.get("name")];
-      if (!k) return say(404, { error: "Unknown part, or its model files are missing." });
-      return k.restart(), say(200, { ok: true });
+      if (!Object.hasOwn(parts, name)) return say(404, { error: "Unknown part." });
+      if (!wanted) return say(409, { error: "The local AI is stopped. Start it first." });
+      log(name + ": restart asked by the owner");
+      if (running[name]) running[name].restart();
+      else next(open); // It could not start before; its files and port are looked at again.
+      return say(200, { ok: true });
     }
     say(404, { error: "Not found." });
   });
-  server.on("error", (e) => { console.error(e.code === "EADDRINUSE" ? "The service is already running on port " + c.ports.service + "." : e.message); process.exit(1); });
-  server.listen(c.ports.service, "127.0.0.1");
+  // The address of this manager is taken first: a second copy ends here, before it can start anything.
+  await new Promise((ok) => {
+    server.once("error", (e) => { console.error(e.code === "EADDRINUSE" ? "The service is already running on port " + c.ports.service + "." : e.message); process.exit(1); });
+    server.listen(c.ports.service, "127.0.0.1", ok);
+  });
   process.on("SIGINT", stop); process.on("SIGTERM", stop);
+  // A laptop's graphics card sleeps after some seconds of quiet, and waking it costs the caller three seconds.
+  // It is kept awake while someone is talking, and only then.
+  let nudging = false;
+  setInterval(async () => {
+    if (nudging || !wanted || running.speech?.status().state !== "ready" || running.embed?.status().state !== "ready") return;
+    nudging = true;
+    try { if ((await get(c.ports.speech, "/health", { Authorization: "Bearer " + c.token })).active) await ask(c.ports.embed, "/v1/embeddings", { model: "bge-m3", input: ["."] }); } catch { /* The next look tries again. */ } finally { nudging = false; }
+  }, 2500).unref();
+  log("service started");
+  await next(open);
 }
 async function main([command, name]) {
   const c = settings(), call = async (method, path) => { try { const r = await fetch("http://127.0.0.1:" + c.ports.service + path, { method, headers: { Authorization: "Bearer " + c.token }, signal: AbortSignal.timeout(5000) }); return await r.json(); } catch { throw Error("The service is not running."); } };
@@ -174,9 +258,13 @@ async function main([command, name]) {
     const s = await call("GET", "/status");
     for (const p of s.parts || []) console.log(p.name.padEnd(8) + p.state + (p.pid ? ", process " + p.pid : "") + (p.restarts ? ", restarted " + p.restarts + " times" : "") + (p.note ? ". " + p.note : ""));
     if (s.error) throw Error(s.error);
-  } else if (command === "restart" || command === "stop") {
-    const r = await call("POST", command === "stop" ? "/stop" : "/restart?name=" + encodeURIComponent(name || ""));
+    if (s.resources?.gpu) console.log("Graphics memory " + s.resources.gpu.used + " of " + s.resources.gpu.total + " MB. Free memory " + Math.round(s.resources.memory.free / 1048576) + " MB.");
+  } else if (command === "log") {
+    const path = join(c.logs, (["llm", "embed", "speech"].includes(name) ? name : "service") + ".log");
+    console.log(existsSync(path) ? readFileSync(path, "utf8").split("\n").slice(-40).join("\n") : "Nothing has been written yet.");
+  } else if (["restart", "stop", "on", "off"].includes(command)) {
+    const r = await call("POST", "/" + command + (command === "restart" ? "?name=" + encodeURIComponent(name || "") : ""));
     console.log(r.error || "Done.");
-  } else console.log("Use check, start, status, restart <llm|embed|speech> or stop.");
+  } else console.log("Use check, start, status, log, restart <llm|embed|speech>, off, on or stop.");
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exitCode = 1; });

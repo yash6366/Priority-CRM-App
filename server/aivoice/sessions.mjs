@@ -122,6 +122,7 @@ export const sessionHandlers = {
     check(r.created_by === c.email || c.gate.voice("settings"), "Only the person who ran this test can delete it.");
     check(["ended", "failed"].includes(r.status), "End the conversation first.");
     await c.s.run("DELETE FROM voice_facts WHERE conversation=?", r.id);
+    await c.s.run("DELETE FROM voice_tests WHERE conversation=?", r.id);
     await c.s.run("DELETE FROM voice_sessions WHERE id=?", r.id);
     await c.audit("Deleted playground conversation", r.id);
     return { ok: true };
@@ -212,5 +213,7 @@ export async function tidySessions(ctx, now) {
   await ctx.s.run("UPDATE voice_sessions SET status='failed',end_reason='The server restarted',ended_at=? WHERE status='active' AND started_at<?", now, now - 35 * 60000);
   await ctx.s.run("DELETE FROM voice_facts WHERE conversation IN (SELECT id FROM voice_sessions WHERE expires_at<?)", now);
   await ctx.s.run("DELETE FROM voice_tool_calls WHERE conversation IN (SELECT id FROM voice_sessions WHERE expires_at<?)", now);
+  // The figures of a test stay; the words go with the conversation.
+  await ctx.s.run("UPDATE voice_tests SET lines='[]'::jsonb WHERE conversation IN (SELECT id FROM voice_sessions WHERE expires_at<?)", now);
   return ctx.s.run("DELETE FROM voice_sessions WHERE expires_at<? OR (status='waiting' AND token_expires_at<?)", now, now - HOUR);
 }

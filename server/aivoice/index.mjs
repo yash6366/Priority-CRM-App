@@ -20,6 +20,7 @@ import { DEFAULT_ZONE, LEGAL_HOURS, nextOpen, period, startOfLocalDay, validZone
 import { digest, token, uid } from "./store.mjs";
 import { privateHosts, safeUrl } from "./net.mjs";
 import { bridges } from "./media.mjs";
+import { acceptanceHandlers, kannadaBlock } from "./acceptance.mjs";
 import { engineStatus, sessionHandlers, stopTalks, talking, usageOf } from "./sessions.mjs";
 import { chooser, finder } from "./tools.mjs";
 import { embedQuery, embedder, index } from "./vectors.mjs";
@@ -101,7 +102,7 @@ const limitSchema = z.object({
 const actions = {
   overview: "view", options: "view", mobile: "view",
   agents: "view", agent_get: "view", agent_save: "agentsEdit", agent_duplicate: "agentsEdit", agent_routing: "agentsEdit", agent_publish: "agentsPublish", agent_restore: "agentsPublish", agent_archive: "agentsPublish", agent_test: "agentsTest", agent_simulate: "agentsTest", agent_active: "agentsPublish", agent_template: "agentsEdit", agent_versions: "view",
-  playground: "agentsTest", session_start: "agentsTest", session_get: "agentsTest", session_save: "agentsTest", session_delete: "agentsTest",
+  playground: "agentsTest", session_start: "agentsTest", session_get: "agentsTest", session_save: "agentsTest", session_delete: "agentsTest", tests_get: "agentsTest", test_save: "agentsTest", testcall_get: "settings", testcall_save: "settings", service_get: "settings", service_do: "settings",
   knowledge: "knowledge", knowledge_get: "knowledge", knowledge_save: "knowledge", knowledge_website: "knowledge", knowledge_file: "knowledge", knowledge_delete: "knowledge", knowledge_search: "knowledge", knowledge_restore: "knowledge", knowledge_reindex: "knowledge",
   campaigns: "view", campaign_get: "view", campaign_save: "campaigns", campaign_leads: "campaigns", campaign_add: "campaigns", campaign_demo: "campaigns", campaign_action: "campaigns", campaign_run: "campaigns", campaign_check: "campaigns",
   calls: "view", call_get: "view", live: "view", call_place: "callsPlace", queue_cancel: "callsPlace", queue_resume: "campaigns", queue_resolve: "campaigns", call_hangup: "callsPlace", handoff: "view", summary_review: "transcripts", fact_review: "view", transcripts: "transcripts", transcript_translate: "transcripts", intelligence: "transcripts",
@@ -115,7 +116,7 @@ const actions = {
   ai_usage: "billing", billing: "billing", invoice_save: "billingManage", payment_add: "billingManage",
   workspaces: "settings", workspace_create: "settings", workspace_limits: "settings", workspace_status: "settings", provider_policy: "settings", import_priority_voice: "settings",
 };
-const superOnly = new Set(["workspace_create", "workspace_limits", "workspace_status", "provider_policy"]);
+const superOnly = new Set(["workspace_create", "workspace_limits", "workspace_status", "provider_policy", "service_get", "service_do"]);
 const approvers = new Set(["provider_approve", "live_approve", "import_priority_voice"]);
 
 export async function aivoice({ x, env, user, gate, email, now, studioConfig, role }) {
@@ -132,7 +133,7 @@ export async function aivoice({ x, env, user, gate, email, now, studioConfig, ro
   check(w, "Workspace not found.");
   check(owner || w.status === "active", "This workspace is suspended. Contact your provider.");
   const audit = (action, target, detail) => s.audit(ws, email, action, target, detail, now);
-  const c = { x, env, ctx, s, crm, w, ws, owner, role, gate, email, now, audit, user, studioConfig };
+  const c = { x, env, ctx, s, crm, w, ws, owner, role, gate, email, now, audit, user, studioConfig, liveBlocks: () => liveBlocks(c) };
   return handlers[x.action](c);
 }
 
@@ -207,6 +208,7 @@ const simulateNow = (c, campaign, limit = 25) => runQueue(c.env, { workspace: c.
 
 const handlers = {
   ...sessionHandlers,
+  ...acceptanceHandlers,
   /* -------------------------------------------------------------- overview */
   async options(c) {
     const { w, s, ws, owner } = c;
@@ -673,7 +675,7 @@ const handlers = {
     out.events = (await s.all("SELECT type,at,detail FROM voice_call_events WHERE call_id=? AND type<>'turn' ORDER BY at,id LIMIT 100", row.id)).map((e) => ({ type: e.type, at: e.at, status: e.detail?.status || "", message: e.detail?.message || e.detail?.reason || "" }));
     if (gate.voice("transcripts")) {
       const t = await s.one("SELECT * FROM voice_transcripts WHERE call_id=?", row.id), m = await s.one("SELECT * FROM voice_summaries WHERE call_id=?", row.id);
-      out.transcript = t && { source: t.source, language: t.language, turns: t.turns.map((v) => ({ who: v.who, text: v.text, source: v.source?.title })) };
+      out.transcript = t && { source: t.source, language: t.language, turns: t.turns.map((v) => ({ who: v.who, text: v.text, source: v.source?.title, likely: v.likely })) };
       out.summary = m && { ...m.summary, generatedBy: m.generated_by, reviewedBy: m.reviewed_by, reviewedAt: m.reviewed_at };
       out.translation = t?.translation || null;
       out.facts = await factsOf(s, c.ws, row.id);
@@ -1227,6 +1229,8 @@ const handlers = {
     const d = z.object({ language, enabled: z.boolean(), tested: z.boolean(), evidence: text(500).default("") }).parse(c.x.data);
     check(!d.tested || d.evidence.length >= 20, "Describe the test: who listened, which speech services were used and what was heard.");
     if (d.tested) check(c.w.settings.providers.stt && c.w.settings.providers.tts, "Choose speech recognition and speech output before marking a language as tested.");
+    const open = d.tested && !c.w.settings.languages[d.language].tested ? await kannadaBlock(c.s, c.ws, d.language) : "";
+    check(!open, open);
     await saveSettings(c, { ...c.w.settings, languages: { ...c.w.settings.languages, [d.language]: { enabled: d.enabled, tested: d.tested, evidence: d.evidence, by: c.email, at: c.now } } }, c.x.rev);
     await c.audit("Updated language check", d.language, { tested: d.tested });
     return { ok: true };

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BadgeIndianRupee, Hash, Plug, Plus, Trash2 } from "lucide-react";
 import { useCRM, Modal } from "../ui";
+import { FirstCall, LocalAI } from "./people";
 import { AI_KINDS, LANGUAGES } from "../../voice-config.mjs";
 import { Area, Hours, Loaded, Num, Pick, Pill, Rupees, Save, Table, Text, Tick, date, fromLocal, money, plural, submit, useDo, useLoad, useVoice, when } from "./kit";
 
@@ -159,7 +160,7 @@ function Payment({ b, close }) {
 /* --------------------------------------------------------------- Settings */
 export function VoiceSettings() {
   const { options, allowed } = useVoice(), [tab, setTab] = useState("General");
-  const tabs = [["General", General], ["Real calls", Live], ["Languages", LanguageChecks], ["Do not call", allowed("consent") && Blocked], ["Client workspaces", options.superAdmin && Clients], ["Provider access", options.superAdmin && Policies], ["Import", options.approver && Import], ["Activity log", Log]].filter(([, v]) => v), View = tabs.find(([n]) => n === tab)[1];
+  const tabs = [["General", General], ["Local AI", options.superAdmin && LocalAI], ["Real calls", Live], ["First test call", FirstCall], ["Languages", LanguageChecks], ["Do not call", allowed("consent") && Blocked], ["Client workspaces", options.superAdmin && Clients], ["Provider access", options.superAdmin && Policies], ["Import", options.approver && Import], ["Activity log", Log]].filter(([, v]) => v), View = tabs.find(([n]) => n === tab)[1];
   return <div className="stack"><div className="tabs" role="group" aria-label="Settings sections">{tabs.map(([n]) => <button key={n} className={n === tab ? "active" : ""} aria-pressed={n === tab} onClick={() => setTab(n)}>{n}</button>)}</div><View /></div>;
 }
 function General() {

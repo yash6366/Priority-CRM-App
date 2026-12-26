@@ -44,7 +44,32 @@ With `CRM_VOICE_ENGINE_TOKEN` and `VOICE_MODEL_KEY` set in an environment file, 
 node --env-file=.dev-data/voice-demo.env tools/voice-service.mjs start
 ```
 
-Use `status`, `restart llm` (or `embed`, `speech`) and `stop` in place of `start`. Logs are in `voice-engine/runtime/logs`. Paths, ports and graphics use are settings, listed at the top of the file. To start it with the server, register that command with the system's own service manager.
+Use `status`, `log`, `restart llm` (or `embed`, `speech`), `off`, `on` and `stop` in place of `start`. `off` stops the models but keeps the manager, so that the owner can start them again under AI Voice, Settings, Local AI. A second start is refused. Logs are in `voice-engine/runtime/logs` and hold no conversation. Paths, ports and graphics use are settings, listed at the top of the file.
+
+**Start with Windows.** This changes the computer, so the owner decides. It has not been run or tested. Replace the folder and the settings file with your own:
+
+```powershell
+Register-ScheduledTask -TaskName "Priority Voice AI" -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) -Action (New-ScheduledTaskAction -Execute (Get-Command node).Source -Argument "--env-file=.dev-data/voice-demo.env tools/voice-service.mjs start" -WorkingDirectory "D:\Priority\Priority-CRM")
+```
+
+To undo it: `Unregister-ScheduledTask -TaskName "Priority Voice AI"`.
+
+### The model program
+
+llama.cpp for Windows with Vulkan, build 13712, commit `0376b39f9`, unpacked into `voice-engine/runtime/llama`. It is not in Git. Compare a new copy before using it:
+
+```powershell
+Get-FileHash voice-engine/runtime/llama/llama-server.exe, voice-engine/runtime/llama/llama.dll, voice-engine/runtime/llama/ggml-vulkan.dll
+```
+
+| File | SHA-256 |
+|---|---|
+| llama-server.exe | `f73f616139e260b58e1d66f5621f739fb866d039e986bc04aed04d8eaa54bf42` |
+| llama-server-impl.dll | `ba3ca4c27fac4c6423fdc6ba84f6eb9b0d9c636df4d74e4d951dd6ff32ba81d6` |
+| llama.dll | `c80f36d53ba61ee5c440778449a81f4936400da43bf2615779d7b1e32420ebae` |
+| ggml-vulkan.dll | `40412ddeff90b368e3d52b97d8f05dee01e3b48e7929390e2f21949e806f1666` |
+
+These are the sums of the copy in use here, not sums published by the project. Models are fetched with `voice-engine/fetch_models.py` and checked against `voice-engine/models.json`.
 
 Or start parts by hand. For a local language model, run any server that speaks the OpenAI format, such as llama.cpp. For Gemma, start llama.cpp with `--reasoning off`; otherwise replies can come back empty.
 

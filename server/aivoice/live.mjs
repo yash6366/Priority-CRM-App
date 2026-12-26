@@ -11,6 +11,8 @@ import { forEngine } from "./ai.mjs";
 import { chooser, finder, offered, runTool } from "./tools.mjs";
 import { embedQuery } from "./vectors.mjs";
 import { examine, refresh, remember } from "./evidence.mjs";
+import { meaning } from "./confirm.mjs";
+import { vocabularyFor } from "../../app/voice-vocabulary.mjs";
 import * as engine from "./engine.mjs";
 
 export function prompt(agent, talk) {
@@ -22,7 +24,7 @@ export function prompt(agent, talk) {
     "Reply in one or two short spoken sentences and ask at most one question. No lists, headings, emojis or symbols.",
     c.voice.tone && "Tone: " + c.voice.tone + ".",
     speech.expressions && "Natural expressions to use: " + speech.expressions,
-    speech.terms && "Business terms and place names, spelled this way: " + speech.terms,
+    speech.terms && "Business terms and place names, spelled this way: " + speech.terms.replace(/\s*=[^,\n]*/g, ""),
     c.instructions,
     list("Rules", [
       ...c.rules,
@@ -84,9 +86,9 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
   if (!lead) talk.memory = [];
   let extra = 0; // Characters read by the model outside the engine, for the usage record.
   const choose = chooser(ready.llm, (n) => (extra += n)), passages = await ctx.passages(agent.id), find = finder(agent, passages, (q, limit, min) => embedQuery(ctx, w, agent.id, q, limit, min), choose);
-  // During the greeting the workspace's own model wakes up and reads this agent's instructions, which it then
-  // remembers. Otherwise the customer's first sentence waits for that.
-  if (choose) ready.llm.adapter.chat(ready.llm, [{ role: "system", content: prompt(agent, talk) }, { role: "user", content: "." }], { text: true, max: 1 }).catch(() => {});
+  // During the greeting the workspace's own model reads the agent's facts once and then remembers them. The voice engine
+  // does the same with the instructions. Otherwise the customer's first question waits for both.
+  if (choose) find("ನಮಸ್ಕಾರ").catch(() => {});
   const facts = [], began = Date.now(), latency = [];
   const stats = { interruptions: 0, errors: 0, usage: {} };
   const greeting = engine.open(talk, began, { recorded: !!call?.recording_consent_id });
@@ -95,7 +97,10 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
     v: 1, conversation, prompt: prompt(agent, talk), greeting,
     language: LANGUAGE_CODES[talk.lang], languages: [...new Set(agent.config.languages.map((l) => LANGUAGE_CODES[l]))],
     unavailable: engine.line(talk, "unsure") + " " + engine.line(talk, "closing"),
-    voice: agent.config.voice, terms: (agent.config.speech?.terms || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 50),
+    voice: agent.config.voice, terms: (agent.config.speech?.terms || "").split(/[,\n]/).map((x) => x.split("=")[0].trim()).filter(Boolean).slice(0, 50),
+    // Words the recogniser checks against the sound, and how the voice should say names it would misread.
+    vocabulary: vocabularyFor(agent.config.speech?.terms, [lead?.name || ""]).map(({ name, say }) => ({ name, say })),
+    pronounce: Object.fromEntries((agent.config.speech?.terms || "").split(/[,\n]/).map((x) => x.split("=").map((y) => y.trim())).filter(([a, b]) => a && b).map(([a, b]) => [a, b.split("/")[0].trim()]).slice(0, 50)),
     limits: { seconds: agent.config.limits.minutes * 60, silence: agent.config.limits.silenceSeconds },
     // With facts chosen for every turn, a search tool only makes a small model say "let me search".
     tools: offered(agent, lead).filter((t) => !choose || t.name !== "search_business_knowledge"), providers: {},
@@ -167,8 +172,8 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
 
   const answers = {
     /** Decides what happens after the customer has spoken. */
-    async turn({ text }) {
-      const verdict = engine.decide(talk, text, Date.now());
+    async turn({ text, likely }) {
+      const verdict = engine.decide(talk, text, Date.now(), likely);
       if (verdict.act) {
         const done = await runTool({ ...tools(), own: true }, verdict.act, verdict.args);
         emit({ type: "tool", name: verdict.act, status: done.ok ? "done" : "refused", message: done.error || done.note || "" });
@@ -179,6 +184,10 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
         facts.push(verdict.say);
         return { say: verdict.say, end: !!verdict.end, reason: talk.outcome };
       }
+      if (verdict.note) return refresh(talk), { reference: verdict.note };
+      // The words on record stay as heard. For finding an answer, the likely term is used as well.
+      const turn = talk.turns.at(-1), meant = meaning(turn);
+      const unsure = turn.likely?.length ? turn.likely.map((l) => "The recogniser wrote “" + l.heard + "”. The customer most likely said “" + l.name + "”.").join(" ") + "\n\n" : "";
       const told = talk.turns.filter((t) => t.who === "customer").slice(0, -1).map((t) => t.text.slice(0, 300)).slice(-15);
       refresh(talk);
       // A sentence whose detail the customer has since corrected is not offered as what they said.
@@ -186,7 +195,7 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
       const known = engine.knownFacts(talk.facts), asked = engine.recalled(text, talk.facts);
       if (asked) return { reference: RECALL + asked };
       // Very short turns ("yes", "okay") hold nothing to look up.
-      const picked = await find(text, [...known.map((body) => ({ title: "Known about the customer", body, said: true })), ...told.filter((x) => x.length > 12 && !old.has(x)).map((body) => ({ title: "The customer said earlier", body, said: true }))]);
+      const picked = await find(meant, [...known.map((body) => ({ title: "Known about the customer", body, said: true })), ...told.filter((x) => x.length > 12 && !old.has(x)).map((body) => ({ title: "The customer said earlier", body, said: true }))]);
       // What the customer said is never a source for what the business offers or charges.
       const found = picked.filter((f) => !f.said);
       if (engine.priceUnknown(text, found)) {
@@ -198,9 +207,9 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
       facts.push(...found.map((f) => f.body));
       talk.sources.push(...found.map((f) => ({ id: f.id, title: f.title })));
       const reference = picked.map((f) => f.title + ": " + f.body).join("\n\n").slice(0, 4000);
-      if (!choose) return { reference };
-      if (reference) return { reference: reference + "\n\n" + ANSWER_FIRST };
-      return { reference: (told.length ? "What the customer told you earlier:\n" + [...known, ...told.filter((x) => !old.has(x))].map((x) => "- " + x).join("\n") + "\n\n" : "") + NO_PASSAGE };
+      if (!choose) return { reference: unsure + reference };
+      if (reference) return { reference: unsure + reference + "\n\n" + ANSWER_FIRST };
+      return { reference: unsure + (told.length ? "What the customer told you earlier:\n" + [...known, ...told.filter((x) => !old.has(x))].map((x) => "- " + x).join("\n") + "\n\n" : "") + NO_PASSAGE };
     },
     /** Nothing is spoken that states a figure or promise the CRM cannot trace. */
     async check({ text }) {
@@ -215,7 +224,7 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
         emit({ type: "guard", text });
         talk.pending ||= { kind: "callback", said: "" };
         const p = talk.pending;
-        return { ok: false, say: engine.line(talk, p.hour && !p.day ? "dayAsk" : p.day && !p.hour ? "timeAsk" : p.kind === "book" ? "bookAsk" : "callback") };
+        return { ok: false, say: p.read ? p.ask : engine.line(talk, p.hour && !p.day ? "dayAsk" : p.day && !p.hour ? "timeAsk" : p.kind === "book" ? "bookAsk" : "callback") };
       }
       if (engine.claimsConfirmed(text)) {
         emit({ type: "guard", text });

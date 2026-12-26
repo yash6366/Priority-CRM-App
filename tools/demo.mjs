@@ -4,7 +4,10 @@
 // using the language model at DEMO_MODEL_URL (default http://127.0.0.1:8080/v1) and the key in DEMO_MODEL_KEY.
 // Documents are searched by meaning with the embedding server at DEMO_EMBED_URL (default http://127.0.0.1:8081/v1).
 // tools/voice-service.mjs starts all of these.
+// With DEMO_DATA=<folder> everything is kept in that folder, so that test results outlive a restart.
 import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { openStorage } from "../server/storage.mjs";
 import { accounts } from "../server/accounts.mjs";
@@ -16,7 +19,9 @@ import { defaultAgentConfig } from "../app/voice-config.mjs";
 const port = Number(process.env.DEMO_PORT || 4390), origin = "http://localhost:" + port;
 const voiceEngine = engineConfig(), model = process.env.DEMO_MODEL_URL || "http://127.0.0.1:8080/v1", meaning = process.env.DEMO_EMBED_URL || "http://127.0.0.1:8081/v1";
 if (voiceEngine) process.env.CRM_VOICE_PRIVATE_HOSTS ||= new URL(model).host + "," + new URL(meaning).host;
-const pg = new PGlite();
+const folder = process.env.DEMO_DATA || "", again = !!folder && existsSync(join(folder, "key"));
+if (folder) mkdirSync(folder, { recursive: true });
+const pg = folder ? new PGlite(join(folder, "db")) : new PGlite();
 const query = async (input, params = []) => {
   const { text, values } = typeof input === "string" ? { text: input, values: params } : input;
   const r = await pg.query(text, values);
@@ -29,7 +34,7 @@ const pool = { query, connect, end: () => pg.close() };
 const storage = await openStorage({ poolOverride: pool });
 const files = new Map();
 storage.BUCKET = { put: async (k, v) => files.set(k, Buffer.from(v)), get: async (k) => (files.has(k) ? { body: files.get(k) } : null), delete: async (k) => files.delete(k) };
-storage.CHANNEL_KEY = randomBytes(32).toString("base64");
+storage.CHANNEL_KEY = again ? readFileSync(join(folder, "key"), "utf8") : randomBytes(32).toString("base64");
 const auth = accounts(storage, { business: "Demo Interiors", workflows: [] });
 const server = webServer({ storage, auth, origin, dedicated: true, voiceEngine });
 await new Promise((ok) => server.listen(port, "127.0.0.1", ok));
@@ -46,6 +51,7 @@ const post = async (path, body) => {
   return data;
 };
 const email = "owner@example.invalid", password = "demo-password-123";
+if (!again) {
 await post("/api/auth", { action: "setup", name: "Demo Interiors", owner: "Demo Owner", email, password, services: ["Modular kitchen", "Full home interiors"] });
 const config = normalizeStudioConfig(null);
 config.modules.aivoice.enabled = true;
@@ -71,4 +77,6 @@ if (process.env.DEMO_EMPTY !== "1") {
     await voice("knowledge_save", { data: { title: "Services (fictional)", kind: "service", content: "Priority Ads Agency manages Instagram ads, Facebook ads and Google Ads for local businesses.\n\nWebsite design takes 3 weeks after the content is ready.\n\nThe team works Monday to Saturday, 10 am to 7 pm.", agents: [kavya] } });
   }
 }
-console.log(`Demo ready at ${origin}\nSign in with ${email} / ${password}. Everything is deleted when this stops.`);
+if (folder) writeFileSync(join(folder, "key"), storage.CHANNEL_KEY);
+}
+console.log(`Demo ready at ${origin}\nSign in with ${email} / ${password}. ${folder ? "Everything is kept in " + folder + "." : "Everything is deleted when this stops."}`);

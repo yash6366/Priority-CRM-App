@@ -5,6 +5,7 @@ import json
 import os
 import struct
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -16,6 +17,7 @@ os.environ["ENGINE_MODELS"] = str(Path(__file__).parent / "no-models")
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
 import main  # noqa: E402
+import session  # noqa: E402
 import speech  # noqa: E402
 from channel import Requests  # noqa: E402
 from conversation import ReplyGuard, TurnGate  # noqa: E402
@@ -231,3 +233,33 @@ def test_a_broken_voice_ends_the_conversation(monkeypatch):
         assert "secret-key" not in json.dumps(events)
 
 
+
+
+def test_loading_one_model_may_load_another():
+    speech._loaded.pop("outer", None), speech._loaded.pop("inner", None)
+    done = []
+    t = threading.Thread(target=lambda: done.append(speech.shared("outer", lambda: speech.shared("inner", lambda: 1) + 1)), daemon=True)
+    t.start(), t.join(5)
+    assert done == [2]
+
+
+def test_nothing_people_say_reaches_the_log(capfd, monkeypatch):
+    async def speak(text):
+        return np.full(12000, 2000, dtype=np.int16).tobytes(), 24000
+
+    with_voice(monkeypatch, speak)
+    with TestClient(main.app) as c, c.websocket_connect("/session", headers=AUTH) as ws:
+        ws.send_text(json.dumps(setup(prompt="a private instruction", greeting="A private greeting.")))
+        collect(ws, lambda e: e.get("state") == "speaking")
+        ws.send_text('{"type":"stop"}')
+        collect(ws, lambda e: e["type"] == "ended")
+    out = "".join(capfd.readouterr())
+    assert "private" not in out and "could not" not in out
+
+
+def test_only_the_sound_changes_and_a_finished_sentence_is_known():
+    assert speech.spoken_form("Sure, Facebook ads ಮಾಡ್ತೀವಿ.") == "ಶೂರ್, Facebook ಆ್ಯಡ್ಸ್ ಮಾಡ್ತೀವಿ."
+    assert speech.spoken_form("Gowri Silks", {"Gowri Silks": "ಗೌರಿ ಸಿಲ್ಕ್ಸ್"}) == "ಗೌರಿ ಸಿಲ್ಕ್ಸ್"
+    assert speech.spoken_form("98450 12345") == "9 8 4 5 0, 1 2 3 4 5"
+    assert "ads" in speech.spoken_form("downloads")
+    assert session.finished("ನನಗೆ website ಬೇಕು.") and not session.finished("ನನಗೆ website") and not session.finished("ನನ್ನ budget ಮತ್ತು.")
