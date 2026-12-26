@@ -1,6 +1,7 @@
 package com.priority.crm.ui
 
 import com.priority.crm.Pipeline
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 
 import androidx.compose.foundation.BorderStroke
@@ -94,7 +95,7 @@ fun StatCard(label:String,value:String,icon:ImageVector,tint:Color,modifier:Modi
 
 @Composable
 fun SearchField(value:String,onChange:(String)->Unit,placeholder:String,modifier:Modifier=Modifier){
-    OutlinedTextField(value,onChange,modifier=modifier.fillMaxWidth().testTag("search"),singleLine=true,placeholder={Text(placeholder)},
+    OutlinedTextField(value,onChange,modifier=modifier.fillMaxWidth().testTag("search"),singleLine=true,placeholder={Text(placeholder,maxLines=1,overflow=TextOverflow.Ellipsis)},
         leadingIcon={Icon(Icons.Filled.Search,null)},
         trailingIcon={if(value.isNotEmpty())IconButton(onClick={onChange("")}){Icon(Icons.Filled.Close,"Clear search")}},
         shape=RoundedCornerShape(12.dp),
@@ -106,23 +107,25 @@ fun SearchField(value:String,onChange:(String)->Unit,placeholder:String,modifier
 fun <T> FilterRow(options:List<Pair<T,String>>,selected:T,onSelect:(T)->Unit,modifier:Modifier=Modifier){
     Row(modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
         options.forEach{(value,label)->
-            FilterChip(selected=selected==value,onClick={onSelect(value)},label={Text(label)},
-                colors=FilterChipDefaults.filterChipColors(containerColor=Color.White,selectedContainerColor=Brand.Pale,selectedLabelColor=Brand.GreenDark))
+            FilterChip(selected=selected==value,onClick={onSelect(value)},label={Text(label,Modifier.padding(horizontal=2.dp))},shape=RoundedCornerShape(50),
+                border=FilterChipDefaults.filterChipBorder(true,selected==value,borderColor=Brand.Line),
+                colors=FilterChipDefaults.filterChipColors(containerColor=Color.White,selectedContainerColor=Brand.GreenDark,selectedLabelColor=Color.White))
         }
     }
 }
 
 @Composable
 fun Pill(text:String,fg:Color,bg:Color,modifier:Modifier=Modifier){
-    Text(text,color=fg,style=MaterialTheme.typography.labelMedium,maxLines=1,modifier=modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal=8.dp,vertical=3.dp))
+    Text(text,color=fg,style=MaterialTheme.typography.labelMedium,maxLines=1,modifier=modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal=10.dp,vertical=4.dp))
 }
 @Composable fun StageBadge(stage:String,pipeline:Pipeline){val (fg,bg)=Brand.stage(pipeline.tone(stage));Pill(stage,fg,bg)}
 
 @Composable
 fun Avatar(name:String,channel:String="",size:Int=40){
     val initials=name.trim().split(Regex("\\s+")).map{w->w.filter{c->c.isLetterOrDigit()}}.filter{it.isNotEmpty()}.take(2).joinToString(""){it.first().uppercase()}.ifEmpty{"?"}
+    val (fg,bg)=Brand.person(name)
     Box(Modifier.size(size.dp)){
-        Box(Modifier.fillMaxSize().clip(CircleShape).background(Brand.Pale),contentAlignment=Alignment.Center){Text(initials,color=Brand.GreenDark,style=if(size>48)MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge)}
+        Box(Modifier.fillMaxSize().clip(CircleShape).background(bg),contentAlignment=Alignment.Center){Text(initials,color=fg,style=if(size>48)MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge)}
         if(channel.isNotEmpty()&&channel!="Other")Box(Modifier.size((size/3.5).dp).align(Alignment.BottomEnd).clip(CircleShape).background(Color.White).padding(1.5.dp).clip(CircleShape).background(Brand.channel(channel)))
     }
 }
@@ -138,6 +141,49 @@ fun ListRow(title:String,subtitle:String,modifier:Modifier=Modifier,leading:(@Co
                 if(meta!=null)Text(meta,style=MaterialTheme.typography.labelSmall,color=Brand.Sub,maxLines=1)
             }
             trailing?.invoke()
+        }
+    }
+}
+
+/** A round button with its name below. The first thing a person does with a customer is marked [main]. */
+@Composable
+fun QuickAction(icon:ImageVector,label:String,modifier:Modifier=Modifier,main:Boolean=false,enabled:Boolean=true,onClick:()->Unit){
+    val bg=when{!enabled->Brand.Chip;main->Brand.Green;else->Brand.Pale};val fg=when{!enabled->Brand.Sub.copy(alpha=0.5f);main->Color.White;else->Brand.GreenDark}
+    Column(modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled=enabled,role=androidx.compose.ui.semantics.Role.Button,onClick=onClick).padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally){
+        Box(Modifier.size(50.dp).clip(CircleShape).background(bg),contentAlignment=Alignment.Center){Icon(icon,null,tint=fg,modifier=Modifier.size(23.dp))}
+        Text(label,style=MaterialTheme.typography.labelMedium,color=if(enabled)Brand.Ink else Brand.Sub,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=6.dp))
+    }
+}
+
+data class MenuItem(val icon:ImageVector,val title:String,val sub:String,val tag:String,val tint:Color=Brand.Green,val count:Int=0,val onClick:()->Unit)
+/** Entries that belong together, in one card. */
+@Composable
+fun MenuGroup(title:String,items:List<MenuItem>){
+    if(items.isEmpty())return
+    Column{
+        if(title.isNotBlank())Text(title,style=MaterialTheme.typography.labelLarge,color=Brand.Sub,modifier=Modifier.padding(start=6.dp,top=10.dp,bottom=8.dp))
+        Card(colors=CardDefaults.cardColors(containerColor=Color.White),border=BorderStroke(1.dp,Brand.Line),shape=MaterialTheme.shapes.medium){
+            items.forEachIndexed{i,m->
+                Row(Modifier.fillMaxWidth().clickable(onClick=m.onClick).testTag(m.tag).padding(horizontal=14.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(m.tint.copy(alpha=0.12f)),contentAlignment=Alignment.Center){Icon(m.icon,null,tint=m.tint,modifier=Modifier.size(21.dp))}
+                    Column(Modifier.weight(1f)){Text(m.title,style=MaterialTheme.typography.titleSmall,fontSize=androidx.compose.ui.unit.TextUnit(15f,androidx.compose.ui.unit.TextUnitType.Sp));Text(m.sub,style=MaterialTheme.typography.bodySmall,color=Brand.Sub,maxLines=2,overflow=TextOverflow.Ellipsis)}
+                    if(m.count>0)Pill(m.count.toString(),Color.White,Brand.Danger)
+                    Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub.copy(alpha=0.6f),modifier=Modifier.size(20.dp))
+                }
+                if(i<items.lastIndex)HorizontalDivider(Modifier.padding(start=68.dp),color=Brand.Line)
+            }
+        }
+    }
+}
+
+/** Parts of one screen. */
+@Composable
+fun SectionTabs(options:List<Pair<String,String>>,selected:String,onSelect:(String)->Unit){
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xffe6ecee)).padding(4.dp)){
+        options.forEach{(key,label)->val on=key==selected
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if(on)Color.White else Color.Transparent).selectable(on,role=androidx.compose.ui.semantics.Role.Tab){onSelect(key)}.heightIn(min=40.dp).testTag("section-"+key),contentAlignment=Alignment.Center){
+                Text(label,style=MaterialTheme.typography.labelLarge,color=if(on)Brand.GreenDark else Brand.Sub,maxLines=1)
+            }
         }
     }
 }
@@ -205,7 +251,7 @@ fun Field(value:String,onChange:(String)->Unit,label:String,modifier:Modifier=Mo
     OutlinedTextField(value,onChange,label={Text(label)},modifier=modifier.fillMaxWidth(),singleLine=lines==1,minLines=lines,enabled=enabled,isError=error!=null,
         supportingText=error?.let{{Text(it)}},
         keyboardOptions=KeyboardOptions(keyboardType=when{number->KeyboardType.Decimal;phone->KeyboardType.Phone;else->KeyboardType.Text}),
-        shape=RoundedCornerShape(12.dp))
+        shape=RoundedCornerShape(12.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Color.White,focusedContainerColor=Color.White,errorContainerColor=Color.White,unfocusedBorderColor=Color(0xffd3dbe0)))
 }
 
 /** Date + time picker returning epoch millis. */
@@ -250,9 +296,13 @@ fun when_(t:Long):String {
     val days=dayIndex(c)-dayIndex(now)
     return when(days){0L->"Today $time";-1L->"Yesterday $time";1L->"Tomorrow $time";else->DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(t))}
 }
+fun dayName(t:Long):String{
+    val days=dayIndex(Calendar.getInstance().apply{timeInMillis=t})-dayIndex(Calendar.getInstance())
+    return when(days){0L->"Today";-1L->"Yesterday";else->DateFormat.getDateInstance(DateFormat.FULL).format(Date(t))}
+}
 fun dayIndex(c:Calendar):Long=(c.timeInMillis+c.get(Calendar.ZONE_OFFSET)+c.get(Calendar.DST_OFFSET))/86_400_000L
 fun startOfToday():Long=Calendar.getInstance().apply{set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}.timeInMillis
-fun money(v:Double):String=java.text.NumberFormat.getNumberInstance().apply{maximumFractionDigits=0}.format(v)
+fun money(v:Double):String="₹"+java.text.NumberFormat.getNumberInstance(java.util.Locale("en","IN")).apply{maximumFractionDigits=0}.format(v)
 
 @Composable
 fun FormSection(title:String,content:@Composable ColumnScope.()->Unit){

@@ -58,21 +58,24 @@ fun CallsScreen(vm:CrmViewModel,nav:NavHostController){
         }
     }){
         Column(Modifier.padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            SearchField(query,{query=it},"Search customer, outcome, notes")
+            SearchField(query,{query=it},"Search calls")
             CallTasks(vm,data)
             FilterRow(listOf("all" to "All","mine" to "Logged by me","out" to "Outgoing","in" to "Incoming","missed" to "Not answered"),filter,{filter=it})
         }
         if(!access.can("calls","read"))EmptyState(Icons.Filled.Block,"No access to calls","Ask the owner to grant call history access.")
         else if(list.isEmpty())EmptyState(Icons.Filled.Call,"No calls","Log a call from a lead, or import it from device history on the internal build.")
         else LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            items(list,key={it.optString("id")}){c->
+            list.groupBy{dayName(it.optLong("created"))}.forEach{(day,calls)->
+            item(key="day-$day"){Text(day,style=MaterialTheme.typography.labelLarge,color=Brand.Sub,modifier=Modifier.padding(start=4.dp,top=10.dp))}
+            items(calls,key={it.optString("id")}){c->
+                val missed=c.optDouble("minutes",0.0)<=0&&c.optString("outcome") in setOf("Not answered","Missed","Busy","Rejected")
                 val out=c.optString("direction")=="Outgoing"
                 ListRow(data.leadName(c.optString("lead"))?:"Customer",c.optString("outcome")+(c.optString("note").let{if(it.isBlank())"" else " — $it"}),
                     modifier=Modifier.testTag("call-row"),
-                    leading={Box(Modifier.size(40.dp).background(if(out)Brand.BlueBg else Brand.Pale,RoundedCornerShape(20.dp)),contentAlignment=Alignment.Center){Icon(if(out)Icons.AutoMirrored.Filled.CallMade else Icons.AutoMirrored.Filled.CallReceived,null,tint=if(out)Brand.Blue else Brand.Green)}},
-                    meta=when_(c.optLong("created"))+" · "+minutes(c.optDouble("minutes",0.0))+(c.optString("agent").let{if(it.isBlank())"" else " · $it"})+(if(c.optBoolean("pendingSync"))" · waiting to sync" else ""),
+                    leading={Box(Modifier.size(40.dp).background(if(missed)Brand.DangerBg else if(out)Brand.BlueBg else Brand.Pale,RoundedCornerShape(20.dp)),contentAlignment=Alignment.Center){Icon(if(out)Icons.AutoMirrored.Filled.CallMade else Icons.AutoMirrored.Filled.CallReceived,null,tint=if(missed)Brand.Danger else if(out)Brand.Blue else Brand.Green)}},
+                    meta=java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(c.optLong("created")))+(if(c.optDouble("minutes",0.0)>0)" · "+minutes(c.optDouble("minutes",0.0)) else "")+(c.optString("agent").let{if(it.isBlank()||c.optString("loggedBy")==session?.identity)"" else " · $it"})+(if(c.optBoolean("pendingSync"))" · waiting to sync" else ""),
                     trailing={Column(horizontalAlignment=Alignment.End){RecordingPill(c);Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)}}){nav.navigate(Routes.call(c.optString("id")))}
-            }
+            }}
         }
         if(dialpad)DialpadDialog(vm,data){dialpad=false}
     }

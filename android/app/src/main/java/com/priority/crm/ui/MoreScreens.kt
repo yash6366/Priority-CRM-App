@@ -36,6 +36,8 @@ import androidx.navigation.NavHostController
 import com.priority.crm.*
 import org.json.JSONObject
 
+private val TINT=mapOf("more-tasks" to Brand.Green,"more-pipeline" to Brand.Blue,"more-workflows" to Brand.Purple,"more-reports" to Brand.Warn,"more-quick-replies" to Brand.Blue,"more-ai-voice" to Brand.Purple,"more-handovers" to Brand.Warn,"more-businesses" to Brand.Slate,"more-studio" to Brand.Purple,"more-team" to Brand.Blue,"more-channels" to Brand.Green,"more-notices" to Brand.Danger,"more-sync" to Brand.Green,"more-profile" to Brand.Slate,"more-web" to Brand.Blue)
+
 @Composable
 fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
     val ctx=LocalContext.current
@@ -49,7 +51,6 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
     val businesses by vm.businesses.collectAsStateWithLifecycle()
     val elsewhere by vm.elsewhere.collectAsStateWithLifecycle()
     val name=profile?.optString("name")?.takeIf{it.isNotBlank()}?:session?.email.orEmpty()
-    @Composable fun item(icon:ImageVector,title:String,sub:String,tag:String,onClick:()->Unit)=ListRow(title,sub,modifier=Modifier.testTag(tag),leading={Icon(icon,null,tint=Brand.Green)},trailing={Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)},onClick=onClick)
     ScreenFrame(vm,nav,"More"){
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             CrmCard(onClick={nav.navigate(Routes.PROFILE)}){
@@ -59,23 +60,33 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
                     Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)
                 }
             }
-            if(businesses.size>1)item(Icons.Filled.Business,"Business",businesses.firstOrNull{it.id==session?.business}?.name.orEmpty()+" · ${businesses.size} available"+(if(elsewhere.isNotEmpty())" · ${elsewhere.size} unsent elsewhere" else ""),"more-businesses"){nav.navigate(Routes.BUSINESSES)}
-            SectionTitle("Work")
-            if(data.isModuleEnabled("leads")&&access.can("leads","read")&&data.studioConfig?.optJSONObject("modules")?.optJSONObject("aivoice")?.optBoolean("enabled")==true)item(Icons.Filled.Handshake,"Customers from the AI","Interested customers with their conversation","more-handovers"){nav.navigate(Routes.HANDOVERS)}
-            if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item(Icons.Filled.EventAvailable,"Follow-ups","${data.tasks.count{!it.optBoolean("done")}} open","more-tasks"){nav.navigate(Routes.TASKS)}
-            if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(Icons.Filled.ViewKanban,"Pipeline","Leads by stage","more-pipeline"){nav.navigate(Routes.PIPELINE)}
-            if(data.isModuleEnabled("workflows")&&access.can("workflows","read"))item(Icons.Filled.AccountTree,"Workflows","${data.workflows.size} installed","more-workflows"){nav.navigate(Routes.WORKFLOWS)}
-            if(voiceAllowed)item(Icons.Filled.SupportAgent,"AI Voice",(voice?.let{it.requests.size+it.undecided.size}?:0).let{if(it>0)"$it waiting for a person" else "Calls, campaigns and appointments"},"more-ai-voice"){nav.navigate(Routes.AI_VOICE)}
-            if(data.isModuleEnabled("reports")&&access.can("leads","read"))item(Icons.Filled.Assessment,"Sales reports","Pipeline, conversion and team performance","more-reports"){nav.navigate(Routes.REPORTS)}
-            if(access.admin)item(Icons.Filled.Tune,"CRM Studio","Branding, modules, workflows and dashboard","more-studio"){nav.navigate(Routes.STUDIO)}
-            if(data.isModuleEnabled("inbox")&&access.can("inbox","read"))item(Icons.Filled.Forum,"Quick replies","Reusable, personalized message templates","more-quick-replies"){nav.navigate(Routes.QUICK_REPLIES)}
-            if(access.admin)item(Icons.Filled.Groups,"Team","Members, sign-in codes and workspace access","more-team"){nav.navigate(Routes.TEAM)}
-            if(access.admin)item(Icons.Filled.Link,"Channels","Connect and sync business messaging accounts","more-channels"){nav.navigate(Routes.CHANNELS)}
-            SectionTitle("App")
-            item(Icons.Filled.Notifications,"Notices","${data.notifications.count{!it.optBoolean("read")}} unread","more-notices"){nav.navigate(Routes.NOTICES)}
-            item(Icons.Filled.Sync,"Sync & offline queue",if(pending.isEmpty())"Everything synced" else "${pending.size} queued","more-sync"){nav.navigate(Routes.SYNC)}
-            item(Icons.Filled.Settings,"Profile & settings","Notifications, permissions, account","more-profile"){nav.navigate(Routes.PROFILE)}
-            item(Icons.AutoMirrored.Filled.OpenInNew,"Open web CRM","Admin, team and channel setup","more-web"){session?.let{ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(it.origin)))}}
+            MenuGroup("",buildList{
+                fun item(icon:ImageVector,title:String,sub:String,tag:String,onClick:()->Unit)=add(MenuItem(icon,title,sub,tag,TINT[tag]?:Brand.Green,if(tag=="more-notices")data.notifications.count{!it.optBoolean("read")} else 0,onClick))
+                if(businesses.size>1)item(Icons.Filled.Business,"Business",businesses.firstOrNull{it.id==session?.business}?.name.orEmpty()+" · ${businesses.size} available"+(if(elsewhere.isNotEmpty())" · ${elsewhere.size} unsent elsewhere" else ""),"more-businesses"){nav.navigate(Routes.BUSINESSES)}
+            })
+            MenuGroup("Work",buildList{
+                fun item(icon:ImageVector,title:String,sub:String,tag:String,onClick:()->Unit)=add(MenuItem(icon,title,sub,tag,TINT[tag]?:Brand.Green,if(tag=="more-notices")data.notifications.count{!it.optBoolean("read")} else 0,onClick))
+                if(data.isModuleEnabled("leads")&&access.can("leads","read")&&data.studioConfig?.optJSONObject("modules")?.optJSONObject("aivoice")?.optBoolean("enabled")==true)item(Icons.Filled.Handshake,"Customers from the AI","Interested customers with their conversation","more-handovers"){nav.navigate(Routes.HANDOVERS)}
+                if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item(Icons.Filled.EventAvailable,"Follow-ups","${data.tasks.count{!it.optBoolean("done")}} open","more-tasks"){nav.navigate(Routes.TASKS)}
+                if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(Icons.Filled.ViewKanban,"Pipeline","Leads by stage","more-pipeline"){nav.navigate(Routes.PIPELINE)}
+                if(data.isModuleEnabled("workflows")&&access.can("workflows","read"))item(Icons.Filled.AccountTree,"Workflows","${data.workflows.size} installed","more-workflows"){nav.navigate(Routes.WORKFLOWS)}
+                if(voiceAllowed)item(Icons.Filled.SupportAgent,"AI Voice",(voice?.let{it.requests.size+it.undecided.size}?:0).let{if(it>0)"$it waiting for a person" else "Calls, campaigns and appointments"},"more-ai-voice"){nav.navigate(Routes.AI_VOICE)}
+                if(data.isModuleEnabled("reports")&&access.can("leads","read"))item(Icons.Filled.Assessment,"Sales reports","Pipeline, conversion and team performance","more-reports"){nav.navigate(Routes.REPORTS)}
+                if(data.isModuleEnabled("inbox")&&access.can("inbox","read"))item(Icons.Filled.Forum,"Quick replies","Reusable, personalized message templates","more-quick-replies"){nav.navigate(Routes.QUICK_REPLIES)}
+            })
+            MenuGroup("Manage",buildList{
+                fun item(icon:ImageVector,title:String,sub:String,tag:String,onClick:()->Unit)=add(MenuItem(icon,title,sub,tag,TINT[tag]?:Brand.Green,if(tag=="more-notices")data.notifications.count{!it.optBoolean("read")} else 0,onClick))
+                if(access.admin)item(Icons.Filled.Tune,"CRM Studio","Branding, modules, workflows and dashboard","more-studio"){nav.navigate(Routes.STUDIO)}
+                if(access.admin)item(Icons.Filled.Groups,"Team","Members, sign-in codes and workspace access","more-team"){nav.navigate(Routes.TEAM)}
+                if(access.admin)item(Icons.Filled.Link,"Channels","Connect and sync business messaging accounts","more-channels"){nav.navigate(Routes.CHANNELS)}
+            })
+            MenuGroup("App",buildList{
+                fun item(icon:ImageVector,title:String,sub:String,tag:String,onClick:()->Unit)=add(MenuItem(icon,title,sub,tag,TINT[tag]?:Brand.Green,if(tag=="more-notices")data.notifications.count{!it.optBoolean("read")} else 0,onClick))
+                item(Icons.Filled.Notifications,"Notices","${data.notifications.count{!it.optBoolean("read")}} unread","more-notices"){nav.navigate(Routes.NOTICES)}
+                item(Icons.Filled.Sync,"Sync & offline queue",if(pending.isEmpty())"Everything synced" else "${pending.size} queued","more-sync"){nav.navigate(Routes.SYNC)}
+                item(Icons.Filled.Settings,"Profile & settings","Notifications, permissions, account","more-profile"){nav.navigate(Routes.PROFILE)}
+                item(Icons.AutoMirrored.Filled.OpenInNew,"Open web CRM","Admin, team and channel setup","more-web"){session?.let{ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(it.origin)))}}
+            })
         }
     }
 }

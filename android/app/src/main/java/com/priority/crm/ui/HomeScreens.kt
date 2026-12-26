@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -114,22 +115,36 @@ fun HomeScreen(vm:CrmViewModel,nav:NavHostController){
     }
     val cols=if(isExpanded())4 else 2
     val unreadNotices=data.notifications.count{!it.optBoolean("read")}
-    ScreenFrame(vm,nav,brand,subtitle="Hello, $name",actions={IconButton(onClick={nav.navigate(Routes.NOTICES)},modifier=Modifier.testTag("home-notices")){BadgedBox(badge={if(unreadNotices>0)Badge{Text(unreadNotices.toString())}}){Icon(Icons.Filled.Notifications,"Notices, $unreadNotices unread")}}}){
+    ScreenFrame(vm,nav,brand,actions={IconButton(onClick={nav.navigate(Routes.NOTICES)},modifier=Modifier.testTag("home-notices")){BadgedBox(badge={if(unreadNotices>0)Badge{Text(unreadNotices.toString())}}){Icon(Icons.Filled.Notifications,"Notices, $unreadNotices unread")}}}){
         if(!loaded){LoadingState("Loading your CRM");return@ScreenFrame}
         if(data.all.isEmpty() && sync.lastSuccess==0L){
             if(sync.lastError.isNotBlank())ErrorState(sync.lastError){vm.syncNow()} else LoadingState("Downloading your records")
             return@ScreenFrame
         }
         LazyVerticalGrid(GridCells.Fixed(cols),contentPadding=PaddingValues(16.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.testTag("home")){
-            listOf("sales_performance","lead_conversion","employee_activity","followup_metrics","task_completion","pipeline_summary").sortedBy(::widgetOrder).forEach{widget->
-                if(!widgetEnabled(widget))return@forEach
-                when(widget){
-                    "sales_performance"->if(data.isModuleEnabled("leads")&&access.can("leads","read"))item{StatCard("Active leads",activeLeads.size.toString(),Icons.Filled.People,Brand.Blue,onClick={nav.navigate(Tab.Leads.route)})}
-                    "employee_activity"->{
-                        val showCalls=data.isModuleEnabled("calls")&&access.can("calls","read");val showInbox=data.isModuleEnabled("inbox")&&access.can("inbox","read")
-                        if(showCalls||showInbox)item{Column(verticalArrangement=Arrangement.spacedBy(8.dp)){if(showCalls)StatCard("Calls · 7 days",weekCalls.toString(),Icons.Filled.Call,Brand.Purple,onClick={nav.navigate(Tab.Calls.route)});if(showInbox)StatCard("Unread messages",unread.toString(),Icons.Filled.Inbox,Brand.Warn,onClick={nav.navigate(Tab.Inbox.route)})}}
+            item(span={GridItemSpan(maxLineSpan)}){
+                val hour=java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);val tasksOn=data.isModuleEnabled("tasks")&&access.can("tasks","read")
+                Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Brand.GreenDark).padding(20.dp)){
+                    Text((if(hour<12)"Good morning, " else if(hour<17)"Good afternoon, " else "Good evening, ")+name.substringBefore(' ').substringBefore('@'),style=MaterialTheme.typography.headlineSmall,color=Color.White)
+                    Text(when{!tasksOn->"Here is your day.";overdue>0&&dueToday.isNotEmpty()->"$overdue overdue and ${dueToday.size} planned for today.";overdue>0->"$overdue overdue. Start with these.";dueToday.isNotEmpty()->"${dueToday.size} planned for today.";else->"Nothing is due today."},style=MaterialTheme.typography.bodyMedium,color=Color.White.copy(alpha=0.85f),modifier=Modifier.padding(top=4.dp))
+                    Row(Modifier.padding(top=16.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        if(access.can("leads","create")&&data.isModuleEnabled("leads"))Button(onClick={nav.navigate(Routes.leadEdit())},colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=Brand.GreenDark)){Icon(Icons.Filled.PersonAdd,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("New lead")}
+                        if(tasksOn&&access.can("tasks","create"))OutlinedButton(onClick={nav.navigate(Routes.taskEdit())},border=androidx.compose.foundation.BorderStroke(1.dp,Color.White.copy(alpha=0.45f)),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White)){Icon(Icons.Filled.Add,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Follow-up")}
                     }
-                    "followup_metrics"->if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item{StatCard("Follow-ups today",dueToday.size.toString(),Icons.Filled.Event,Brand.Green,hint=if(overdue>0)"$overdue overdue" else null,onClick={nav.navigate(Routes.TASKS)})}
+                }
+            }
+            val order=listOf("sales_performance","followup_metrics","employee_activity","task_completion","lead_conversion","pipeline_summary").sortedBy(::widgetOrder).filter(::widgetEnabled)
+            // Figures first and side by side, then the wider parts, each in the order set in CRM Studio.
+            order.forEach{widget->when(widget){
+                "sales_performance"->if(data.isModuleEnabled("leads")&&access.can("leads","read"))item{StatCard("Active leads",activeLeads.size.toString(),Icons.Filled.People,Brand.Blue,onClick={nav.navigate(Tab.Leads.route)})}
+                "followup_metrics"->if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item{StatCard("Follow-ups today",dueToday.size.toString(),Icons.Filled.Event,Brand.Green,onClick={nav.navigate(Routes.TASKS)})}
+                "employee_activity"->{
+                    if(data.isModuleEnabled("calls")&&access.can("calls","read"))item{StatCard("Calls · 7 days",weekCalls.toString(),Icons.Filled.Call,Brand.Purple,onClick={nav.navigate(Tab.Calls.route)})}
+                    if(data.isModuleEnabled("inbox")&&access.can("inbox","read"))item{StatCard("Unread chats",unread.toString(),Icons.Filled.Inbox,Brand.Warn,onClick={nav.navigate(Tab.Inbox.route)})}
+                }
+            }}
+            order.forEach{widget->
+                when(widget){
                     "pipeline_summary"->if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(span={GridItemSpan(maxLineSpan)}){CrmCard{
                         Text("Pipeline",style=MaterialTheme.typography.titleMedium)
                         Row(Modifier.fillMaxWidth().padding(vertical=10.dp).height(10.dp).clip(RoundedCornerShape(5.dp))){data.pipeline.columns(data.leads).forEach{s->val n=data.leads.count{!it.optBoolean("archived")&&it.optString("stage")==s};if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(Brand.stage(data.pipeline.tone(s)).first))};if(data.leads.none{!it.optBoolean("archived")})Box(Modifier.weight(1f).fillMaxHeight().background(Brand.Line))}
@@ -159,6 +174,6 @@ fun HomeScreen(vm:CrmViewModel,nav:NavHostController){
 private fun FlowRowStages(leads:List<JSONObject>,pipeline:Pipeline,onClick:()->Unit){
     FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
         pipeline.columns(leads.filter{!it.optBoolean("archived")}).forEach{s->val n=leads.count{!it.optBoolean("archived")&&it.optString("stage")==s};val (fg,bg)=Brand.stage(pipeline.tone(s))
-            Surface(onClick=onClick,color=bg,shape=RoundedCornerShape(6.dp)){Text("$s · $n",color=fg,style=MaterialTheme.typography.labelMedium,modifier=Modifier.padding(horizontal=8.dp,vertical=4.dp))}}
+            Surface(onClick=onClick,color=bg,shape=RoundedCornerShape(50)){Text("$s · $n",color=fg,style=MaterialTheme.typography.labelMedium,modifier=Modifier.padding(horizontal=10.dp,vertical=6.dp))}}
     }
 }

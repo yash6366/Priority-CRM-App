@@ -53,6 +53,20 @@ class NavigationUiTest {
         compose.onNodeWithTag("lead-list").assertIsDisplayed()
     }
 
+    @Test fun aCustomerCanBeCalledWithOneTapButOnlyAfterTheTick(){
+        compose.waitUntil(10_000){compose.onAllNodesWithTag("tab-leads").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("tab-leads").performClick()
+        compose.waitUntil(5_000){compose.onAllNodesWithText("Synthetic Customer").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("Synthetic Customer").performClick()
+        compose.onNodeWithTag("section-details").performClick();compose.onNodeWithTag("owner-picker").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("section-calls").performScrollTo().performClick();compose.onNodeWithText("No calls yet").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("lead-call-now").performScrollTo().performClick()
+        compose.waitUntil(5_000){compose.onAllNodesWithTag("dial-sheet").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("dial").assertIsNotEnabled()
+        // Nothing is dialled here: the button is only looked at.
+        compose.onNodeWithText("I am authorised to contact this customer.").performClick();compose.onNodeWithTag("dial").assertIsEnabled()
+    }
+
     @Test fun offlineLeadCreationQueuesAndShowsInSyncQueue(){
         compose.waitUntil(10_000){compose.onAllNodesWithTag("tab-leads").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("tab-leads").performClick()

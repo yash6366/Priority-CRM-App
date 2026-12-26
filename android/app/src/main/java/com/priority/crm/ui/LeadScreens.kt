@@ -78,11 +78,16 @@ fun LeadsScreen(vm:CrmViewModel,nav:NavHostController){
         Row(Modifier.fillMaxSize()){
             Column(Modifier.weight(1f).fillMaxHeight()){
                 Column(Modifier.padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    SearchField(query,{query=it},"Search name, phone, company")
-                    FilterRow(listOf("All" to "All stages")+data.pipeline.columns(data.leads).map{it to it},stage,{stage=it})
-                    FilterRow(listOf("all" to "Everyone's","mine" to "Assigned to me","archived" to "Archived"),if(archived)"archived" else owner,{
-                        if(it=="archived"){archived=!archived}else{archived=false;owner=it}
-                    })
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        SearchField(query,{query=it},"Search leads",Modifier.weight(1f))
+                        var open by remember{mutableStateOf(false)};val which=if(archived)"archived" else owner
+                        Box{
+                            FilledTonalIconButton(onClick={open=true},modifier=Modifier.size(52.dp).testTag("lead-filter"),colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=if(which=="all")androidx.compose.ui.graphics.Color.White else Brand.GreenDark,contentColor=if(which=="all")Brand.Ink else androidx.compose.ui.graphics.Color.White)){Icon(Icons.Filled.Tune,"Choose whose leads")}
+                            DropdownMenu(open,{open=false}){listOf("all" to "All leads","mine" to "Assigned to me","archived" to "Archived").forEach{(key,label)->DropdownMenuItem(text={Text(label)},trailingIcon={if(key==which)Icon(Icons.Filled.Check,null,tint=Brand.Green)},onClick={open=false;archived=key=="archived";owner=if(key=="mine")"mine" else "all"})}}
+                        }
+                    }
+                    val counts=remember(data,archived,owner,access){data.leads.filter{it.optBoolean("archived")==archived&&(owner=="all"||it.optString("owner")==access.memberId)}.groupingBy{it.optString("stage")}.eachCount()}
+                    FilterRow(listOf("All" to "All · ${counts.values.sum()}")+data.pipeline.columns(data.leads).map{it to it+(counts[it]?.let{n->" · $n"}?:"")},stage,{stage=it})
                 }
                 when{
                     !loaded->LoadingState()
@@ -123,7 +128,7 @@ fun LeadDetailRoute(vm:CrmViewModel,nav:NavHostController,id:String){
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class,ExperimentalMaterial3Api::class)
 @Composable
 fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,access:Access){
     val ctx=LocalContext.current
@@ -151,75 +156,137 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
         if(granted)vm.run{history=withContext(Dispatchers.IO){Phone.history(ctx,l.optString("phone"))};if(history.isEmpty())vm.say("No calls with this number in the last 30 days")} else vm.say("Call history unavailable; log calls manually.")
     }
+    val archived=l.optBoolean("archived");val hasPhone=l.optString("phone").isNotBlank()
+    val canCall=hasPhone&&data.isModuleEnabled("calls")
+    val tasks=data.tasks.filter{it.optString("lead")==id}.sortedWith(compareBy({it.optBoolean("done")},{it.optLong("due")}))
+    val events=remember(l,data){timeline(l,data)}
+    var part by rememberSaveable(id){mutableStateOf("overview")}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("lead-detail"),verticalArrangement=Arrangement.spacedBy(12.dp)){
         CrmCard{
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                Avatar(l.optString("name"),l.optString("channel"),56)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+                Avatar(l.optString("name"),l.optString("channel"),60)
                 Column(Modifier.weight(1f)){
                     Text(l.optString("name"),style=MaterialTheme.typography.headlineSmall)
-                    Text(listOf(l.optString("company"),l.optString("city")).filter{it.isNotBlank()}.joinToString(" · ").ifBlank{l.optString("channel")},color=Brand.Sub)
+                    if(hasPhone)Text(l.optString("phone"),style=MaterialTheme.typography.bodyLarge,color=Brand.Ink)
+                    listOf(l.optString("company"),l.optString("city")).filter{it.isNotBlank()}.joinToString(" · ").let{if(it.isNotBlank())Text(it,style=MaterialTheme.typography.bodyMedium,color=Brand.Sub)}
                 }
             }
-            Row(Modifier.padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                StageBadge(l.optString("stage"),data.pipeline);Pill(l.optString("service"),Brand.Ink,Brand.Chip)
+            FlowRow(Modifier.padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                StageBadge(l.optString("stage"),data.pipeline)
+                if(l.optString("service").isNotBlank())Pill(l.optString("service"),Brand.Slate,Brand.SlateBg)
                 if(l.optDouble("value",0.0)>0)Pill(money(l.optDouble("value")),Brand.GreenDark,Brand.Pale)
+                if(archived)Pill("Archived",Brand.Sub,Brand.Chip)
+                if(l.optString("permission")=="Opted out")Pill("Opted out. Do not contact",Brand.Danger,Brand.DangerBg)
                 if(l.optBoolean("pendingSync"))Pill("Waiting to sync",Brand.Warn,Brand.WarnBg)
             }
-            HorizontalDivider(Modifier.padding(vertical=10.dp),color=Brand.Line)
-            KeyValue("Phone",l.optString("phone"));KeyValue("Email",l.optString("email"))
-            KeyValue("Messaging",l.optString("permission"));KeyValue("Channel",l.optString("channel"));KeyValue("Tags",l.optString("tags"))
-            KeyValue("Created",stamp(l.optLong("created")))
-        }
-        if(!l.optBoolean("pendingSync")||l.optInt("rev")>0)LeadStatusCard(vm,nav,id)
-        // Reassignment
-        CrmCard{
-            Text("Assigned to",style=MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
-            OwnerPicker(data.owners,l.optString("owner"),{o->if(o!=l.optString("owner"))vm.queue(leadEdit(l).put("owner",o),done="Reassigned to "+data.ownerLabel(o))},enabled=canEdit&&!l.optBoolean("archived"))
-            if(!canEdit)Text("Your access does not allow editing this lead.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
-        }
-        if(!l.optBoolean("archived"))Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            if(data.isModuleEnabled("calls")&&access.can("calls","create"))FilledTonalButton(onClick={dialog="call"}){Icon(Icons.AutoMirrored.Filled.PhoneCallback,null);Spacer(Modifier.width(6.dp));Text("Log call")}
-            if(data.isModuleEnabled("tasks")&&access.can("tasks","create"))FilledTonalButton(onClick={nav.navigate(Routes.taskEdit(lead=id))}){Icon(Icons.Filled.EventAvailable,null);Spacer(Modifier.width(6.dp));Text("Follow-up")}
-            if(data.isModuleEnabled("leads")&&access.can("leads","create"))FilledTonalButton(onClick={dialog="note"},modifier=Modifier.testTag("add-note")){Icon(Icons.AutoMirrored.Filled.Notes,null);Spacer(Modifier.width(6.dp));Text("Note")}
-            if(data.isModuleEnabled("inbox")&&access.can("inbox","read")&&l.optString("channel")!="Other"&&data.messages[id]!=null)FilledTonalButton(onClick={nav.navigate(Routes.thread(id))}){Icon(Icons.AutoMirrored.Filled.Message,null);Spacer(Modifier.width(6.dp));Text("Messages")}
-        }
-        if(data.isModuleEnabled("ai")&&!l.optBoolean("archived"))CrmCard{
-            Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Filled.AutoAwesome,null,tint=Brand.Purple);Spacer(Modifier.width(8.dp));Text("AI assistance",style=MaterialTheme.typography.titleSmall)}
-            Text("Create an editable summary or follow-up draft from this lead’s CRM history.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Button(enabled=!aiBusy,onClick={requestLeadAi("summarize_lead")}){Text(if(aiBusy)"Working…" else "Conversation summary")}
-                OutlinedButton(enabled=!aiBusy,onClick={requestLeadAi("suggest_followup")}){Text("Follow-up draft")}
-            }
-            aiSummary?.let{s->
-                HorizontalDivider(color=Brand.Line)
-                Text(if(s.optString("_source")=="ai")"AI-generated summary" else "Context summary",style=MaterialTheme.typography.labelMedium,color=Brand.Sub)
-                listOf("Requirements" to "requirements","History" to "history","Objections" to "objections","Discussion" to "discussionPoints","Pending actions" to "pendingActions","Next steps" to "nextSteps").forEach{(label,key)->
-                    val value=s.optString(key)
-                    if(value.isNotBlank())Column{Text(label,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}
-                }
-            }
-            aiFollowup?.let{s->
-                HorizontalDivider(color=Brand.Line)
-                Text(if(s.optString("_source")=="ai")"AI-generated draft · review before sending" else "Template draft · review before sending",style=MaterialTheme.typography.labelMedium,color=Brand.Sub)
-                KeyValue("Suggested timing",s.optString("suggestedTiming"));KeyValue("Next action",s.optString("nextAction"))
-                var message by remember(id,s.optString("message")){mutableStateOf(s.optString("message"))}
-                OutlinedTextField(message,{message=it.take(1800)},label={Text("Editable message")},modifier=Modifier.fillMaxWidth().testTag("ai-followup-message"),minLines=3)
-                Text("Review and edit before sending in Inbox or WhatsApp.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+            if(!archived)Row(Modifier.fillMaxWidth().padding(top=14.dp)){
+                if(canCall)QuickAction(Icons.Filled.Call,"Call",Modifier.weight(1f).testTag("lead-call-now"),main=true,enabled=allowed){dialog="dial"}
+                if(data.isModuleEnabled("inbox")&&access.can("inbox","read")&&l.optString("channel")!="Other"&&data.messages[id]!=null)QuickAction(Icons.AutoMirrored.Filled.Message,"Message",Modifier.weight(1f)){nav.navigate(Routes.thread(id))}
+                if(data.isModuleEnabled("tasks")&&access.can("tasks","create"))QuickAction(Icons.Filled.EventAvailable,"Follow-up",Modifier.weight(1f)){nav.navigate(Routes.taskEdit(lead=id))}
+                if(data.isModuleEnabled("leads")&&access.can("leads","create"))QuickAction(Icons.AutoMirrored.Filled.Notes,"Note",Modifier.weight(1f).testTag("add-note")){dialog="note"}
+                if(data.isModuleEnabled("calls")&&access.can("calls","create"))QuickAction(Icons.AutoMirrored.Filled.PhoneCallback,"Log call",Modifier.weight(1f)){dialog="call"}
             }
         }
         CallTasks(vm,data,id)
-        if(l.optString("phone").isNotBlank())CrmCard{
-            Text("Call customer",style=MaterialTheme.typography.titleSmall)
-            DialOptions(vm,data,l.optString("phone"),allowed){sim,agreed->vm.placeCall(id,l.optString("phone"),sim,agreed)}
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                if(BuildConfig.CALL_LOG_ENABLED)OutlinedButton(onClick={
-                    if(ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)==PackageManager.PERMISSION_GRANTED)vm.run{history=withContext(Dispatchers.IO){Phone.history(ctx,l.optString("phone"))};if(history.isEmpty())vm.say("No calls with this number in the last 30 days")}
-                    else permission.launch(Manifest.permission.READ_CALL_LOG)
-                }){Text("Device call history")}
+        SectionTabs(listOfNotNull("overview" to "Overview",if(data.isModuleEnabled("calls")&&access.can("calls","read"))"calls" to "Calls" else null,"activity" to "Activity","details" to "Details"),part){part=it}
+        if(part=="overview"){
+            SectionTitle("Follow-ups"){if(access.can("tasks","create")&&data.isModuleEnabled("tasks"))TextButton(onClick={nav.navigate(Routes.taskEdit(lead=id))}){Text("Add")}}
+            if(tasks.none{!it.optBoolean("done")})CrmCard{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){Icon(Icons.Filled.EventAvailable,null,tint=Brand.Sub);Text("Nothing planned. Add a follow-up so this customer is not forgotten.",style=MaterialTheme.typography.bodyMedium,color=Brand.Sub)}}
+            tasks.filter{!it.optBoolean("done")}.forEach{t->TaskRow(t,data,access.can("tasks","edit"),{vm.queue(taskEdit(t,done=it),done=if(it)"Follow-up completed" else "Follow-up reopened")}){nav.navigate(Routes.taskEdit(t.optString("id")))}}
+            if(canEdit&&!archived)CrmCard{
+                Text("Move to stage",style=MaterialTheme.typography.titleSmall)
+                FilterRow(data.pipeline.columns(listOf(l)).map{it to it},l.optString("stage"),{s->if(s!=l.optString("stage"))StageRules.problem(data.studioConfig,l,s)?.let(vm::say)?:vm.queue(leadEdit(l).put("stage",s),done="Moved to $s")},Modifier.padding(top=4.dp))
             }
-
-            if(!allowed)Text("Opted out or archived. Outbound calling disabled.",style=MaterialTheme.typography.bodySmall,color=Brand.Danger)
+            SectionTitle("Latest activity"){if(events.size>3)TextButton(onClick={part="activity"}){Text("See all")}}
+            CrmCard{events.take(3).let{few->few.forEachIndexed{i,e->TimelineEntry(e.icon,e.tint,e.title,e.body,e.time,i==few.lastIndex,e.open?.let{route->{nav.navigate(route)}})}}}
+            if(!l.optBoolean("pendingSync")||l.optInt("rev")>0)LeadStatusCard(vm,nav,id)
+            if(data.isModuleEnabled("ai")&&!l.optBoolean("archived"))CrmCard{
+                Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Filled.AutoAwesome,null,tint=Brand.Purple);Spacer(Modifier.width(8.dp));Text("AI assistance",style=MaterialTheme.typography.titleSmall)}
+                Text("Create an editable summary or follow-up draft from this lead’s CRM history.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Button(enabled=!aiBusy,onClick={requestLeadAi("summarize_lead")}){Text(if(aiBusy)"Working…" else "Conversation summary")}
+                    OutlinedButton(enabled=!aiBusy,onClick={requestLeadAi("suggest_followup")}){Text("Follow-up draft")}
+                }
+                aiSummary?.let{s->
+                    HorizontalDivider(color=Brand.Line)
+                    Text(if(s.optString("_source")=="ai")"AI-generated summary" else "Context summary",style=MaterialTheme.typography.labelMedium,color=Brand.Sub)
+                    listOf("Requirements" to "requirements","History" to "history","Objections" to "objections","Discussion" to "discussionPoints","Pending actions" to "pendingActions","Next steps" to "nextSteps").forEach{(label,key)->
+                        val value=s.optString(key)
+                        if(value.isNotBlank())Column{Text(label,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}
+                    }
+                }
+                aiFollowup?.let{s->
+                    HorizontalDivider(color=Brand.Line)
+                    Text(if(s.optString("_source")=="ai")"AI-generated draft · review before sending" else "Template draft · review before sending",style=MaterialTheme.typography.labelMedium,color=Brand.Sub)
+                    KeyValue("Suggested timing",s.optString("suggestedTiming"));KeyValue("Next action",s.optString("nextAction"))
+                    var message by remember(id,s.optString("message")){mutableStateOf(s.optString("message"))}
+                    OutlinedTextField(message,{message=it.take(1800)},label={Text("Editable message")},modifier=Modifier.fillMaxWidth().testTag("ai-followup-message"),minLines=3)
+                    Text("Review and edit before sending in Inbox or WhatsApp.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                }
+            }
+        }
+        if(part=="calls"){
+            if(data.calls.none{it.optString("lead")==id})EmptyState(Icons.Filled.Call,"No calls yet",if(canCall)"Press Call above. The call and its recording appear here." else "Calls with this customer appear here.") else CallHistory(vm,nav,data,id)
+        }
+        if(part=="activity")CrmCard{events.forEachIndexed{i,e->TimelineEntry(e.icon,e.tint,e.title,e.body,e.time,i==events.lastIndex,e.open?.let{route->{nav.navigate(route)}})}}
+        if(part=="details"){
+            CrmCard{
+                KeyValue("Phone",l.optString("phone"));KeyValue("Email",l.optString("email"));KeyValue("Company",l.optString("company"));KeyValue("City",l.optString("city"))
+                KeyValue("Channel",l.optString("channel"));KeyValue("Messaging",l.optString("permission"));KeyValue("Tags",l.optString("tags"));KeyValue("Created",stamp(l.optLong("created")))
+            }
+            // Reassignment
+            CrmCard{
+                Text("Assigned to",style=MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(6.dp))
+                OwnerPicker(data.owners,l.optString("owner"),{o->if(o!=l.optString("owner"))vm.queue(leadEdit(l).put("owner",o),done="Reassigned to "+data.ownerLabel(o))},enabled=canEdit&&!l.optBoolean("archived"))
+                if(!canEdit)Text("Your access does not allow editing this lead.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+            }
+            val customObj=l.optJSONObject("custom")
+            if(data.leadCustomFields.isNotEmpty()&&customObj!=null){
+                val shown=data.leadCustomFields.mapNotNull{f->
+                    val k=f.optString("key"); val lbl=f.optString("label")
+                    val v=customObj.opt(k)
+                    val str=when(v){
+                        is org.json.JSONArray->(0 until v.length()).map{v.optString(it)}.filter{it.isNotBlank()}.joinToString(", ")
+                        null,JSONObject.NULL->""
+                        else->v.toString()
+                    }
+                    if(str.isBlank()||str=="false") null else "$lbl: $str"
+                }
+                if(shown.isNotEmpty())CrmCard{
+                    Text("Custom fields",style=MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(4.dp))
+                    shown.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
+                }
+            }
+            val hist=l.optJSONArray("stageHistory")
+            if(hist!=null&&hist.length()>0)CrmCard{
+                Text("Stage history",style=MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+                val startIdx=(hist.length()-5).coerceAtLeast(0)
+                (startIdx until hist.length()).forEach{i->
+                    val h=hist.optJSONObject(i)
+                    if(h!=null){
+                        val from=(if(h.isNull("from"))"" else h.optString("from")); val to=h.optString("to"); val by=h.optString("byName","User")
+                        Text((if(from.isNotBlank())"$from → " else "")+"$to · $by",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                    }
+                }
+            }
+            tasks.filter{it.optBoolean("done")}.let{done->if(done.isNotEmpty()){SectionTitle("Finished follow-ups");done.take(10).forEach{t->TaskRow(t,data,access.can("tasks","edit"),{vm.queue(taskEdit(t,done=it),done="Follow-up reopened")}){nav.navigate(Routes.taskEdit(t.optString("id")))}}}}
+            if(access.can("leads","delete"))TextButton(onClick={confirmArchive=true}){Icon(if(l.optBoolean("archived"))Icons.Filled.Unarchive else Icons.Filled.Archive,null);Spacer(Modifier.width(6.dp));Text(if(l.optBoolean("archived"))"Restore lead" else "Archive lead")}
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+    if(dialog=="dial")ModalBottomSheet(onDismissRequest={dialog=""},containerColor=androidx.compose.ui.graphics.Color.White,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start=20.dp,end=20.dp,bottom=28.dp).testTag("dial-sheet"),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Avatar(l.optString("name"),size=48);Column{Text("Call "+l.optString("name"),style=MaterialTheme.typography.titleLarge);Text(l.optString("phone"),color=Brand.Sub)}
+            }
+            DialOptions(vm,data,l.optString("phone"),allowed){sim,agreed->vm.placeCall(id,l.optString("phone"),sim,agreed){dialog=""}}
+            if(BuildConfig.CALL_LOG_ENABLED)TextButton(onClick={
+                if(ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)==PackageManager.PERMISSION_GRANTED)vm.run{history=withContext(Dispatchers.IO){Phone.history(ctx,l.optString("phone"))};if(history.isEmpty())vm.say("No calls with this number in the last 30 days")}
+                else permission.launch(Manifest.permission.READ_CALL_LOG)
+            }){Icon(Icons.Filled.History,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Calls with this number on this phone")}
             history.forEach{h->
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(stamp(h.date)+" · ${h.direction} · ${h.outcome} · ${h.duration}s",style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
@@ -230,52 +297,6 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
                 }
             }
         }
-        if(canEdit&&!l.optBoolean("archived")){
-            Text("Stage",style=MaterialTheme.typography.titleSmall)
-            FilterRow(data.pipeline.columns(listOf(l)).map{it to it},l.optString("stage"),{s->if(s!=l.optString("stage"))StageRules.problem(data.studioConfig,l,s)?.let(vm::say)?:vm.queue(leadEdit(l).put("stage",s),done="Moved to $s")})
-        }
-        val customObj=l.optJSONObject("custom")
-        if(data.leadCustomFields.isNotEmpty()&&customObj!=null){
-            val shown=data.leadCustomFields.mapNotNull{f->
-                val k=f.optString("key"); val lbl=f.optString("label")
-                val v=customObj.opt(k)
-                val str=when(v){
-                    is org.json.JSONArray->(0 until v.length()).map{v.optString(it)}.filter{it.isNotBlank()}.joinToString(", ")
-                    null,JSONObject.NULL->""
-                    else->v.toString()
-                }
-                if(str.isBlank()||str=="false") null else "$lbl: $str"
-            }
-            if(shown.isNotEmpty())CrmCard{
-                Text("Custom fields",style=MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(4.dp))
-                shown.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
-            }
-        }
-        val hist=l.optJSONArray("stageHistory")
-        if(hist!=null&&hist.length()>0)CrmCard{
-            Text("Stage history",style=MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(4.dp))
-            val startIdx=(hist.length()-5).coerceAtLeast(0)
-            (startIdx until hist.length()).forEach{i->
-                val h=hist.optJSONObject(i)
-                if(h!=null){
-                    val from=(if(h.isNull("from"))"" else h.optString("from")); val to=h.optString("to"); val by=h.optString("byName","User")
-                    Text((if(from.isNotBlank())"$from → " else "")+"$to · $by",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
-                }
-            }
-        }
-        val tasks=data.tasks.filter{it.optString("lead")==id}
-        SectionTitle("Follow-ups (${tasks.count{!it.optBoolean("done")}} open)"){if(access.can("tasks","create"))TextButton(onClick={nav.navigate(Routes.taskEdit(lead=id))}){Text("Add")}}
-        if(tasks.isEmpty())Text("No follow-ups for this customer.",color=Brand.Sub,style=MaterialTheme.typography.bodyMedium)
-        tasks.forEach{t->TaskRow(t,data,access.can("tasks","edit"),{vm.queue(taskEdit(t,done=it),done=if(it)"Follow-up completed" else "Follow-up reopened")}){nav.navigate(Routes.taskEdit(t.optString("id")))}}
-        CallHistory(vm,nav,data,id)
-        SectionTitle("Activity")
-        val events=timeline(l,data)
-        if(events.isEmpty())Text("No activity yet.",color=Brand.Sub)
-        events.forEachIndexed{i,e->TimelineEntry(e.icon,e.tint,e.title,e.body,e.time,i==events.lastIndex,e.open?.let{route->{nav.navigate(route)}})}
-        if(access.can("leads","delete"))TextButton(onClick={confirmArchive=true}){Icon(if(l.optBoolean("archived"))Icons.Filled.Unarchive else Icons.Filled.Archive,null);Spacer(Modifier.width(6.dp));Text(if(l.optBoolean("archived"))"Restore lead" else "Archive lead")}
-        Spacer(Modifier.height(80.dp))
     }
     if(confirmArchive)ConfirmDialog(if(l.optBoolean("archived"))"Restore this lead?" else "Archive this lead?","Archived leads are hidden from lists and outbound contact is disabled. The record and its history are kept.",
         if(l.optBoolean("archived"))"Restore" else "Archive",!l.optBoolean("archived"),{vm.queue(leadEdit(l).put("archived",!l.optBoolean("archived")),done=if(l.optBoolean("archived"))"Restored" else "Archived")},{confirmArchive=false})
@@ -446,7 +467,7 @@ fun TaskRow(t:JSONObject,data:CrmData,canEdit:Boolean,onToggle:(Boolean)->Unit,o
     ListRow(t.optString("title"),listOfNotNull(data.leadName(t.optString("lead")),data.ownerLabel(t.optString("owner"))).joinToString(" · "),
         modifier=Modifier.testTag("task-row"),
         leading={Checkbox(done,{if(canEdit)onToggle(it)},enabled=canEdit,modifier=Modifier.testTag("task-done"))},
-        meta=(if(overdue)"Overdue · " else "")+when_(due)+(if(t.optBoolean("pendingSync"))" · waiting to sync" else ""),
+        meta=when_(due)+(if(t.optBoolean("pendingSync"))" · waiting to sync" else ""),
         trailing={if(overdue)Pill("Overdue",Brand.Danger,Brand.DangerBg) else if(done)Pill("Done",Brand.Green,Brand.Pale)},onClick=onClick)
 }
 

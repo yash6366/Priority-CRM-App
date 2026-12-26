@@ -51,14 +51,16 @@ fun DialOptions(vm:CrmViewModel,data:CrmData,number:String,allowed:Boolean,track
     if(sims.size>1){
         FilterRow(sims.map{it.account to (if(it.slot>0)"SIM ${it.slot} · " else "")+it.label},sim,{sim=it},Modifier.testTag("sim-choice"))
         Text("Your dialer may still ask or use its own setting. The CRM notes the SIM that was really used.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
-    }else if(BuildConfig.CALL_LOG_ENABLED&&!Phone.canReadSims(ctx))TextButton(onClick={permission.launch(Manifest.permission.READ_PHONE_STATE)}){Text("Choose between SIM 1 and SIM 2")}
+    }
     if(tracked&&policy.enabled){
         CheckRow(agreed,{agreed=it},"This customer has already agreed that calls are recorded.")
         Text("If your phone records calls, say first: “${policy.disclosure}” Without a yes, do not record.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
     }
-    Button(enabled=allowed&&authorized&&runCatching{Rules.phone(number)}.isSuccess,onClick={onCall(sims.firstOrNull{it.account==sim}.takeIf{sims.size>1},agreed);authorized=false;agreed=false},modifier=Modifier.testTag("dial")){
+    Button(enabled=allowed&&authorized&&runCatching{Rules.phone(number)}.isSuccess,onClick={onCall(sims.firstOrNull{it.account==sim}.takeIf{sims.size>1},agreed);authorized=false;agreed=false},modifier=Modifier.fillMaxWidth().padding(top=6.dp).height(52.dp).testTag("dial")){
         Icon(Icons.Filled.Call,null);Spacer(Modifier.width(6.dp));Text("Open dialer")
     }
+    if(allowed&&!authorized)Text("Tick the first box to call.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.fillMaxWidth())
+    if(sims.size<=1&&BuildConfig.CALL_LOG_ENABLED&&!Phone.canReadSims(ctx))TextButton(onClick={permission.launch(Manifest.permission.READ_PHONE_STATE)}){Icon(Icons.Filled.SimCard,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Choose between SIM 1 and SIM 2")}
 }
 
 /** What the employee still has to decide about calls: how one went, whose it was, which recording belongs to it. */
