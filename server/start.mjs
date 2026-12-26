@@ -19,7 +19,8 @@ const settings = starterSettings(
 const storage = await openStorage({ upgrade: cmd === "backup" ? false : cmd === "restore" && process.argv[3] ? await backupVersion(process.argv[3], process.env.BACKUP_PASSWORD || "").catch((e) => { console.error(e.message); process.exit(1); }) : true }),
   auth = accounts(storage, settings);
 if (cmd === "recover") {
-  console.log("Single-use owner recovery code (30 min) " + await auth.recover());
+  const { password } = await auth.recover();
+  console.log("Temporary password of the Super Admin: " + password + "\nSet your own within 24 hours after signing in, or the account locks.");
   await storage.close();
 } else if (cmd === "start") {
   const port = Number(process.env.PORT || 4310);

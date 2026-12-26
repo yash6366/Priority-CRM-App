@@ -23,7 +23,7 @@ const rowsOf = async (s, sql) => (await s.DB.prepare(sql).all()).results;
 const everything = async (s) => {
   const out = {};
   for (const { t } of await rowsOf(s, "SELECT table_name AS t FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name"))
-    if (!["sessions", "passes", "rate_limits", "voice_workers"].includes(t)) out[t] = (await rowsOf(s, `SELECT * FROM "${t}"`)).map((r) => JSON.stringify(r)).sort();
+    if (!["sessions", "rate_limits", "voice_workers"].includes(t)) out[t] = (await rowsOf(s, `SELECT * FROM "${t}"`)).map((r) => JSON.stringify(r)).sort();
   return out;
 };
 

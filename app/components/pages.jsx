@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { isBusinessAdmin } from "../config-studio.mjs";
+import { auth, signInState } from "../auth";
 import {
   Search,
   Filter,
@@ -501,7 +502,10 @@ export function Templates() {
   );
 }
 export function Team() {
-  const { members, open, user, actions, company, business } = useCRM();
+  const { members, open, modal, user, actions, company, business } = useCRM();
+  const [states, setStates] = useState({});
+  const people = members.map((m) => m.id + m.rev).join();
+  useEffect(() => { if (user.admin) auth("team").then((r) => setStates(r.people), () => {}); }, [people, user.admin, modal]);
   return (
     <>
       <Page title="Team" hint="Manage lead owners and workspace access.">
@@ -516,6 +520,7 @@ export function Team() {
                 <div>
                   <b>{m.name}</b>
                   <small>{m.email || m.role}</small>
+                  {m.enabled && signInState(states[m.id]) && <small className={states[m.id].state === "locked" ? "bad" : ""}><b>{signInState(states[m.id])}</b></small>}
                 </div>
               </div>
               <span className="tag">
@@ -526,8 +531,8 @@ export function Team() {
                     : "Assignment only"}
               </span>
               {user.admin && m.enabled && (user.owner || !isBusinessAdmin(m.role)) && (
-                <button className="btn" onClick={() => open("invite", m)}>
-                  Sign-in code
+                <button className={states[m.id]?.state === "locked" ? "btn danger" : "btn"} onClick={() => open("temporary", m)}>
+                  {states[m.id]?.state === "locked" ? "Unlock" : states[m.id]?.state === "none" ? "Give password" : "Reset password"}
                 </button>
               )}
               {user.admin && m.id !== "me" && (user.owner || !isBusinessAdmin(m.role)) && (
@@ -546,8 +551,9 @@ export function Team() {
       {user.admin && (
         <>
           <div className="notice">
-            For staff access, enable a member with their email, then issue a
-            sign-in code. Disabling their access or changing their email removes
+            Add a person with their email and give them the temporary password.
+            They set their own within 24 hours, otherwise the account locks
+            until you unlock it. Disabling access or changing the email removes
             their login. All enabled staff can view leads and send replies.
           </div>
           <div className="panel">

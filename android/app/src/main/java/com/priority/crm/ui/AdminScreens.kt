@@ -300,15 +300,19 @@ fun QuickRepliesScreen(vm:CrmViewModel,nav:NavHostController){
 @Composable
 fun TeamScreen(vm:CrmViewModel,nav:NavHostController){
     val data by vm.data.collectAsStateWithLifecycle();val access by vm.access.collectAsStateWithLifecycle();val ctx=LocalContext.current
-    var editor by remember{mutableStateOf<JSONObject?>(null)};var invite by remember{mutableStateOf<Pair<String,String>?>(null)};var code by remember{mutableStateOf("")}
+    var editor by remember{mutableStateOf<JSONObject?>(null)};var give by remember{mutableStateOf<JSONObject?>(null)}
+    var states by remember{mutableStateOf<Map<String,SignIn>>(emptyMap())};val online by vm.online.collectAsStateWithLifecycle()
+    LaunchedEffect(online,give==null,data.members.size,access.admin){if(online&&access.admin)try{states=SignIn.all(vm.voiceCall{it.auth(JSONObject().put("action","team"))})}catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e/* The list works without it. */}}
     if(!access.admin){ScreenFrame(vm,nav,"Team",back=true){ErrorState("Only a business admin can open this."){nav.popBackStack()}};return}
     ScreenFrame(vm,nav,"Team","Employees and what each may use",back=true,actions={IconButton(onClick={editor=JSONObject().put("id",UUID.randomUUID().toString()).put("kind","member").put("rev",0).put("name","").put("email","").put("role","Sales").put("enabled",true)}){Icon(Icons.Filled.PersonAdd,"Add employee")}}){
         LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             items(data.members,key={it.optString("id")}){m->CrmCard{
                 Row(verticalAlignment=Alignment.CenterVertically){Avatar(m.optString("name"),size=44);Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(m.optString("name"),style=MaterialTheme.typography.titleSmall);Text(m.optString("email").ifBlank{m.optString("role")},style=MaterialTheme.typography.bodySmall,color=Brand.Sub)};Pill(if(m.optBoolean("enabled"))m.optString("role") else "Assignment only",Brand.GreenDark,Brand.Pale)}
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){TextButton(onClick={editor=JSONObject(m.toString())}){Text("Edit")};if(m.optBoolean("enabled"))OutlinedButton(onClick={invite=m.optString("id") to m.optString("name");code=""}){Icon(Icons.Filled.Key,null);Text("Sign-in code")}}
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){TextButton(onClick={editor=JSONObject(m.toString())}){Text("Edit")};val st=states[m.optString("id")]
+                    if(m.optBoolean("enabled")&&(access.owner||m.optString("role") !in MemberRights.ADMINS))OutlinedButton(enabled=online,onClick={give=m},modifier=Modifier.testTag("password-"+m.optString("id")),colors=if(st?.state=="locked")ButtonDefaults.outlinedButtonColors(contentColor=Brand.Danger) else ButtonDefaults.outlinedButtonColors()){Icon(if(st?.state=="locked")Icons.Filled.LockOpen else Icons.Filled.Key,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text(st?.action?:"Reset password")}}
+                states[m.optString("id")]?.label?.takeIf{it.isNotBlank()&&m.optBoolean("enabled")}?.let{Text(it,style=MaterialTheme.typography.labelMedium,color=if(states[m.optString("id")]?.state=="locked")Brand.Danger else Brand.Warn)}
             }}
-            item{CrmCard{Text("Access notes",style=MaterialTheme.typography.titleSmall);Text("Member permissions are enforced by the server for both web and Android. A sign-in code expires after 30 minutes and signing in with it revokes earlier sessions.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}}
+            item{CrmCard{Text("Access notes",style=MaterialTheme.typography.titleSmall);Text("Member permissions are enforced by the server for both web and Android. A person who does not replace the temporary password within 24 hours is locked until you unlock the account.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}}
         }
     }
     editor?.let{row->
@@ -341,9 +345,12 @@ fun TeamScreen(vm:CrmViewModel,nav:NavHostController){
                     }
                 }
             }
-        }},confirmButton={Button(enabled=name.isNotBlank()&&(!enabled||email.contains('@')),onClick={val saved=JSONObject(row.toString()).put("name",name.trim()).put("email",email.trim()).put("role",role).put("enabled",enabled);if(touched)saved.put("access",own?:JSONObject.NULL);vm.queue(saved,done="Team member saved"){editor=null}}){Text("Save")}},dismissButton={TextButton(onClick={editor=null}){Text("Cancel")}})
+        }},confirmButton={Button(enabled=name.isNotBlank()&&(!enabled||email.contains('@')),onClick={val saved=JSONObject(row.toString()).put("name",name.trim()).put("email",email.trim()).put("role",role).put("enabled",enabled);if(touched)saved.put("access",own?:JSONObject.NULL);if(row.optInt("rev")==0&&enabled&&online)vm.run{
+            // A new person gets the password at once, so the server has to know them first.
+            vm.voiceCall{it.crm(JSONObject().put("op","save").put("data",saved))};editor=null;Sync.schedule(ctx);give=saved
+        } else vm.queue(saved,done="Team member saved"){editor=null}}){Text("Save")}},dismissButton={TextButton(onClick={editor=null}){Text("Cancel")}})
     }
-    invite?.let{(id,name)->AlertDialog(onDismissRequest={invite=null;code=""},title={Text("Employee access")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(name);if(code.isBlank())Text("Create a single-use password setup or recovery code. It expires in 30 minutes.")else{ShareCode(code,name)}}},confirmButton={if(code.isBlank())Button(onClick={vm.run{code=withContext(Dispatchers.IO){vm.api().auth(JSONObject().put("action","issue").put("id",id)).optString("code")}}}){Text("Create code")}else TextButton(onClick={val cm=ctx.getSystemService(android.content.ClipboardManager::class.java);cm.setPrimaryClip(android.content.ClipData.newPlainText("Priority CRM sign-in code",code));vm.say("Sign-in code copied")}){Text("Copy code")}},dismissButton={TextButton(onClick={invite=null;code=""}){Text("Close")}})}
+    give?.let{m->TemporaryPasswordDialog(vm,m.optString("id"),m.optString("name"),m.optString("email"),states[m.optString("id")]?.state?:"none"){give=null}}
 }
 
 @Composable

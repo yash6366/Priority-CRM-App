@@ -65,11 +65,11 @@ test("a business admin manages only the own team and cannot make admins or take 
   const self = (await s.sql("SELECT data,rev FROM records WHERE id='ac-admin'"))[0];
   refused(await admin.crm({ op: "save", data: { ...JSON.parse(self.data), rev: self.rev, name: "Changed" } }), /Super Admin/);
   refused(await seller.crm({ op: "save", data: member("pal") }), /owner/);
-  // The bakery's people are out of reach: not readable, not editable, no sign-in codes.
+  // The bakery's people are out of reach: not readable, not editable, no passwords.
   const rep = (await s.sql("SELECT data,rev FROM records WHERE id='ac-rep'"))[0];
   refused(await other.crm({ op: "save", data: { ...JSON.parse(rep.data), rev: rep.rev, role: "Manager" } }));
   refused(await other.crm({ op: "remove", id: "ac-rep", rev: rep.rev }));
-  refused(await other.auth({ action: "issue", id: "ac-rep" }), /invite/);
+  refused(await other.auth({ action: "temporary", id: "ac-rep" }), /Only the admin/);
   // Somebody of another business cannot be added by a Business Admin, also not under another spelling or by an edit.
   for (const email of ["ac-rep@example.invalid", "AC-Rep@Example.invalid"]) refused(await other.crm({ op: "save", data: member("trap", { email, enabled: false }) }), /ask the Super Admin/);
   const own = ok(await other.crm({ op: "save", data: member("bk-new") })).saved[0];
@@ -77,7 +77,7 @@ test("a business admin manages only the own team and cannot make admins or take 
   // The Super Admin may. Even then the Business Admin has no way to set that person's password, but can still edit the entry.
   const shared = ok(await inBusiness(s.owner, s.bakery).crm({ op: "save", data: member("trap", { email: "ac-rep@example.invalid" }) })).saved[0];
   ok(await other.crm({ op: "save", data: { ...shared, role: "Telecaller" } }));
-  refused(await other.auth({ action: "issue", id: "trap" }), /already signs in/);
+  refused(await other.auth({ action: "temporary", id: "trap" }), /another business/);
   // The same trick against the account of the Super Admin.
   refused(await other.crm({ op: "save", data: member("trap2", { email: "owner@example.invalid" }) }), /owner already/);
 });
@@ -94,8 +94,8 @@ test("the Super Admin appoints an admin, who builds the own team; everyone sets 
   ok(await admin.crm({ op: "save", data: { ...JSON.parse(rep.data), rev: rep.rev, access: { scope: "own", team: "", modules: { leads: flags(true), tasks: flags(false), calls: flags(false), inbox: flags(false), workflows: flags(false) } } } }));
   const seen = ok(await seller.crm({ op: "load" })).user.access.modules;
   assert.deepEqual([seen.leads.read, seen.tasks.read, seen.calls.read], [true, false, false]);
-  assert.ok(ok(await admin.auth({ action: "issue", id: "bk-rep" })).code, "the admin resets the employee");
-  refused(await admin.auth({ action: "issue", id: "new-admin" }), /owner can invite/);
+  assert.ok(ok(await admin.auth({ action: "temporary", id: "bk-rep" })).password, "the admin resets the employee");
+  refused(await admin.auth({ action: "temporary", id: "new-admin" }), /Only the admin/);
   refused(await admin.crm({ op: "businesses", action: "list" }), /Super Admin/);
 });
 
@@ -180,9 +180,10 @@ test("phone sync starts again when another business is opened and never mixes th
 test("passwords are longer, guessing is limited per person, and sign-ins are recorded", async (t) => {
   const s = await twoBusinesses(t);
   ok(await s.owner.crm({ op: "save", data: { id: "p1", kind: "member", name: "P", email: "p1@example.invalid", role: "Sales", enabled: true } }));
-  const { code } = ok(await s.owner.auth({ action: "issue", id: "p1" })), c = s.client();
-  refused(await c.auth({ action: "activate", code, email: "p1@example.invalid", password: "short1" }), /10/);
-  ok(await c.auth({ action: "activate", code, email: "p1@example.invalid", password: "long-enough-1" }));
+  const { password } = ok(await s.owner.auth({ action: "temporary", id: "p1" })), c = s.client();
+  ok(await c.auth({ action: "login", email: "p1@example.invalid", password }));
+  refused(await c.auth({ action: "password", current: password, password: "short1" }), /10/);
+  ok(await c.auth({ action: "password", current: password, password: "long-enough-1" }));
   let last;
   for (let i = 0; i < 11; i++) last = await s.client().auth({ action: "login", email: "p1@example.invalid", password: "wrong-" + i });
   assert.equal(last.code, 429);
@@ -201,4 +202,52 @@ test("live updates carry one business only, and nothing at all when the business
   assert.deepEqual(await leads(null, true), ["cake", "student"], "the Super Admin's view of everything");
   assert.throws(() => liveQuery(null, false), /Choose a business/);
   assert.throws(() => liveQuery("x' OR '1'='1", true), /Choose a business/);
+});
+
+test("a temporary password works for 24 hours; then the account locks until the admin of the business unlocks it", async (t) => {
+  const s = await twoBusinesses(t), mail = "tp@example.invalid", login = (c, password) => c.auth({ action: "login", email: mail, password });
+  const admin = await s.join(s.academy, "tp-admin", "Business Admin"), other = await s.join(s.bakery, "tp-other", "Business Admin");
+  ok(await admin.crm({ op: "save", data: { id: "tp", kind: "member", name: "Tara", email: mail, role: "Sales", enabled: true } }));
+  const state = async (c) => ok(await c.auth({ action: "team" })).people.tp;
+  assert.deepEqual(await state(admin), { state: "none", until: null });
+  assert.equal(await state(other), undefined, "nothing about people of another business");
+  const first = ok(await admin.auth({ action: "temporary", id: "tp" })), one = s.client();
+  assert.match(first.password, /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+  assert.ok(Math.abs(first.until - Date.now() - 24 * 3600000) < 60000);
+  ok(await login(one, first.password));
+  // It works, and every screen knows that an own password is missing.
+  assert.equal(ok(await one.crm({ op: "load" })).user.temporaryUntil, first.until);
+  assert.equal((await state(admin)).state, "temporary");
+  refused(await one.auth({ action: "password", current: first.password, password: first.password }), /different/);
+  // The 24 hours are over: signed out everywhere, and the right password no longer helps.
+  await s.sql("UPDATE accounts SET temporary_until=" + (Date.now() - 1) + " WHERE email='" + mail + "'");
+  assert.equal((await one.crm({ op: "load" })).code, 401);
+  const refusal = await login(s.client(), first.password);
+  assert.equal(refusal.body.code, "account_locked");
+  assert.match(refusal.body.error, /ask your admin/i);
+  assert.doesNotMatch((await login(s.client(), "a wrong password")).body.error, /locked/, "a stranger learns nothing");
+  assert.equal((await state(admin)).state, "locked");
+  const notices = (c) => c.crm({ op: "load" }).then((r) => ok(r).records.filter((x) => x.kind === "notification" && x.title === "Account locked"));
+  assert.equal((await notices(admin)).length, 1, "told once");
+  assert.equal((await notices(other)).length, 0);
+  // Only the own admin, or the Super Admin, unlocks.
+  refused(await other.auth({ action: "temporary", id: "tp" }), /Only the admin/);
+  refused(await one.auth({ action: "team" }));
+  const second = ok(await admin.auth({ action: "temporary", id: "tp" })), two = s.client();
+  assert.notEqual(second.password, first.password);
+  refused(await login(s.client(), first.password), /incorrect/);
+  ok(await login(two, second.password));
+  ok(await two.auth({ action: "password", current: second.password, password: "my own password" }));
+  assert.equal(ok(await two.crm({ op: "load" })).user.temporaryUntil, null);
+  assert.deepEqual(await state(admin), { state: "own", until: null });
+  ok(await login(s.client(), "my own password"));
+  // The old ways are gone.
+  for (const action of ["issue", "activate"]) refused(await admin.auth({ action, id: "tp", code: "x", email: mail, password: "long-enough-1" }), /Unknown account action/);
+  assert.equal((await s.sql("SELECT to_regclass('passes') AS t"))[0].t, null);
+  // Somebody without a business admin is unlocked by the Super Admin.
+  ok(await s.owner.crm({ op: "save", business: "main", data: { id: "solo", kind: "member", name: "Solo", email: "solo@example.invalid", role: "Sales", enabled: true } }));
+  const solo = ok(await s.owner.auth({ action: "temporary", id: "solo" }));
+  await s.sql("UPDATE accounts SET temporary_until=1 WHERE email='solo@example.invalid'");
+  refused(await s.client().auth({ action: "login", email: "solo@example.invalid", password: solo.password }), /locked/);
+  assert.equal((await notices(s.owner)).filter((n) => n.recipient === "me").length, 1);
 });

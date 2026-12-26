@@ -36,8 +36,6 @@ class Api(private val origin:String,private val cookie:String="",private val bus
         } finally { c.disconnect() }
     }
     fun login(email:String,password:String)=signIn(JSONObject().put("action","login").put("email",email).put("password",password))
-    /** First sign-in of a new person, or a forgotten password: the one-time code from an admin sets the password. */
-    fun activate(email:String,code:String,password:String)=signIn(JSONObject().put("action","activate").put("email",email).put("code",code).put("password",password))
     /** Ends every other sign-in of this person. This phone goes on with the session it gets back. */
     fun changePassword(current:String,password:String)=signIn(JSONObject().put("action","password").put("current",current).put("password",password))
     private fun signIn(x:JSONObject):Session {

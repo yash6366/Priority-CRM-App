@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.priority.crm.SyncState
 import java.text.DateFormat
 import java.util.Calendar
@@ -155,16 +156,38 @@ fun QuickAction(icon:ImageVector,label:String,modifier:Modifier=Modifier,main:Bo
     }
 }
 
-/** A one-time code is long, so it is copied or shared, not typed. */
+/** How somebody can sign in, as the server says. The admin sees it, never a password. */
+data class SignIn(val state:String,val until:Long){
+    val label get()=when(state){"none"->"No password yet";"temporary"->"Temporary password · ${com.priority.crm.PasswordReminder.hours(until)} h left";"locked"->"Locked";else->""}
+    val action get()=when(state){"none"->"Give password";"locked"->"Unlock";else->"Reset password"}
+    companion object{fun all(j:org.json.JSONObject):Map<String,SignIn>{val p=j.optJSONObject("people")?:return emptyMap();return p.keys().asSequence().associateWith{k->p.getJSONObject(k).let{SignIn(it.optString("state"),if(it.isNull("until"))0L else it.optLong("until"))}}}}
+}
+/** Gives [name] a temporary password: the first one, a new one, or the one that unlocks. */
 @Composable
-fun ShareCode(code:String,name:String){
-    val ctx=androidx.compose.ui.platform.LocalContext.current
-    OutlinedTextField(code,{},readOnly=true,label={Text("One-time code")},modifier=Modifier.fillMaxWidth().testTag("admin-code"))
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        FilledTonalButton(onClick={ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Sign-in code",code).apply{if(android.os.Build.VERSION.SDK_INT>=33)description.extras=android.os.PersistableBundle().apply{putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true)}})}){Icon(Icons.Filled.ContentCopy,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Copy")}
-        OutlinedButton(onClick={ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,code),"Send the code to $name"))}){Icon(Icons.Filled.Share,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Share")}
+fun TemporaryPasswordDialog(vm:com.priority.crm.CrmViewModel,member:String,name:String,email:String,state:String,close:()->Unit){
+    val ctx=androidx.compose.ui.platform.LocalContext.current;val busy by vm.busy.collectAsStateWithLifecycle();var given by remember(member){mutableStateOf("")}
+    AlertDialog(onDismissRequest={if(given.isBlank())close()},title={Text(if(given.isBlank()&&state=="locked")"Unlock $name" else "Temporary password")},text={Column(Modifier.testTag("temporary-dialog"),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        if(given.isBlank())Text(when(state){"locked"->"This account is locked, because no own password was set within 24 hours. Unlocking gives a new temporary password.";"none"->"$name has no password yet.";else->"The present password of $name stops working, and they are signed out everywhere."})
+        else{
+            Text("Give this to $name privately. They sign in with $email.")
+            OutlinedTextField(given,{},readOnly=true,label={Text("Temporary password")},textStyle=MaterialTheme.typography.titleLarge,modifier=Modifier.fillMaxWidth().testTag("temporary-password"))
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                FilledTonalButton(onClick={ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Temporary password",given).apply{if(android.os.Build.VERSION.SDK_INT>=33)description.extras=android.os.PersistableBundle().apply{putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true)}})}){Icon(Icons.Filled.ContentCopy,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Copy")}
+                OutlinedButton(onClick={ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,given),"Send to $name"))}){Icon(Icons.Filled.Share,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Share")}
+            }
+            Text("They must set their own password within 24 hours and are reminded of it. Otherwise the account locks and you have to unlock it. This is not shown again.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+        }
+    }},confirmButton={if(given.isBlank())Button(enabled=!busy,modifier=Modifier.testTag("temporary-give"),onClick={vm.run{given=vm.voiceCall{it.auth(org.json.JSONObject().put("action","temporary").put("id",member))}.getString("password")}}){Text(when(state){"locked"->"Unlock";"none"->"Give password";else->"Reset"})} else Button(onClick=close){Text("Done")}},dismissButton={if(given.isBlank())TextButton(onClick=close){Text("Cancel")}})
+}
+/** Stays on every screen until the own password is set. */
+@Composable
+fun PasswordBanner(until:Long,onSet:()->Unit){
+    if(until<=0L)return
+    Row(Modifier.fillMaxWidth().background(Brand.WarnBg).padding(start=16.dp,end=8.dp,top=4.dp,bottom=4.dp).testTag("password-banner"),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Icon(Icons.Filled.Key,null,tint=Brand.Warn,modifier=Modifier.size(18.dp))
+        Text("Set your own password. Your account locks in ${com.priority.crm.PasswordReminder.left(until)}.",style=MaterialTheme.typography.bodySmall,color=Brand.Warn,modifier=Modifier.weight(1f))
+        TextButton(onClick=onSet,modifier=Modifier.testTag("password-set")){Text("Set now")}
     }
-    Text("It works once and for 30 minutes. Treat it like a password.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
 }
 
 data class MenuItem(val icon:ImageVector,val title:String,val sub:String,val tag:String,val tint:Color=Brand.Green,val count:Int=0,val onClick:()->Unit)

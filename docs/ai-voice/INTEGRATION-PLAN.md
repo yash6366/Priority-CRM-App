@@ -8,7 +8,7 @@ Baseline at the checkpoint: 42/42 Node tests, web build successful.
 | | Priority CRM | Priority Voice |
 |---|---|---|
 | Runtime | Node 24, custom HTTP server; dedicated host or Vercel function | Cloudflare Worker behind ChatGPT Sites |
-| Sign-in | Own accounts (scrypt, HttpOnly cookie sessions, invites) | ChatGPT identity header |
+| Sign-in | Own accounts (scrypt, HttpOnly cookie sessions, temporary passwords) | ChatGPT identity header |
 | Data | PostgreSQL: generic `records` JSON table plus a few relational tables | D1: one JSON document per workspace, max 900 KB |
 | Files | Private S3-compatible bucket (or `media` table) | R2 |
 | Tenancy | One business per installation | Workspaces owned by one ChatGPT user; no team access |

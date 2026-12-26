@@ -181,20 +181,12 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
         }catch(_:Exception){ /* offline: cached profile stays */ }
     }
     fun clearLoginError(){loginError.value=""}
-    fun login(email:String,password:String,code:String="",onDone:()->Unit){
+    fun login(email:String,password:String,onDone:()->Unit){
         loginError.value=""
         run{
             try{
                 val address=Rules.origin(BuildConfig.CRM_BACKEND_URL)
-                val signed=withContext(Dispatchers.IO){
-                    if(code.isBlank())Api(address).login(email.trim(),password)
-                    else{
-                        // A code works once, so everything that could refuse this person on this phone is looked at before it is used.
-                        val vault=Vault(ctx)
-                        require(CrmDatabase.get(ctx).dao().pending().isEmpty()||vault.lastEmail().equals(email.trim(),true)){"This phone holds unsynced changes or recordings from ${vault.lastEmail()?:"another employee"}. They have to sign in first, or choose Clear local data. Your code was not used."}
-                        Api(address).activate(email.trim(),code.trim(),password)
-                    }
-                }
+                val signed=withContext(Dispatchers.IO){Api(address).login(email.trim(),password)}
                 withContext(Dispatchers.IO){Sync.lock.withLock{
                     val vault=Vault(ctx)
                     val previous=vault.lastIdentity()
@@ -221,7 +213,7 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
                     }
                     require(dao.pending().all{WorkspaceBinding.sameEmployee(it.ownerScope,next)}){"Queued work belongs to another CRM workspace or employee. Clear local data before continuing."}
                     // Known before the first screen, so that nobody sees buttons for a moment that their role does not have.
-                    try{Api(next).crm(JSONObject().put("op","start")).let{r->Profile.save(ctx,r.getJSONObject("user"),r.optJSONArray("connections")?:org.json.JSONArray())}}catch(_:Exception){/* The first sync brings it. */}
+                    try{Api(next).crm(JSONObject().put("op","start")).let{r->Profile.save(ctx,r.getJSONObject("user"),r.optJSONArray("connections")?:org.json.JSONArray());PasswordReminder.follow(ctx)}}catch(_:Exception){/* The first sync brings it. */}
                     vault.save(next)
                     Sync.record(ctx,locked="")
                 }}
@@ -237,6 +229,8 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
             val vault=Vault(ctx);val s=vault.load()?:error("Sign in again")
             val next=Api(s).changePassword(current,password);require(next.identity==s.identity){"Sign in again"}
             vault.save(next.copy(business=s.business))
+            Profile.user.value?.let{Profile.save(ctx,JSONObject(it.toString()).put("temporaryUntil",JSONObject.NULL),null)}
+            PasswordReminder.stop(ctx)
         }}
         onDone();say("Password changed. Your other devices are signed out.")
     }

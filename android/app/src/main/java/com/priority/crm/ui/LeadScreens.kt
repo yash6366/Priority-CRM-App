@@ -523,7 +523,7 @@ fun TaskEditScreen(vm:CrmViewModel,nav:NavHostController,id:String?,leadId:Strin
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).widthIn(max=640.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Field(title,{title=it.take(200)},"What needs to happen? *",enabled=canEdit,modifier=Modifier.testTag("task-title"))
             DateTimeField("Due",due,{due=it})
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 listOf("+1 hour" to 3_600_000L,"Tomorrow" to 86_400_000L,"+3 days" to 3*86_400_000L,"+1 week" to 7*86_400_000L).forEach{(label,ms)->
                     AssistChip(onClick={due=if(label=="+1 hour")System.currentTimeMillis()+ms else (due?:System.currentTimeMillis())+ms},label={Text(label)})
                 }

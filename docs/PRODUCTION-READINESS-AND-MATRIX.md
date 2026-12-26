@@ -7,7 +7,7 @@
 
 | Feature Area | Frontend / Client | Backend Endpoint / Module | Storage / Table | Verification Type |
 |---|---|---|---|---|
-| Authentication & Sessions | `app/auth.jsx`, Android `Api.kt` | `/api/auth` (`server/accounts.mjs`) | `accounts`, `sessions`, `passes`, `access` | Automated Node integration tests |
+| Authentication & Sessions | `app/auth.jsx`, Android `Api.kt` | `/api/auth` (`server/accounts.mjs`) | `accounts`, `sessions`, `access` | Automated Node integration tests |
 | Access Control (RBAC & Scopes) | `app/components/forms.jsx`, Android `Access.kt` | `server/access.mjs`, `server/handler.mjs` | `records` (`member`), `access` | Automated Node tests (`tests/access.test.mjs`) + Android unit tests |
 | Web Realtime Sync | `app/crm-app.jsx` (`@neon/realtime/client`) | `/api/crm` `op: "start"`, `op: "live"` (`server/http.mjs`) | `records` | Automated Node test (sealed query) |
 | Configuration Studio & Presets | `app/components/config-studio-panel.jsx`, `studio.jsx` | `/api/crm` `op: "studio"` (`server/studio.mjs`, `app/config-studio.mjs`) | `records` (`studio_config`, `profile`, `workflow`) | Automated Node tests (`tests/studio-ai.test.mjs`) |

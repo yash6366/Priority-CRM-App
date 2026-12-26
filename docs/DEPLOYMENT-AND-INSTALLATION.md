@@ -16,7 +16,7 @@ Customer installations never depend on centralized multi-tenant access by Priori
 ## 2. Database Setup & Migrations
 Run all SQL migrations in [`drizzle/`](file:///d:/Priority/Priority-CRM/drizzle/) in order:
 1. `0000_blue_khan.sql` — Core `records`, `channels`, `actions`, `call_reviews`, `media` tables
-2. `0001_old_inhumans.sql` — `passes` table for invite/activation codes
+2. `0001_old_inhumans.sql` — a table for one-time codes; `0017_temporary_passwords.sql` removes it again
 3. `0002_accounts.sql` — `accounts`, `sessions`, `access` tables
 4. `0003_config_studio.sql` — `automation_runs` and `import_jobs` tables
 5. `0004_shared_rate_limits.sql` — shared rate limits

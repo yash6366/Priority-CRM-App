@@ -230,6 +230,7 @@ function Edit({ kind, row, extra }) {
           : "Saved",
       (saved) => {
         if (kind === "note") open("detail", byId[r.lead]);
+        if (kind === "member" && !row?.id && saved.enabled) open("temporary", saved);
         if (kind === "call") go("Calls", { id: saved.id });
         if (kind === "call" && r.outcome === "Callback")
           open("task", null, { lead: r.lead, title: "Call back " + l.name });
@@ -484,8 +485,8 @@ function Edit({ kind, row, extra }) {
             />
             <WorkProfile value={r.work} services={services} set={field("work")} />
             <small className="span">
-              Create a sign-in code from Team after saving. No email will be
-              sent. Record access applies to the web CRM and the Android app
+              After saving you get a temporary password to pass on. No email
+              is sent. Record access applies to the web CRM and the Android app
               and is enforced by the server.
             </small>
           </>
@@ -1109,7 +1110,7 @@ export default function Forms() {
     workspace,
     switchBusiness,
   } = useCRM();
-  if (["invite", "password"].includes(type))
+  if (["temporary", "password"].includes(type))
     return <AccessTools action={type} member={item} />;
   if (type === "phoneSetup") return <PhoneSetup />;
   if (type === "workspace")

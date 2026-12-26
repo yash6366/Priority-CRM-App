@@ -85,7 +85,13 @@ class BusinessTest {
         assertFalse("only the Super Admin makes admins","Business Admin" in MemberRights.choices(null,false,""));assertTrue("Business Admin" in MemberRights.choices(null,true,""))
         assertTrue("an older name stays","Business Owner" in MemberRights.choices(null,true,"Business Owner"))
     }
-    @Test fun aNewPasswordIsCheckedBeforeTheCodeIsUsed(){
+    @Test fun aNewPasswordIsCheckedOnThePhone(){
         assertNotNull(Rules.newPassword("short",""));assertNotNull(Rules.newPassword("long enough","long enougg"));assertNull(Rules.newPassword("long enough","long enough"))
+    }
+    @Test fun aTemporaryPasswordRemindsUntilTheAccountLocks(){
+        val h=3_600_000L;val now=1_000*h
+        assertEquals(24,PasswordReminder.hours(now+24*h,now));assertEquals(1,PasswordReminder.hours(now+1,now));assertEquals(0,PasswordReminder.hours(now-1,now))
+        assertEquals(6*h,PasswordReminder.nextDelay(now+24*h,now));assertEquals("once more two hours before",3*h,PasswordReminder.nextDelay(now+5*h,now));assertNull(PasswordReminder.nextDelay(now-1,now))
+        assertEquals(0L,PasswordReminder.until(org.json.JSONObject("{\"temporaryUntil\":null}")));assertEquals(5L,PasswordReminder.until(org.json.JSONObject("{\"temporaryUntil\":5}")));assertEquals(0L,PasswordReminder.until(null))
     }
 }

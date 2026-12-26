@@ -12,7 +12,7 @@ export async function auth(action, params = {}) {
   return data;
 }
 export function Login({ ready, done, business, count }) {
-  const [view, V] = useState(ready ? "login" : "setup");
+  const view = ready ? "login" : "setup";
   const [busy, B] = useState(false),
     [message, M] = useState("");
   const [branding, setBranding] = useState(null);
@@ -79,16 +79,12 @@ export function Login({ ready, done, business, count }) {
           <h1>
             {first
               ? "Set up your business"
-              : normal
-                ? (branding?.companyName ? `Sign in to ${branding.companyName}` : "Welcome back")
-                : "Activate your account"}
+              : (branding?.companyName ? `Sign in to ${branding.companyName}` : "Welcome back")}
           </h1>
           <p>
             {first
               ? "Create the first account for this workspace. It will become the business owner."
-              : normal
-                ? (branding?.loginTagline || "Sign in to your private workspace.")
-                : "Use your employee invitation or the owner recovery code from the server."}
+              : (branding?.loginTagline || "Sign in to your private workspace.")}
           </p>
           {first && (
             <>
@@ -119,10 +115,6 @@ export function Login({ ready, done, business, count }) {
               </Field>
             </>
           )}
-          {!normal && !first &&
-            field("code", first ? "Setup code" : "One-time code", "password", {
-              autoComplete: "one-time-code",
-            })}
           {field("email", "Email", "email", { autoComplete: "username" })}
           {field(
             "password",
@@ -150,23 +142,10 @@ export function Login({ ready, done, business, count }) {
               ? "Please wait…"
               : first
                 ? "Create owner account"
-                : normal
-                  ? "Sign in"
-                  : "Set password"}
+                : "Sign in"}
             <ArrowRight />
           </button>
-          {!first && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                V(normal ? "activate" : "login");
-                M("");
-              }}
-            >
-              {normal ? "Use invitation or recovery code" : "Back to sign in"}
-            </button>
-          )}
+          {!first && <small>First time here, or forgot your password? Ask your admin for a temporary password.</small>}
         </form>
         <small>
           <ShieldCheck size={15} /> Private installation
@@ -175,71 +154,45 @@ export function Login({ ready, done, business, count }) {
     </div>
   );
 }
-export function AccessTools({ action, member }) {
-  const { run, notify, close, busy } = useCRM();
-  const [key, K] = useState("");
-  if (action === "invite")
+const hoursLeft = (until) => Math.max(0, Math.ceil((until - Date.now()) / 3600000));
+export const signInState = (s) => ({ none: "No password yet", temporary: "Temporary password · " + hoursLeft(s?.until) + " h left", locked: "Locked" })[s?.state] || "";
+/** Gives a person a temporary password. The same step starts, resets and unlocks an account. */
+export function TemporaryPassword({ member, state, close }) {
+  const { run, notify, busy } = useCRM(), [given, setGiven] = useState(null), locked = state === "locked", first = !state || state === "none";
+  if (given)
     return (
-      <Modal title="Employee access">
-        <div className="stack">
-          <p>
-            <b>{member.name}</b> · {member.email}
-          </p>
-          {!key ? (
-            <>
-              <p>
-                Create a single-use code to set or reset this employee’s
-                password. The code expires in 30 minutes. Redeeming it will sign
-                them out of earlier sessions.
-              </p>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() =>
-                  run(async () =>
-                    K((await auth("issue", { id: member.id })).code),
-                  )
-                }
-              >
-                <KeyRound />
-                Create sign-in code
-              </button>
-            </>
-          ) : (
-            <>
-              <Field name="Share this code privately">
-                <input
-                  readOnly
-                  value={key}
-                  onFocus={(e) => e.target.select()}
-                />
-              </Field>
-              <button
-                className="btn"
-                onClick={() =>
-                  run(async () => {
-                    await navigator.clipboard.writeText(key);
-                    notify("Copied");
-                  })
-                }
-              >
-                <Copy />
-                Copy code
-              </button>
-              <p>
-                Ask them to open the CRM sign-in page and choose{" "}
-                <b>Use invitation or recovery code</b>. No email was sent.
-              </p>
-              <button className="primary" onClick={close}>
-                Done
-              </button>
-            </>
-          )}
-        </div>
-      </Modal>
+      <div className="stack">
+        <p>Give this to <b>{member.name}</b> privately. They sign in with <b>{member.email}</b> and this password.</p>
+        <Field name="Temporary password"><input readOnly value={given.password} onFocus={(e) => e.target.select()} /></Field>
+        <button className="btn" onClick={() => run(async () => { await navigator.clipboard.writeText(given.password); notify("Copied"); })}><Copy />Copy</button>
+        <p><b>They must set their own password within 24 hours.</b> The CRM reminds them. Otherwise the account locks and you have to unlock it. It is not shown again. No email was sent.</p>
+        <button className="primary" onClick={close}>Done</button>
+      </div>
     );
   return (
-    <Modal title="Change password">
+    <div className="stack">
+      <p><b>{member.name}</b> · {member.email}</p>
+      <p>{locked ? "This account is locked, because no own password was set within 24 hours. Unlocking gives a new temporary password." : first ? "This person has no password yet." : "The present password stops working and this person is signed out everywhere."}</p>
+      <button className="primary" disabled={busy} onClick={() => run(async () => setGiven(await auth("temporary", { id: member.id })))}><KeyRound />{locked ? "Unlock and give a temporary password" : first ? "Give a temporary password" : "Reset to a temporary password"}</button>
+    </div>
+  );
+}
+/** Stays on screen until the own password is set. */
+export function PasswordReminder({ until, open }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 60000); return () => clearInterval(t); }, []);
+  if (!until) return null;
+  const h = hoursLeft(until);
+  return <div className="warning between" role="alert" data-testid="password-reminder"><span><b>Set your own password.</b> You are using a temporary one. Your account locks in {h <= 1 ? "less than an hour" : h + " hours"}.</span><button className="primary" onClick={() => open("password")}>Set my password</button></div>;
+}
+export function AccessTools({ action, member }) {
+  const { run, notify, close, busy, user, refreshUser } = useCRM(), [state, setState] = useState(null);
+  useEffect(() => { if (action === "temporary") auth("team").then((r) => setState(r.people[member.id]?.state || "none"), () => setState("none")); }, []);
+  if (action === "temporary")
+    return <Modal title={state === "locked" ? "Unlock account" : "Temporary password"}>{state && <TemporaryPassword member={member} state={state} close={close} />}</Modal>;
+  const temporary = !!user.temporaryUntil;
+  return (
+    <Modal title={temporary ? "Set your own password" : "Change password"}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -254,10 +207,11 @@ export function AccessTools({ action, member }) {
             });
             close();
             notify("Password changed. Other sessions signed out.");
+            await refreshUser();
           });
         }}
       >
-        <Field name="Current password">
+        <Field name={temporary ? "Temporary password" : "Current password"}>
           <input
             name="current"
             type="password"

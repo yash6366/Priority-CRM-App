@@ -18,7 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Every kind of login on the phone against the local QA server: a new person of each role gets a code, sets a password and sees what the role allows. */
+/** Every kind of login on the phone against the local QA server: a new person of each role gets a temporary password, sets the own one and sees what the role allows. */
 @RunWith(AndroidJUnit4::class)
 class RolesTest {
     @get:Rule val compose=createEmptyComposeRule()
@@ -28,12 +28,12 @@ class RolesTest {
     companion object{private val boss by lazy{Api(BuildConfig.CRM_BACKEND_URL).login("owner@qa.invalid","qa-owner-pass-2026").copy(business="main")}}
     private val owner get()=Api(boss)
     private fun save(row:JSONObject)=owner.crm(JSONObject().put("op","save").put("data",row))
-    private class Person(val id:String,val email:String,val code:String,val lead:String)
+    private class Person(val id:String,val email:String,val given:String,val lead:String)
     private fun hire(role:String):Person{
         val id="r-"+role.lowercase().replace(' ','-')+"-"+run;val email="$id@qa.invalid";val lead="Customer of $role $run"
         save(JSONObject().put("id",id).put("kind","member").put("name","New $role").put("email",email).put("role",role).put("enabled",true))
         save(JSONObject().put("id","l-$id").put("kind","lead").put("name",lead).put("phone","9"+(role.hashCode().toLong().and(0x7fffffff)*31+run.toLong()).toString().takeLast(9).padStart(9,'1')).put("service","Kitchen").put("stage","New").put("owner",id).put("city","").put("value",0).put("channel","Other").put("permission","Unknown").put("company","").put("email","").put("tags",""))
-        return Person(id,email,owner.auth(JSONObject().put("action","issue").put("id",id)).getString("code"),lead)
+        return Person(id,email,owner.auth(JSONObject().put("action","temporary").put("id",id)).getString("password"),lead)
     }
     private fun exists(tag:String)=runCatching{compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}.getOrDefault(false)
     private fun shown(tag:String)=compose.waitUntil(30_000){exists(tag)}
@@ -62,8 +62,8 @@ class RolesTest {
     private val everything=setOf("leads","inbox","calls")
     private fun role(name:String,want:Sees){
         val p=hire(name);val password="qa-$run-password"
-        check(Api(url).activate(p.email,p.code,password),p.lead,want.copy(label=name))
-        assertTrue("a code works once",runCatching{Api(url).activate(p.email,p.code,password+"2")}.isFailure)
+        check(Api(Api(url).login(p.email,p.given)).changePassword(p.given,password),p.lead,want.copy(label=name))
+        assertTrue("the temporary password is over",runCatching{Api(url).login(p.email,p.given)}.isFailure)
         assertEquals("the password was set",p.email,Api(url).login(p.email,password).email)
     }
     private val worker=Sees(everything,true,true,false,"");private val viewer=Sees(setOf("leads"),false,false,false,"")
@@ -82,15 +82,15 @@ class RolesTest {
     @Test fun theSuperAdminAppointsAnAdminWhoStaysInTheOwnBusiness(){
         val academy=Profile.businesses(Api(boss).crm(JSONObject().put("op","load")).getJSONObject("user")).first{it.name.startsWith("QA Academy")}.id
         runBlocking{Vault(ctx).forget();Sync.purge(ctx)};Vault(ctx).save(boss);runBlocking{TestListenableWorkerBuilder<SyncWorker>(ctx).build().doWork()}
-        val email="boss-$run@qa.invalid";var code=""
+        val email="boss-$run@qa.invalid";var given=""
         ActivityScenario.launch(MainActivity::class.java).use{
             shown("tab-more");compose.onNodeWithTag("tab-more").performClick();shown("more-businesses");compose.onNodeWithTag("more-businesses").performScrollTo().performClick();shown("businesses")
             shown("business-admins");compose.waitUntil(30_000){exists("appoint-$academy")}
             compose.onNodeWithTag("appoint-$academy").performScrollTo().performClick();shown("admin-name")
             compose.onNodeWithTag("admin-name").performTextInput("Boss $run");compose.onNodeWithTag("admin-email").performTextInput(email);compose.onNodeWithTag("admin-save").performClick()
-            shown("admin-code");code=compose.onNodeWithTag("admin-code").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+            shown("temporary-give");compose.onNodeWithTag("temporary-give").performClick();shown("temporary-password");given=compose.onNodeWithTag("temporary-password").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
         }
-        val admin=Api(url).activate(email,code,"qa-first-pass");val user=Api(admin).crm(JSONObject().put("op","load")).getJSONObject("user")
+        val admin=Api(Api(url).login(email,given)).changePassword(given,"qa-first-pass");val user=Api(admin).crm(JSONObject().put("op","load")).getJSONObject("user")
         assertEquals(listOf(academy),Profile.businesses(user).map{it.id});assertEquals("Business Admin",user.getString("role"))
         assertTrue("another business stays closed",runCatching{Api(admin.copy(business="main")).crm(JSONObject().put("op","load"))}.isFailure)
         assertTrue("only the Super Admin sees all businesses",runCatching{Api(admin).crm(JSONObject().put("op","businesses").put("action","list"))}.isFailure)
@@ -106,20 +106,20 @@ class RolesTest {
         assertTrue("this phone stays signed in",runCatching{Api(requireNotNull(Vault(ctx).load())).crm(JSONObject().put("op","load"))}.isSuccess)
     }
 
-    /** The way a new employee really does it, on the screen. */
-    @Test fun telecallerWithACodeOnTheSignInScreen(){
+    /** The way a new employee really does it, on the screen: signs in, is asked for an own password, puts it off, is reminded, sets it. */
+    @Test fun telecallerWithATemporaryPasswordOnTheSignInScreen(){
         val p=hire("Telecaller")
         ActivityScenario.launch(MainActivity::class.java).use{
-            shown("login-use-code");compose.onNodeWithTag("login-use-code").performScrollTo().performClick();shown("login-code")
-            compose.onNodeWithTag("login-email").performScrollTo().performTextClearance();compose.onNodeWithTag("login-email").performTextInput(p.email)
-            compose.onNodeWithTag("login-code").performScrollTo().performTextInput(p.code)
-            compose.onNodeWithTag("login-password").performScrollTo().performTextInput("qa-screen-pass")
-            compose.onNodeWithTag("login-again").performScrollTo().performTextInput("something else")
-            compose.onNodeWithText("The two passwords are not the same").assertExists();compose.onNodeWithTag("login-submit").assertIsNotEnabled()
-            compose.onNodeWithTag("login-again").performTextReplacement("qa-screen-pass")
+            shown("login-email");compose.onNodeWithTag("login-email").performTextClearance();compose.onNodeWithTag("login-email").performTextInput(p.email)
+            compose.onNodeWithTag("login-password").performScrollTo().performTextInput(p.given)
             compose.onNodeWithTag("login-submit").performScrollTo().performClick()
-            shown("tab-more");compose.onNodeWithTag("tab-more").performClick()
-            compose.waitUntil(30_000){compose.onAllNodesWithTag("my-role",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()};compose.onNodeWithTag("my-role",useUnmergedTree=true).assertTextEquals("Telecaller")
+            shown("password-later");compose.onNodeWithText("Set your own password").assertExists();compose.onNodeWithTag("password-later").performClick()
+            shown("password-banner");compose.onNodeWithTag("tab-more").performClick();shown("more-profile");compose.onNodeWithTag("my-role",useUnmergedTree=true).assertTextEquals("Telecaller")
+            assertTrue("the banner is on every screen",exists("password-banner"));compose.onNodeWithTag("password-set").performClick();shown("password-old")
+            compose.onNodeWithTag("password-old").performTextInput(p.given);compose.onNodeWithTag("password-new").performTextInput("qa-screen-pass");compose.onNodeWithTag("password-again").performTextInput("something else")
+            compose.onNodeWithText("The two passwords are not the same").assertExists();compose.onNodeWithTag("password-save").assertIsNotEnabled()
+            compose.onNodeWithTag("password-again").performTextReplacement("qa-screen-pass");compose.onNodeWithTag("password-save").performClick()
+            compose.waitUntil(30_000){!exists("password-old")&&!exists("password-banner")}
         }
         assertEquals(p.email,Api(url).login(p.email,"qa-screen-pass").email)
     }

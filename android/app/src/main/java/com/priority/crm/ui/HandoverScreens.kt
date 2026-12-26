@@ -24,14 +24,14 @@ import com.priority.crm.*
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-/** The Super Admin's view: every business with its admins. New businesses, admins and their codes start here. */
+/** The Super Admin's view: every business with its admins. New businesses, admins and their passwords start here. */
 @Composable
 private fun AdminOfBusinesses(vm:CrmViewModel,online:Boolean){
     data class Ask(val business:String,val title:String,val member:String,val name:String,val email:String)
     var rows by remember{mutableStateOf<List<JSONObject>>(emptyList())};var attempt by remember{mutableIntStateOf(0)};var error by remember{mutableStateOf("")}
-    var ask by remember{mutableStateOf<Ask?>(null)};var code by remember{mutableStateOf("")};var create by remember{mutableStateOf(false)};var stop by remember{mutableStateOf<JSONObject?>(null)}
+    var ask by remember{mutableStateOf<Ask?>(null)};var states by remember{mutableStateOf<Map<String,SignIn>>(emptyMap())};var create by remember{mutableStateOf(false)};var stop by remember{mutableStateOf<JSONObject?>(null)}
     val busy by vm.busy.collectAsStateWithLifecycle()
-    LaunchedEffect(online,attempt){if(online)try{error="";rows=vm.voiceCall{it.crm(JSONObject().put("op","businesses").put("action","list"))}.getJSONArray("businesses").let{a->(0 until a.length()).map{a.getJSONObject(it)}}}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Could not load"}}
+    LaunchedEffect(online,attempt){if(online)try{error="";states=SignIn.all(vm.voiceCall{it.auth(JSONObject().put("action","team"))});rows=vm.voiceCall{it.crm(JSONObject().put("op","businesses").put("action","list"))}.getJSONArray("businesses").let{a->(0 until a.length()).map{a.getJSONObject(it)}}}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Could not load"}}
     fun status(b:JSONObject,to:String)=vm.run{vm.voiceCall{it.crm(JSONObject().put("op","businesses").put("action","update").put("id",b.getString("id")).put("rev",b.optInt("rev")).put("data",JSONObject().put("status",to)))};attempt++;Sync.schedule(vm.getApplication());vm.say(b.optString("name")+(if(to=="active")" is active" else " is deactivated"))}
     Column(Modifier.testTag("business-admins"),verticalArrangement=Arrangement.spacedBy(8.dp)){
         SectionTitle("Admins"){TextButton(onClick={create=true},enabled=online,modifier=Modifier.testTag("new-business")){Icon(Icons.Filled.Add,null);Text("New business")}}
@@ -42,11 +42,12 @@ private fun AdminOfBusinesses(vm:CrmViewModel,online:Boolean){
                 Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(b.optString("name"),style=MaterialTheme.typography.titleMedium);Text("${b.optInt("people")} with access · ${b.optInt("leads")} leads",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)};if(!active)Pill("Deactivated",Brand.Danger,Brand.DangerBg)}
                 if(admins.isEmpty())Text("No Business Admin yet. You manage it yourself.",style=MaterialTheme.typography.bodySmall,color=Brand.Warn,modifier=Modifier.padding(top=8.dp))
                 admins.forEach{a->Row(Modifier.padding(top=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    Avatar(a.optString("name"),size=38);Column(Modifier.weight(1f)){Text(a.optString("name"),style=MaterialTheme.typography.titleSmall);Text(a.optString("email"),style=MaterialTheme.typography.bodySmall,color=Brand.Sub,maxLines=1)}
-                    TextButton(onClick={code="";ask=Ask(id,b.optString("name"),a.getString("id"),a.optString("name"),a.optString("email"))},enabled=online){Text("Sign-in code")}
+                    Avatar(a.optString("name"),size=38);Column(Modifier.weight(1f)){Text(a.optString("name"),style=MaterialTheme.typography.titleSmall);Text(a.optString("email"),style=MaterialTheme.typography.bodySmall,color=Brand.Sub,maxLines=1);states[a.getString("id")]?.label?.takeIf{it.isNotBlank()}?.let{Text(it,style=MaterialTheme.typography.labelSmall,color=if(it=="Locked")Brand.Danger else Brand.Warn)}}
+                    val st=states[a.getString("id")]
+                    TextButton(onClick={ask=Ask(id,b.optString("name"),a.getString("id"),a.optString("name"),a.optString("email"))},enabled=online){Text(st?.action?:"Reset password",color=if(st?.state=="locked")Brand.Danger else Brand.Green)}
                 }}
                 Row(Modifier.padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    if(active)FilledTonalButton(onClick={code="";ask=Ask(id,b.optString("name"),"","","")},enabled=online,modifier=Modifier.testTag("appoint-$id")){Icon(Icons.Filled.PersonAdd,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Appoint admin")}
+                    if(active)FilledTonalButton(onClick={ask=Ask(id,b.optString("name"),"","","")},enabled=online,modifier=Modifier.testTag("appoint-$id")){Icon(Icons.Filled.PersonAdd,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Appoint admin")}
                     if(id!="main")TextButton(onClick={if(active)stop=b else status(b,"active")},enabled=online&&!busy){Text(if(active)"Deactivate" else "Activate",color=if(active)Brand.Danger else Brand.Green)}
                 }
             }
@@ -54,19 +55,13 @@ private fun AdminOfBusinesses(vm:CrmViewModel,online:Boolean){
     }
     ask?.let{a->
         var name by remember(a){mutableStateOf(a.name)};var email by remember(a){mutableStateOf(a.email)};var member by remember(a){mutableStateOf(a.member)};val fresh=remember(a){java.util.UUID.randomUUID().toString()}
-        AlertDialog(onDismissRequest={ask=null;attempt++},title={Text(if(a.member.isBlank())"Admin for ${a.title}" else a.name)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            if(code.isNotBlank()){
-                Text("Give this code to $name privately. In the app or on the web they choose “invitation or recovery code” and set their own password.")
-                ShareCode(code,name)
-            }else if(member.isBlank()){Field(name,{name=it.take(100)},"Name",Modifier.testTag("admin-name"));Field(email,{email=it.trim().take(120)},"Email",Modifier.testTag("admin-email"))}
-            else Text("A new code lets $name set a new password. Their earlier sign-ins end when they use it.")
-        }},confirmButton={if(code.isNotBlank())Button(onClick={ask=null;attempt++}){Text("Done")} else Button(enabled=!busy&&name.isNotBlank()&&email.contains('@'),modifier=Modifier.testTag("admin-save"),onClick={vm.run{
-            if(member.isBlank()){
-                vm.voiceCall{it.crm(JSONObject().put("op","save").put("business",a.business).put("data",JSONObject().put("id",fresh).put("kind","member").put("name",name.trim()).put("email",email).put("role","Business Admin").put("enabled",true)))}
-                member=fresh
-            }
-            code=vm.voiceCall{it.auth(JSONObject().put("action","issue").put("id",member))}.getString("code")
-        }}){Text(if(member.isBlank())"Appoint" else "Create sign-in code")}},dismissButton={if(code.isBlank())TextButton(onClick={ask=null}){Text("Cancel")}})
+        if(member.isNotBlank())TemporaryPasswordDialog(vm,member,name,email,if(a.member.isBlank())"none" else states[member]?.state?:"own"){ask=null;attempt++}
+        else AlertDialog(onDismissRequest={ask=null},title={Text("Admin for ${a.title}")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Field(name,{name=it.take(100)},"Name",Modifier.testTag("admin-name"));Field(email,{email=it.trim().take(120)},"Email",Modifier.testTag("admin-email"))
+        }},confirmButton={Button(enabled=!busy&&name.isNotBlank()&&email.contains('@'),modifier=Modifier.testTag("admin-save"),onClick={vm.run{
+            vm.voiceCall{it.crm(JSONObject().put("op","save").put("business",a.business).put("data",JSONObject().put("id",fresh).put("kind","member").put("name",name.trim()).put("email",email).put("role","Business Admin").put("enabled",true)))}
+            member=fresh
+        }}){Text("Appoint")}},dismissButton={TextButton(onClick={ask=null}){Text("Cancel")}})
     }
     if(create){
         var name by remember{mutableStateOf("")};var services by remember{mutableStateOf("")};val list=services.split('\n',',').map{it.trim()}.filter{it.isNotEmpty()}.distinctBy{it.lowercase()}
@@ -75,7 +70,7 @@ private fun AdminOfBusinesses(vm:CrmViewModel,online:Boolean){
             Text("It starts with the pipeline, fields and roles of the first business. Customers, people and passwords are never copied.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
         }},confirmButton={Button(enabled=!busy&&name.trim().length>1&&list.isNotEmpty(),modifier=Modifier.testTag("business-save"),onClick={vm.run{
             val id=vm.voiceCall{it.crm(JSONObject().put("op","businesses").put("action","create").put("data",JSONObject().put("name",name.trim()).put("services",org.json.JSONArray(list)).put("copyFrom","main")))}.getString("id")
-            create=false;attempt++;Sync.schedule(vm.getApplication());code="";ask=Ask(id,name.trim(),"","","")
+            create=false;attempt++;Sync.schedule(vm.getApplication());ask=Ask(id,name.trim(),"","","")
         }}){Text("Create")}},dismissButton={TextButton(onClick={create=false}){Text("Cancel")}})
     }
     stop?.let{b->ConfirmDialog("Deactivate ${b.optString("name")}?","Its people can no longer open it, and waiting AI calls stop. Nothing is deleted. You can activate it again at any time.","Deactivate",true,{status(b,"suspended")},{stop=null})}

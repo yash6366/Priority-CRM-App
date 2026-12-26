@@ -1,9 +1,9 @@
 // Super Admin: all businesses, their admins and their figures side by side.
-import { useMemo, useState } from "react";
-import { Building2, Copy, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Building2, Plus } from "lucide-react";
 import { ENQUIRY_SOURCES } from "../lead-lifecycle.mjs";
 import { Modal, Page, useCRM } from "./ui";
-import { auth } from "../auth";
+import { auth, signInState, TemporaryPassword } from "../auth";
 import { uid } from "../crm-utils.mjs";
 import { Area, Loaded, Pick, Pill, Save, Table, Text, Tick, Voice, money, plural, submit, useDo, useLoad } from "./aivoice/kit";
 
@@ -16,7 +16,8 @@ export default function Businesses() {
   return <Voice.Provider value={value}><List /></Voice.Provider>;
 }
 function List() {
-  const from = useLoad("list"), run = useDo(), { switchBusiness, business, refreshUser } = useCRM(), [edit, setEdit] = useState(null), [stop, setStop] = useState(null), [person, setPerson] = useState(null), [days, setDays] = useState("30");
+  const from = useLoad("list"), run = useDo(), { switchBusiness, business, refreshUser } = useCRM(), [edit, setEdit] = useState(null), [stop, setStop] = useState(null), [person, setPerson] = useState(null), [states, setStates] = useState({}), [days, setDays] = useState("30");
+  useEffect(() => { if (!person) auth("team").then((r) => setStates(r.people), () => {}); }, [person]);
   const done = () => { setEdit(null); setStop(null); from.reload(); refreshUser(); };
   const status = (b, to) => run("update", { id: b.id, rev: b.rev, data: { status: to } }, { say: to === "active" ? b.name + " is active" : b.name + " is deactivated", then: done });
   return (
@@ -31,7 +32,7 @@ function List() {
               <section key={b.id} className="panel pad vcard" aria-label={b.name}>
                 <div className="between"><b><Building2 size={16} /> {b.name}</b><Pill tone={b.status === "active" ? "good" : "bad"}>{b.status === "active" ? "Active" : "Deactivated"}</Pill></div>
                 <small>{plural(b.leads, "lead")} · {plural(b.people, "person", "people")} with access · {plural(b.agents, "AI agent")}</small>
-                {b.admins.map((a) => <div key={a.id} className="between"><span><b>{a.name}</b><br /><small>Business Admin · {a.email}</small></span><button className="btn" onClick={() => setPerson({ business: b, id: a.id, name: a.name, email: a.email })}>Sign-in code</button></div>)}
+                {b.admins.map((a) => <div key={a.id} className="between"><span><b>{a.name}</b><br /><small>Business Admin · {a.email}{signInState(states[a.id]) && <b> · {signInState(states[a.id])}</b>}</small></span><button className={states[a.id]?.state === "locked" ? "btn danger" : "btn"} onClick={() => setPerson({ business: b, id: a.id, name: a.name, email: a.email, state: states[a.id]?.state })}>{states[a.id]?.state === "locked" ? "Unlock" : states[a.id]?.state === "none" ? "Give password" : "Reset password"}</button></div>)}
                 {!b.admins.length && <small>No Business Admin yet. You manage it yourself.</small>}
                 {b.waiting > 0 && <Pill tone="warm">{plural(b.waiting, "qualified customer")} waiting for a person</Pill>}
                 <div className="buttons">
@@ -68,33 +69,21 @@ function List() {
     </>
   );
 }
-/** Makes somebody the admin of a business, or gives an admin a new code. The code sets the password, so only its owner should see it. */
+/** Makes somebody the admin of a business, or gives an admin a new temporary password. */
 function Admin({ person, close }) {
-  const { api, run, busy, notify } = useCRM(), [f, set] = useState(person), [id] = useState(person.id || uid()), [code, setCode] = useState("");
-  const go = () => run(async () => {
-    if (!f.id) {
-      await api({ op: "save", business: person.business.id, data: { id, kind: "member", name: f.name.trim(), email: f.email.trim(), role: "Business Admin", enabled: true } });
-      set({ ...f, id });
-    }
-    setCode((await auth("issue", { id })).code);
+  const { api, run } = useCRM(), [f, set] = useState(person), [id] = useState(person.id || uid());
+  const save = () => run(async () => {
+    await api({ op: "save", business: person.business.id, data: { id, kind: "member", name: f.name.trim(), email: f.email.trim(), role: "Business Admin", enabled: true } });
+    set({ ...f, id });
   });
   return (
     <Modal title={(f.id ? f.name : "Appoint Business Admin") + " · " + person.business.name} close={close}>
-      {code ? (
-        <div className="stack">
-          <p>Give this code to <b>{f.name}</b> privately. On the web or in the phone app they choose “invitation or recovery code” and set their own password.</p>
-          <input readOnly aria-label="One-time code" value={code} onFocus={(e) => e.target.select()} />
-          <small className="muted">It works once and for 30 minutes. Earlier sign-ins of this person end when it is used.</small>
-          <div className="footer"><button className="btn" onClick={() => navigator.clipboard.writeText(code).then(() => notify("Code copied"), () => notify("Select the code and copy it"))}><Copy size={16} />Copy code</button><button className="primary" onClick={close}>Done</button></div>
-        </div>
-      ) : f.id ? (
-        <div className="stack"><p>A new code lets {f.name} set a new password. Their earlier sign-ins end when they use it.</p><div className="footer"><button className="btn" onClick={close}>Cancel</button><button className="primary" disabled={busy} onClick={go}>Create sign-in code</button></div></div>
-      ) : (
-        <form className="formgrid" onSubmit={submit(go)}>
+      {f.id ? <TemporaryPassword member={f} state={person.id ? person.state : "none"} close={close} /> : (
+        <form className="formgrid" onSubmit={submit(save)}>
           <Text name="Name" value={f.name} set={(name) => set({ ...f, name })} required maxLength={100} />
           <Text name="Email" type="email" value={f.email} set={(email) => set({ ...f, email })} required maxLength={120} />
           <small className="span muted">They manage only {person.business.name}: its employees, what each of them may use, its customers and settings. They cannot see other businesses or appoint admins.</small>
-          <Save label="Appoint and create code" close={close} />
+          <Save label="Appoint" close={close} />
         </form>
       )}
     </Modal>

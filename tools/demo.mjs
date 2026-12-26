@@ -84,8 +84,10 @@ if (process.env.DEMO_EMPTY !== "1") {
   const people = [["academy-admin", "Demo Academy Admin", "Business Admin"], ["academy-asha", "Asha Demo", "Sales"], ["academy-ravi", "Ravi Demo", "Sales"]];
   for (const [id, name, role] of people) {
     await crm({ op: "save", data: { id, kind: "member", name, email: id + "@example.invalid", role, enabled: true } });
-    const { code } = await post("/api/auth", { action: "issue", id });
-    await fetch(origin + "/api/auth", { method: "POST", headers: { origin, "x-priority": "1", "content-type": "application/json" }, body: JSON.stringify({ action: "activate", code, email: id + "@example.invalid", password }) });
+    const given = (await post("/api/auth", { action: "temporary", id })).password;
+    const send = (body, cookie = "") => fetch(origin + "/api/auth", { method: "POST", headers: { origin, "x-priority": "1", "content-type": "application/json", cookie }, body: JSON.stringify(body) });
+    const signed = await send({ action: "login", email: id + "@example.invalid", password: given });
+    await send({ action: "password", current: given, password }, signed.headers.get("set-cookie").split(";")[0]);
   }
   const { id } = await voice("agent_save", { data: { name: "Course guide", config: defaultAgentConfig("Demo Academy") } });
   await voice("agent_publish", { id, rev: (await voice("agent_get", { id })).agent.rev });

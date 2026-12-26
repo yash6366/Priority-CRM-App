@@ -17,9 +17,9 @@ export async function twoBusinesses(t, options) {
   const join = async (business, id, role, extra = {}, by = inBusiness(owner, business)) => {
     const email = extra.email || id + "@example.invalid";
     ok(await by.crm({ op: "save", data: { id, kind: "member", name: id, email, role, enabled: true, ...extra } }));
-    const issued = await by.auth({ action: "issue", id }), c = b.client();
-    ok(issued);
-    ok(await c.auth({ action: "activate", code: issued.body.code, email, password: "password-" + email }));
+    const given = ok(await by.auth({ action: "temporary", id })), c = b.client();
+    ok(await c.auth({ action: "login", email, password: given.password }));
+    ok(await c.auth({ action: "password", current: given.password, password: "password-" + email }));
     return inBusiness(c, business);
   };
   const agent = async (c, name, extra = {}) => {

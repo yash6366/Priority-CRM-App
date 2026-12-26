@@ -47,14 +47,16 @@ export async function backend(t, { external = false, dedicated = false, voiceEng
   const owner = client();
   const setup = await owner.auth({ action: "setup", name: "QA business", owner: "Test owner", email: "owner@example.invalid", services: ["Repairs"], password: "owner-password-123" });
   if (setup.code !== 200) throw Error(JSON.stringify(setup.body));
-  /** Creates an enabled member, issues an invite and activates it; returns a signed-in client. */
+  /** Creates an enabled member, gives a temporary password and sets the own one; returns a signed-in client. */
   const staff = async (id, extra = {}) => {
     const m = await owner.crm({ op: "save", data: { id, kind: "member", name: id, email: id + "@example.invalid", role: "Sales", enabled: true, ...extra } });
     if (m.code !== 200) throw Error(JSON.stringify(m.body));
-    const invite = await owner.auth({ action: "issue", id });
+    const given = await owner.auth({ action: "temporary", id });
     const c = client();
-    const a = await c.auth({ action: "activate", code: invite.body.code, email: id + "@example.invalid", password: id + "-password-123" });
-    if (a.code !== 200) throw Error(JSON.stringify(a.body));
+    for (const x of [{ action: "login", email: id + "@example.invalid", password: given.body.password }, { action: "password", current: given.body.password, password: id + "-password-123" }]) {
+      const a = await c.auth(x);
+      if (a.code !== 200) throw Error(JSON.stringify(a.body));
+    }
     c.member = m.body.saved[0];
     return c;
   };

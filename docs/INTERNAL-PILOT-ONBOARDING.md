@@ -12,13 +12,13 @@
    - Review **Roles** (`Manager`, `Sales`, `Social media`, and any custom roles).
 3. Open **Management → Team**:
    - Add each pilot employee with their email, role, and **Allow workspace access** checked.
-   - Click **Sign-in code** next to each employee and share the one-time activation code securely.
+   - Click **Give password** next to each employee and pass on the temporary password privately. They set their own within 24 hours, otherwise the account locks until you press **Unlock**.
 
 ---
 
 ## 2. Employee Onboarding (Web & Android)
 ### Web App (Desktop / Mobile Browser)
-1. Open the CRM URL, click **Activate your account**, and enter your email, activation code, and a strong password.
+1. Open the CRM URL and sign in with your email and the temporary password from your admin. Then press **Set my password** and choose your own, within 24 hours.
 2. You can install the PWA from Chrome/Edge (**Install app**) for quick desktop/mobile access.
 
 ### Android App (`standard` vs `internal` Flavor)

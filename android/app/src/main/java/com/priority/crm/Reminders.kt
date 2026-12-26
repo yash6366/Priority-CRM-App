@@ -44,6 +44,7 @@ object Reminders {
         ctx.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().clear().apply()
         ctx.getSystemService(NotificationManager::class.java).cancel(ID)
         ctx.getSystemService(NotificationManager::class.java).run{cancel(AiVoice.NOTIFICATION);cancel(NOTICES)}
+        PasswordReminder.stop(ctx)
     }
     /** What is on screen about one business goes when another is opened. The switch itself stays as it is. */
     fun forgetBusiness(ctx:Context){
@@ -82,6 +83,44 @@ object Reminders {
             .setContentText("$count assigned follow-up(s) due. Open CRM to review.")
             .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(intent).build()
         manager.notify(ID,n)
+    }
+}
+/** Reminds a person who still uses the temporary password of their admin. The account locks when the time is over. */
+object PasswordReminder {
+    const val ID=1005
+    private const val WORK="crm-password"
+    fun until(user:JSONObject?):Long=user?.let{if(it.isNull("temporaryUntil"))0L else it.optLong("temporaryUntil")}?:0L
+    fun hours(until:Long,now:Long=System.currentTimeMillis()):Int=((until-now+3_599_999)/3_600_000).toInt().coerceAtLeast(0)
+    fun left(until:Long)=hours(until).let{if(it<=1)"less than an hour" else "$it hours"}
+    /** At once, then every six hours, and once more two hours before the account locks. */
+    fun nextDelay(until:Long,now:Long):Long?{val left=until-now;return when{left<=600_000L->null;left<=2*3_600_000L->left/2;else->minOf(6*3_600_000L,left-2*3_600_000L).coerceAtLeast(600_000L)}}
+    fun follow(ctx:Context){
+        val until=until(Profile.cached(ctx));if(until<=System.currentTimeMillis()){if(until==0L)stop(ctx);return}
+        val pref=ctx.getSharedPreferences(Reminders.PREF,Context.MODE_PRIVATE)
+        // Every sync comes by here; one chain of reminders is enough for each temporary password.
+        if(pref.getLong("password_until",0L)==until)return
+        pref.edit().putLong("password_until",until).apply()
+        WorkManager.getInstance(ctx).enqueueUniqueWork(WORK,ExistingWorkPolicy.REPLACE,OneTimeWorkRequestBuilder<PasswordWorker>().build())
+    }
+    fun again(ctx:Context,until:Long){nextDelay(until,System.currentTimeMillis())?.let{WorkManager.getInstance(ctx).enqueueUniqueWork(WORK,ExistingWorkPolicy.APPEND_OR_REPLACE,OneTimeWorkRequestBuilder<PasswordWorker>().setInitialDelay(it,TimeUnit.MILLISECONDS).build())}}
+    fun stop(ctx:Context){
+        ctx.getSharedPreferences(Reminders.PREF,Context.MODE_PRIVATE).edit().remove("password_until").apply()
+        WorkManager.getInstance(ctx).cancelUniqueWork(WORK);ctx.getSystemService(NotificationManager::class.java).cancel(ID)
+    }
+    fun show(ctx:Context,until:Long){
+        if(!Reminders.permitted(ctx))return
+        val manager=ctx.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel("crm_account","Your account",NotificationManager.IMPORTANCE_HIGH))
+        val intent=PendingIntent.getActivity(ctx,ID,Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(ID,Notification.Builder(ctx,"crm_account").setSmallIcon(android.R.drawable.ic_lock_lock).setContentTitle("Set your own password")
+            .setContentText("Your account locks in ${left(until)}.").setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(intent).build())
+    }
+}
+class PasswordWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){
+    override suspend fun doWork():Result=withContext(Dispatchers.IO){
+        val until=PasswordReminder.until(Profile.cached(applicationContext))
+        if(Vault(applicationContext).load()!=null&&until>System.currentTimeMillis()){PasswordReminder.show(applicationContext,until);PasswordReminder.again(applicationContext,until)}
+        Result.success()
     }
 }
 class ReminderWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){

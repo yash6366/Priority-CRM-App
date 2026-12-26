@@ -379,7 +379,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                 val api=Api(session);val activeScope=WorkspaceBinding.scope(session)
                 val pull=pull(api,dao,activeScope)
                 val remote=pull.records
-                Profile.save(ctx,pull.user,pull.channels)
+                Profile.save(ctx,pull.user,pull.channels);PasswordReminder.follow(ctx)
                 val retentionDays=CrmData.settings(remote.values.filter{it.kind=="studio_config"},CrmData.STUDIO_CONFIG_ID){it.id}
                     ?.let{runCatching{RecordingPolicy.from(JSONObject(it.json).getJSONObject("config")).audioDays}.getOrDefault(365)}?:365
                 RecordingRetention.persist(ctx,activeScope,retentionDays)

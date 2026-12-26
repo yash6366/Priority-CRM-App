@@ -292,7 +292,7 @@ export function webServer({
           "Invalid input.",
         );
         if (path === "/api/auth") {
-          const expensive = ["setup", "activate", "login", "password"].includes(
+          const expensive = ["setup", "login", "password"].includes(
             x.action,
           );
           const source = sourceOf(req);
@@ -304,9 +304,12 @@ export function webServer({
               return fail(429, "Please wait a minute before trying again.");
             // Guessing one person's password from many addresses is limited as well.
             if (x.action === "login" && storage.consumeRateLimit && !(await storage.consumeRateLimit("login:" + String(x.email || "").trim().toLowerCase().slice(0, 220), 10, 900000)))
-              return fail(429, "Too many attempts for this account. Wait 15 minutes, or ask the owner for a new sign-in code.");
+              return fail(429, "Too many attempts for this account. Wait 15 minutes, or ask your admin for a new temporary password.");
           }
-          if (expensive) working++;
+          // An admin is signed in already and is not counted as a stranger who guesses, but the work is the same.
+          const heavy = expensive || x.action === "temporary";
+          if (heavy && !expensive && working >= 4) return fail(429, "Please wait a moment and try again.");
+          if (heavy) working++;
           try {
             const result = await auth.execute(x, token);
             if ("token" in result) {
@@ -332,7 +335,7 @@ export function webServer({
               maxAudioBytes: MAX,
             });
           } finally {
-            if (expensive) working--;
+            if (heavy) working--;
           }
         }
         if (!(await auth.principal(token))) return fail(401, "Sign in again.");

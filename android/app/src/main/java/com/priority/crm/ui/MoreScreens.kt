@@ -77,7 +77,7 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
             MenuGroup("Manage",buildList{
                 fun item(icon:ImageVector,title:String,sub:String,tag:String,onClick:()->Unit)=add(MenuItem(icon,title,sub,tag,TINT[tag]?:Brand.Green,if(tag=="more-notices")data.notifications.count{!it.optBoolean("read")} else 0,onClick))
                 if(access.admin)item(Icons.Filled.Tune,"CRM Studio","Branding, modules, workflows and dashboard","more-studio"){nav.navigate(Routes.STUDIO)}
-                if(access.admin)item(Icons.Filled.Groups,"Team","Members, sign-in codes and workspace access","more-team"){nav.navigate(Routes.TEAM)}
+                if(access.admin)item(Icons.Filled.Groups,"Team","Employees, passwords and what each may use","more-team"){nav.navigate(Routes.TEAM)}
                 if(access.admin)item(Icons.Filled.Link,"Channels","Connect and sync business messaging accounts","more-channels"){nav.navigate(Routes.CHANNELS)}
             })
             MenuGroup("App",buildList{
@@ -239,15 +239,17 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
 }
 
 @Composable
-private fun PasswordDialog(vm:CrmViewModel,close:()->Unit){
+fun PasswordDialog(vm:CrmViewModel,close:()->Unit){
+    val profile by vm.profile.collectAsStateWithLifecycle();val until=PasswordReminder.until(profile);val temporary=until>0L
     val busy by vm.busy.collectAsStateWithLifecycle()
     var old by remember{mutableStateOf("")};var first by remember{mutableStateOf("")};var again by remember{mutableStateOf("")}
     val problem=if(first.isEmpty())null else Rules.newPassword(first,again)
     @Composable fun secret(value:String,label:String,tag:String,help:String?=null,set:(String)->Unit)=OutlinedTextField(value,set,label={Text(label)},singleLine=true,modifier=Modifier.fillMaxWidth().testTag(tag),supportingText=help?.let{{Text(it)}},
         visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Password))
-    AlertDialog(onDismissRequest=close,title={Text("Change my password")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-        secret(old,"Current password","password-old"){old=it};secret(first,"New password","password-new"){first=it};secret(again,"Repeat new password","password-again",problem?:"At least ${Rules.PASSWORD_MIN} characters"){again=it}
-    }},confirmButton={Button(enabled=!busy&&old.isNotEmpty()&&first.isNotEmpty()&&again.isNotEmpty()&&problem==null,onClick={vm.changePassword(old,first,close)},modifier=Modifier.testTag("password-save")){Text("Change")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    AlertDialog(onDismissRequest=close,title={Text(if(temporary)"Set your own password" else "Change my password")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+        if(temporary)Text("You signed in with a temporary password. Your account locks in ${PasswordReminder.left(until)} if you do not set your own.",style=MaterialTheme.typography.bodySmall)
+        secret(old,if(temporary)"Temporary password" else "Current password","password-old"){old=it};secret(first,"New password","password-new"){first=it};secret(again,"Repeat new password","password-again",problem?:"At least ${Rules.PASSWORD_MIN} characters"){again=it}
+    }},confirmButton={Button(enabled=!busy&&old.isNotEmpty()&&first.isNotEmpty()&&again.isNotEmpty()&&problem==null,onClick={vm.changePassword(old,first,close)},modifier=Modifier.testTag("password-save")){Text(if(temporary)"Set password" else "Change")}},dismissButton={TextButton(onClick=close,modifier=Modifier.testTag("password-later")){Text(if(temporary)"Later" else "Cancel")}})
 }
 
 @Composable

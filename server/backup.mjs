@@ -12,7 +12,7 @@ import { createGunzip, createGzip } from "node:zlib";
 import { PassThrough } from "node:stream";
 
 const MAGIC = Buffer.from("PCRMBK1\n"), PAGE = 500;
-// Signed-in browsers, one-time codes and counters are worth nothing on another day.
+// Signed-in browsers and counters are worth nothing on another day, nor are the codes older versions kept in "passes".
 const SKIP = new Set(["migrations", "sessions", "passes", "rate_limits", "voice_workers"]);
 const name = (x) => '"' + x.replaceAll('"', '""') + '"';
 const keyOf = (password, salt) => {
@@ -112,7 +112,9 @@ export async function restore(storage, file, password) {
   return storage.transaction(async () => {
     const list = await shape(q);
     for (const t of ["records", "accounts", "voice_calls"].filter((t) => list.some((x) => x.name === t))) if ((await q(`SELECT 1 AS x FROM ${name(t)} LIMIT 1`)).length) throw Error("This database already holds data. Restore only into a new, empty one.");
-    await q("TRUNCATE " + [...list.map((t) => t.name), ...[...SKIP].filter((t) => t !== "migrations")].map(name).join(","));
+    // Not every version has every table that is left out.
+    const skipped = (await q("SELECT table_name AS t FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")).map((r) => r.t).filter((t) => SKIP.has(t) && t !== "migrations");
+    await q("TRUNCATE " + [...list.map((t) => t.name), ...skipped].map(name).join(","));
     // The rows already contain what the triggers once added.
     for (const t of list) await q(`ALTER TABLE ${name(t.name)} DISABLE TRIGGER USER`);
     let t = null, count = 0, rows = 0, finished = null, batch = [];

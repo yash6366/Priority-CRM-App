@@ -21,6 +21,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.priority.crm.PasswordReminder
 import com.priority.crm.CrmViewModel
 
 /** Top-level destinations shown in the bottom bar / navigation rail. */
@@ -94,7 +96,12 @@ fun CrmApp(vm:CrmViewModel){
                 !ready->LoadingState("Opening secure storage")
                 session==null->Scaffold(snackbarHost={SnackbarHost(snackbar)}){p->Box(Modifier.padding(p)){LoginScreen(vm)}}
                 // Another business starts from Home. A form of the one before must not stay open.
-                else->key(opened){MainShell(vm,snackbar);SharedRecordingDialog(vm)}
+                else->key(opened){
+                    MainShell(vm,snackbar);SharedRecordingDialog(vm)
+                    // Asked once after signing in with a temporary password; the banner stays until it is done.
+                    val profile by vm.profile.collectAsStateWithLifecycle();var later by rememberSaveable{mutableStateOf(false)}
+                    if(!later&&PasswordReminder.until(profile)>0L)PasswordDialog(vm){later=true}
+                }
             }
         }
     }
@@ -232,6 +239,9 @@ fun ScreenFrame(vm:CrmViewModel,nav:NavHostController,title:String,subtitle:Stri
     ){p->
         Column(Modifier.padding(p).fillMaxSize()){
             OfflineBanner(online,pending.size)
+            val profile by vm.profile.collectAsStateWithLifecycle();var setPassword by remember{mutableStateOf(false)}
+            PasswordBanner(com.priority.crm.PasswordReminder.until(profile)){setPassword=true}
+            if(setPassword)PasswordDialog(vm){setPassword=false}
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth(),color=Brand.Green)
             content()
         }

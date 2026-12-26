@@ -43,9 +43,6 @@ fun LoginScreen(vm:CrmViewModel){
     var email by rememberSaveable{mutableStateOf(Vault(ctx).lastEmail().orEmpty())}
     var password by remember{mutableStateOf("")}
     var show by remember{mutableStateOf(false)}
-    var withCode by rememberSaveable{mutableStateOf(false)}
-    var code by remember{mutableStateOf("")}
-    var again by remember{mutableStateOf("")}
     var confirmClear by remember{mutableStateOf(false)}
     val busy by vm.busy.collectAsStateWithLifecycle()
     val loginError by vm.loginError.collectAsStateWithLifecycle()
@@ -56,8 +53,8 @@ fun LoginScreen(vm:CrmViewModel){
         Column(Modifier.widthIn(max=480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
             Spacer(Modifier.height(24.dp))
             Image(painterResource(R.drawable.brand_logo),contentDescription="Priority CRM logo",modifier=Modifier.width(190.dp).height(70.dp),contentScale=ContentScale.Fit)
-            Text(if(withCode)"Set your password" else "Sign in",style=MaterialTheme.typography.headlineLarge)
-            Text(if(withCode)"For new team members and forgotten passwords. Enter the one-time code from your admin. It works for 30 minutes." else "For the owner, admins, managers and every team member. Use the same email and password as on the web.",color=Brand.Sub)
+            Text("Sign in",style=MaterialTheme.typography.headlineLarge)
+            Text("For the owner, admins, managers and every team member. Use the same email and password as on the web.",color=Brand.Sub)
             if(!online)Pill("No connection — sign-in needs internet",Brand.Warn,Brand.WarnBg)
             if(sync.lockedReason.isNotBlank())CrmCard{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Filled.Lock,null,tint=Brand.Warn);Text(sync.lockedReason,style=MaterialTheme.typography.bodyMedium)}}
             if(loginError.isNotBlank())CrmCard(modifier=Modifier.testTag("login-error")){
@@ -65,30 +62,22 @@ fun LoginScreen(vm:CrmViewModel){
                     Icon(Icons.Filled.ErrorOutline,null,tint=Brand.Danger)
                     Column(Modifier.weight(1f)){
                         Text(loginError,color=Brand.Danger,style=MaterialTheme.typography.bodyMedium)
-                        Text(if(withCode)"Check the email and the code. Codes are used once and expire after 30 minutes." else "Check the email, password and connection, then try again.",color=Brand.Sub,style=MaterialTheme.typography.bodySmall)
+                        if("locked" !in loginError)Text("Check the email, password and connection, then try again.",color=Brand.Sub,style=MaterialTheme.typography.bodySmall)
                     }
                 }
             }
             if(pending.isNotEmpty())Text("${pending.size} unsynced change(s) are stored encrypted on this phone and will sync after ${Vault(ctx).lastEmail()?:"the same employee"} signs in.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             OutlinedTextField(email,{email=it;vm.clearLoginError()},label={Text("Email")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("login-email"),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email,imeAction=ImeAction.Next),leadingIcon={Icon(Icons.Filled.Email,null)},shape=RoundedCornerShape(12.dp))
-            if(withCode)OutlinedTextField(code,{code=it.trim().take(99);vm.clearLoginError()},label={Text("One-time code")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("login-code"),
-                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false,imeAction=ImeAction.Next),leadingIcon={Icon(Icons.Filled.Key,null)},shape=RoundedCornerShape(12.dp))
-            val problem=if(withCode&&password.isNotEmpty())com.priority.crm.Rules.newPassword(password,again) else null
-            OutlinedTextField(password,{password=it;vm.clearLoginError()},label={Text(if(withCode)"New password" else "Password")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("login-password"),
+            OutlinedTextField(password,{password=it;vm.clearLoginError()},label={Text("Password")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("login-password"),
                 visualTransformation=if(show)VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),leadingIcon={Icon(Icons.Filled.Lock,null)},
                 trailingIcon={IconButton(onClick={show=!show}){Icon(if(show)Icons.Filled.VisibilityOff else Icons.Filled.Visibility,if(show)"Hide password" else "Show password")}},shape=RoundedCornerShape(12.dp))
-            if(withCode)OutlinedTextField(again,{again=it;vm.clearLoginError()},label={Text("Repeat new password")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("login-again"),isError=problem!=null&&again.isNotEmpty(),
-                supportingText={Text(problem?:"At least ${com.priority.crm.Rules.PASSWORD_MIN} characters")},visualTransformation=if(show)VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),leadingIcon={Icon(Icons.Filled.Lock,null)},shape=RoundedCornerShape(12.dp))
-            val ready=email.isNotBlank()&&password.isNotEmpty()&&(!withCode||(code.isNotBlank()&&again.isNotEmpty()&&problem==null))
-            Button(enabled=!busy&&ready,onClick={vm.login(email,password,if(withCode)code else ""){password="";again="";code="";withCode=false}},modifier=Modifier.fillMaxWidth().height(50.dp).testTag("login-submit"),shape=RoundedCornerShape(12.dp)){
-                if(busy)CircularProgressIndicator(Modifier.size(20.dp),color=MaterialTheme.colorScheme.onPrimary,strokeWidth=2.dp) else Text(if(withCode)"Set password and sign in" else "Sign in")
+            Button(enabled=!busy&&email.isNotBlank()&&password.isNotEmpty(),onClick={vm.login(email,password){password=""}},modifier=Modifier.fillMaxWidth().height(50.dp).testTag("login-submit"),shape=RoundedCornerShape(12.dp)){
+                if(busy)CircularProgressIndicator(Modifier.size(20.dp),color=MaterialTheme.colorScheme.onPrimary,strokeWidth=2.dp) else Text("Sign in")
             }
-            OutlinedButton(onClick={withCode=!withCode;password="";again="";code="";vm.clearLoginError()},modifier=Modifier.fillMaxWidth().height(50.dp).testTag("login-use-code"),shape=RoundedCornerShape(12.dp)){Text(if(withCode)"Back to sign in" else "I have an invitation or recovery code")}
             TextButton(onClick={confirmClear=true}){Text("Clear local data on this phone")}
-            Text("No code yet? Ask your admin: Team, your name, Sign-in code.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+            Text("First time here, or forgot your password? Ask your admin for a temporary password.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             Text("Server: "+BuildConfig.CRM_BACKEND_URL,style=MaterialTheme.typography.labelSmall,color=Brand.Sub)
         }
     }

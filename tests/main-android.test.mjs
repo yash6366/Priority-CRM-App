@@ -136,8 +136,9 @@ test("native staff authentication and disabled account handling",async t=>{
   const ownerCookie=owner.headers["set-cookie"][0].split(";")[0];
   const staff=await crm({op:"save",data:{id:"android-staff",kind:"member",name:"Staff",email:"staff@example.invalid",role:"Sales",enabled:true}});
   assert.equal(staff.code,200,JSON.stringify(staff.body));
-  const invite=await request("/api/auth",{action:"issue",id:"android-staff"});assert.equal(invite.code,200);
-  const activated=await request("/api/auth",{action:"activate",code:invite.body.code,email:"staff@example.invalid",password:"staff-password-12345"});assert.equal(activated.code,200,JSON.stringify(activated.body));
+  const given=await request("/api/auth",{action:"temporary",id:"android-staff"});assert.equal(given.code,200);
+  assert.equal((await request("/api/auth",{action:"login",email:"staff@example.invalid",password:given.body.password})).code,200);
+  const activated=await request("/api/auth",{action:"password",current:given.body.password,password:"staff-password-12345"});assert.equal(activated.code,200,JSON.stringify(activated.body));
   const state=await crm({op:"load"});assert.equal(state.body.user.owner,false);
   const staffCookie=(activated.headers["set-cookie"][0].split(";")[0]);
   assert.equal((await crm({op:"studio",data:{id:"not-owner",kind:"workflow"}})).code,400);

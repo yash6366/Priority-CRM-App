@@ -32,7 +32,16 @@
 | Business Admin | Employees of the own business and what each may use | Employees of the own business | Only the own business |
 | Everybody | – | Themselves, on the web and in the phone app | What role and admin allow |
 
-A Business Admin cannot appoint admins, and cannot add an e-mail that belongs to another business. Only the Super Admin can let one person work in two. A reset is a one-time code, valid for 30 minutes; the person sets the password alone, on the web or on the phone.
+A Business Admin cannot appoint admins, and cannot add an e-mail that belongs to another business. Only the Super Admin can let one person work in two.
+
+**First sign-in, forgotten password and unlocking are the same step:**
+
+1. The admin gives a temporary password under *Team* (Business Admins: *Businesses*). It is shown once; no e-mail is sent. The old password stops working and the person is signed out everywhere.
+2. The person signs in with it and is reminded on every screen to set an own password. The phone also shows a notification.
+3. After 24 hours without an own password the account locks: signed out everywhere, and the temporary password no longer works. The admins of the business get a notice. Where there is none, the Super Admin gets it.
+4. *Unlock* gives a new temporary password with another 24 hours.
+
+A locked Super Admin gets a temporary password on the server: `npm run recover`. Invitation and recovery codes no longer exist.
 
 C create, R read, E edit, D delete, X export. Printed from the code; every right can be changed per role and person.
 

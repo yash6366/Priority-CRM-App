@@ -660,6 +660,7 @@ import {
   randomBytes,
   randomUUID,
   createHash as createHash2,
+  randomInt,
   scrypt,
   timingSafeEqual
 } from "node:crypto";
@@ -21553,6 +21554,10 @@ function validateCustomFields(customValues = {}, fieldDefs = []) {
 
 // server/accounts.mjs
 var secret = () => randomBytes(32).toString("base64url");
+var TEMPORARY_HOURS = 24;
+var LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
+var temporary = () => [0, 1, 2].map(() => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join("")).join("-");
+var locked = (row2) => row2.temporary_until !== null && row2.temporary_until !== void 0 && Number(row2.temporary_until) <= Date.now();
 var digest = (raw) => createHash2("sha256").update(raw).digest("hex");
 var derive = promisify2(scrypt);
 var work = (pass, salt) => derive(pass, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 67108864 });
@@ -21600,15 +21605,39 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
     what,
     Date.now()
   );
+  const lock = async (row2) => {
+    await run2("DELETE FROM sessions WHERE who=?", row2.id);
+    const homes = (await db.prepare("SELECT id,business_id,json_extract(data,'$.name') name,json_extract(data,'$.role') role FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1").bind(row2.email).all()).results;
+    for (const m of homes) {
+      const team = isBusinessAdmin(m.role) ? [] : (await db.prepare("SELECT id,json_extract(data,'$.role') role FROM records WHERE kind='member' AND business_id=? AND json_extract(data,'$.enabled')=1").bind(m.business_id).all()).results.filter((p) => isBusinessAdmin(p.role));
+      for (const to of team.length ? team.map((p) => p.id) : ["me"]) {
+        const id9 = `notif_locked_${m.id}_${row2.temporary_until}_${to}`.slice(0, 100), now = Date.now();
+        await run2("INSERT INTO records(id,kind,data,updated) VALUES(?,'notification',?,?) ON CONFLICT DO NOTHING", id9, JSON.stringify({ id: id9, kind: "notification", recipient: to, title: "Account locked", body: `${m.name} did not set an own password within ${TEMPORARY_HOURS} hours. Unlock the account in Team.`, linkKind: "", linkId: "", read: false, created: now, workspace: m.business_id }), now);
+      }
+    }
+  };
+  const giveTemporary = async (id9, mail) => {
+    const password = temporary(), h = await hash2(password), until = Date.now() + TEMPORARY_HOURS * 36e5;
+    await transaction(async () => {
+      check2(!await one("SELECT id FROM accounts WHERE email=? AND id<>?", mail, id9), "This email belongs to another account.");
+      await run2("INSERT INTO accounts(id,email,hash,salt,updated,temporary_until) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,hash=excluded.hash,salt=excluded.salt,updated=excluded.updated,temporary_until=excluded.temporary_until", id9, mail, h.hash, h.salt, Date.now(), until);
+      await run2("DELETE FROM sessions WHERE who=?", id9);
+    });
+    return { password, until };
+  };
   const principal = async (token2 = "") => {
     const row2 = await one(
-      "SELECT a.email, a.id FROM sessions s INNER JOIN accounts a ON a.id=s.who WHERE s.digest=? AND s.expires>?",
+      "SELECT a.email, a.id, a.temporary_until FROM sessions s INNER JOIN accounts a ON a.id=s.who WHERE s.digest=? AND s.expires>?",
       digest(token2),
       Date.now()
     );
     if (!row2) return null;
+    if (locked(row2)) {
+      await lock(row2);
+      return null;
+    }
     const owner = (await host())?.identity === row2.id;
-    return owner || await works(row2.email) ? { email: row2.email, userId: row2.id, owner } : null;
+    return owner || await works(row2.email) ? { email: row2.email, userId: row2.id, owner, temporaryUntil: row2.temporary_until ? Number(row2.temporary_until) : null } : null;
   };
   const session2 = async (id9) => {
     const token2 = secret();
@@ -21621,35 +21650,13 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
     );
     return { ok: true, token: token2 };
   };
-  const invite = async (id9, mail, code = secret()) => {
-    await run2(
-      "INSERT INTO passes VALUES(?,?,?,?) ON CONFLICT(who) DO UPDATE SET digest=excluded.digest,email=excluded.email,expires=excluded.expires",
-      id9,
-      digest(code),
-      mail,
-      Date.now() + 30 * 6e4
-    );
-    return code;
-  };
   const recover2 = async () => {
     const h = await host();
     check2(h, "Run first-time setup.");
-    await audit("Server console", "Generated owner recovery code");
-    return invite(h.identity, h.email);
+    await audit("Server console", "Gave the owner a temporary password");
+    return giveTemporary(h.identity, h.email);
   };
-  const getCode = async (code) => {
-    check2(
-      typeof code === "string" && code.length < 100,
-      "Enter the one-time code."
-    );
-    const row2 = await one(
-      "SELECT * FROM passes WHERE digest=? AND expires>?",
-      digest(code.trim()),
-      Date.now()
-    );
-    check2(row2, "Code expired or already used. Request a fresh code.");
-    return row2;
-  };
+  const manages = async (a) => a.owner ? null : (await db.prepare("SELECT business_id,json_extract(data,'$.role') role FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1").bind(a.email).all()).results.filter((m) => isBusinessAdmin(m.role)).map((m) => m.business_id);
   const execute = async (x, token2) => {
     const a = await principal(token2);
     if (x.action === "status")
@@ -21685,7 +21692,7 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
         );
         const id9 = "owner_" + randomUUID(), now = Date.now();
         await run2(
-          "INSERT INTO accounts VALUES(?,?,?,?,?)",
+          "INSERT INTO accounts(id,email,hash,salt,updated) VALUES(?,?,?,?,?)",
           id9,
           mail,
           h.hash,
@@ -21724,56 +21731,36 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
         (await host())?.identity === row2.id || await works(row2.email),
         invalid
       );
+      if (locked(row2)) {
+        await lock(row2);
+        await audit(row2.email, "Sign-in refused: account locked");
+        throw new Problem(`This account is locked, because no own password was set within ${TEMPORARY_HOURS} hours. Ask ${(await host())?.identity === row2.id ? "for a new temporary password on the server" : "your admin to unlock it"}.`, "account_locked");
+      }
       await audit(row2.email, "Signed in");
       return session2(row2.id);
     }
-    if (x.action === "activate") {
-      const mail = email3(x.email);
-      const before = await getCode(x.code);
-      check2(
-        before.who !== "setup" && before.email === mail,
-        "Check the email and activation code."
-      );
-      const h = await hash2(x.password);
-      return transaction(async () => {
-        const { who } = await getCode(x.code);
-        check2(
-          (await host())?.identity === who ? (await host())?.email === mail : await works(mail),
-          "This account is disabled."
-        );
-        await run2("DELETE FROM sessions WHERE who=?", who);
-        check2(!await one("SELECT id FROM accounts WHERE email=? AND id<>?", mail, who), "Check the email and activation code.");
-        await run2(
-          "INSERT INTO accounts VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,hash=excluded.hash,salt=excluded.salt,updated=excluded.updated",
-          who,
-          mail,
-          h.hash,
-          h.salt,
-          Date.now()
-        );
-        await run2("DELETE FROM passes WHERE who=?", who);
-        await audit(mail, "Activated account and revoked earlier sessions");
-        return session2(who);
-      });
-    }
     check2(a, "Sign in again.");
-    if (x.action === "issue") {
-      check2(
-        typeof x.id === "string",
-        "Only the business owner can invite a teammate."
-      );
-      const target = await member(x.id);
-      const manages = a.owner || target && !isBusinessAdmin(target.role) && isBusinessAdmin((await one("SELECT json_extract(data,'$.role') role FROM records WHERE kind='member' AND business_id=? AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1", target.business_id, a.email))?.role);
-      check2(manages, "Only the business owner can invite a teammate.");
-      check2(target?.email, "Enable the employee and enter their email first.");
+    if (x.action === "team") {
+      const where = await manages(a);
+      check2(where === null || where.length, "Only an admin can see this.");
+      const rows = (await db.prepare("SELECT m.id,m.business_id,a.id AS account,a.temporary_until FROM records m LEFT JOIN accounts a ON a.email=lower(m.data::jsonb->>'email') WHERE m.kind='member' AND m.data::jsonb->'enabled'='true'::jsonb").all()).results;
+      return { people: Object.fromEntries(rows.filter((r) => !where || where.includes(r.business_id)).map((r) => [r.id, { state: !r.account ? "none" : locked(r) ? "locked" : r.temporary_until ? "temporary" : "own", until: r.temporary_until ? Number(r.temporary_until) : null }])) };
+    }
+    if (x.action === "temporary") {
+      check2(typeof x.id === "string", "Choose a person.");
+      const target = await member(x.id), where = await manages(a);
+      check2(target && (where === null || !isBusinessAdmin(target.role) && where.includes(target.business_id)), "Only the admin of this person can do this.");
+      check2(target.email, "Enter the email of this person first.");
       const who = await accountFor(x.id, target.email);
-      check2(a.owner || !await user(who) || !await one("SELECT 1 AS x FROM records WHERE kind='member' AND business_id<>? AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1 LIMIT 1", target.business_id, target.email), "This person already signs in to another business. They can use the same password here. Only the Super Admin can reset it.");
-      await audit(a.email, "Created sign-in code for " + target.email);
-      return { code: await invite(who, target.email) };
+      check2(a.owner || !await user(who) || !await one("SELECT 1 AS x FROM records WHERE kind='member' AND business_id<>? AND lower(json_extract(data,'$.email'))=? AND json_extract(data,'$.enabled')=1 LIMIT 1", target.business_id, target.email), "This person also works in another business. Only the Super Admin can give a new password.");
+      const given = await giveTemporary(who, target.email);
+      await audit(a.email, "Gave a temporary password to " + target.email);
+      return given;
     }
     if (x.action === "password") {
       const row2 = await user(a.userId);
       await verify(row2, x.current);
+      check2(x.password !== x.current, "Choose a password that is different from the current one.");
       const h = await hash2(x.password);
       return transaction(async () => {
         check2(
@@ -21781,14 +21768,13 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
           "Sign in again."
         );
         await run2(
-          "UPDATE accounts SET hash=?,salt=?,updated=? WHERE id=?",
+          "UPDATE accounts SET hash=?,salt=?,updated=?,temporary_until=NULL WHERE id=?",
           h.hash,
           h.salt,
           Date.now(),
           row2.id
         );
         await run2("DELETE FROM sessions WHERE who=?", row2.id);
-        await run2("DELETE FROM passes WHERE who=?", row2.id);
         await audit(a.email, "Changed password and revoked earlier sessions");
         return session2(row2.id);
       });
@@ -30901,6 +30887,8 @@ async function handle(env, user, x) {
     name: owner ? await ownerName() : member.name,
     role: owner ? "Owner" : member.role,
     memberId: gate.access.memberId,
+    // Set while the password is the one an admin gave. The account locks then.
+    temporaryUntil: user.temporaryUntil ?? null,
     access: describe4(gate.access),
     admin,
     business,
@@ -31509,7 +31497,7 @@ function webServer({
           "Invalid input."
         );
         if (path === "/api/auth") {
-          const expensive = ["setup", "activate", "login", "password"].includes(
+          const expensive = ["setup", "login", "password"].includes(
             x.action
           );
           const source = sourceOf(req);
@@ -31518,9 +31506,11 @@ function webServer({
             if (!sharedAllowed || working >= 4)
               return fail2(429, "Please wait a minute before trying again.");
             if (x.action === "login" && storage2.consumeRateLimit && !await storage2.consumeRateLimit("login:" + String(x.email || "").trim().toLowerCase().slice(0, 220), 10, 9e5))
-              return fail2(429, "Too many attempts for this account. Wait 15 minutes, or ask the owner for a new sign-in code.");
+              return fail2(429, "Too many attempts for this account. Wait 15 minutes, or ask your admin for a new temporary password.");
           }
-          if (expensive) working++;
+          const heavy = expensive || x.action === "temporary";
+          if (heavy && !expensive && working >= 4) return fail2(429, "Please wait a moment and try again.");
+          if (heavy) working++;
           try {
             const result3 = await auth3.execute(x, token2);
             if ("token" in result3) {
@@ -31537,7 +31527,7 @@ function webServer({
               maxAudioBytes: MAX
             });
           } finally {
-            if (expensive) working--;
+            if (heavy) working--;
           }
         }
         if (!await auth3.principal(token2)) return fail2(401, "Sign in again.");
@@ -31750,7 +31740,8 @@ async function restore(storage2, file2, password) {
   return storage2.transaction(async () => {
     const list2 = await shape2(q);
     for (const t2 of ["records", "accounts", "voice_calls"].filter((t3) => list2.some((x) => x.name === t3))) if ((await q(`SELECT 1 AS x FROM ${name(t2)} LIMIT 1`)).length) throw Error("This database already holds data. Restore only into a new, empty one.");
-    await q("TRUNCATE " + [...list2.map((t2) => t2.name), ...[...SKIP].filter((t2) => t2 !== "migrations")].map(name).join(","));
+    const skipped = (await q("SELECT table_name AS t FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")).map((r) => r.t).filter((t2) => SKIP.has(t2) && t2 !== "migrations");
+    await q("TRUNCATE " + [...list2.map((t2) => t2.name), ...skipped].map(name).join(","));
     for (const t2 of list2) await q(`ALTER TABLE ${name(t2.name)} DISABLE TRIGGER USER`);
     let t = null, count2 = 0, rows = 0, finished = null, batch = [];
     const flush = async () => {
@@ -31797,7 +31788,8 @@ var storage = await openStorage({ upgrade: cmd === "backup" ? false : cmd === "r
 }) : true });
 var auth2 = accounts(storage, settings);
 if (cmd === "recover") {
-  console.log("Single-use owner recovery code (30 min) " + await auth2.recover());
+  const { password } = await auth2.recover();
+  console.log("Temporary password of the Super Admin: " + password + "\nSet your own within 24 hours after signing in, or the account locks.");
   await storage.close();
 } else if (cmd === "start") {
   const port = Number(process.env.PORT || 4310);

@@ -96,9 +96,10 @@ const PASS = { owner: "qa-owner-pass-2026", own: "qa-own-pass-2026", all: "qa-al
 ok(await owner.call("/api/auth", { action: "setup", name: "QA Interiors (synthetic)", owner: "QA Owner", email: "owner@qa.invalid", services: ["Kitchen", "Wardrobe", "Repairs"], password: PASS.owner }));
 const member = async (id, name, access) => {
   ok(await owner.crm({ op: "save", data: { id, kind: "member", name, email: id + "@qa.invalid", role: "Sales", enabled: true, ...(access ? { access } : {}) } }));
-  const code = ok(await owner.call("/api/auth", { action: "issue", id })).code;
+  const given = ok(await owner.call("/api/auth", { action: "temporary", id })).password;
   const c = client();
-  ok(await c.call("/api/auth", { action: "activate", code, email: id + "@qa.invalid", password: id === "riya" ? PASS.own : PASS.all }));
+  ok(await c.call("/api/auth", { action: "login", email: id + "@qa.invalid", password: given }));
+  ok(await c.call("/api/auth", { action: "password", current: given, password: id === "riya" ? PASS.own : PASS.all }));
   return c;
 };
 const riya = await member("riya", "Riya (own records)", { scope: "own", modules: { calls: { create: true, read: true, edit: true, delete: false, export: false, download: false, listen: true, transcript: true, aiReview: true } } });
@@ -155,6 +156,8 @@ http.createServer(async (req, res) => {
     const who = { owner, riya, arjun }[x.as || "owner"];
     if (req.url === "/crm") return send(200, await who.crm(x.body));
     if (req.url === "/record") return send(200, (await owner.crm({ op: "load" })).body.records.find((r) => r.id === x.id) || null);
+    // Makes the 24 hours of a temporary password pass.
+    if (req.url === "/lock") { await query("UPDATE accounts SET temporary_until=1 WHERE email=$1 AND temporary_until IS NOT NULL", [x.email]); return send(200, { ok: true }); }
     if (req.url === "/expire") { await query("UPDATE sessions SET expires=1 WHERE who=$1", [x.who]); return send(200, { ok: true }); }
     if (req.url === "/sessions") return send(200, (await query("SELECT who, count(*)::int AS n FROM sessions WHERE expires>$1 GROUP BY who", [Date.now()])).rows);
     if (req.url === "/actions") return send(200, (await owner.crm({ op: "load" })).body.actions);

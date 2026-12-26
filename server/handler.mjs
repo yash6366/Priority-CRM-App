@@ -262,6 +262,8 @@ export async function handle(env, user, x) {
     name: owner ? await ownerName() : member.name,
     role: owner ? "Owner" : member.role,
     memberId: gate.access.memberId,
+    // Set while the password is the one an admin gave. The account locks then.
+    temporaryUntil: user.temporaryUntil ?? null,
     access: describe(gate.access),
     admin,
     business,

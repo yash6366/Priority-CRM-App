@@ -1,4 +1,5 @@
 "use client";
+import { PasswordReminder } from "./auth";
 import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Layers3,
@@ -759,6 +760,7 @@ export default function App({ signedIn, externalEnabled }) {
             )}
           </header>
           <main id="main-content" key={workspace + serial} tabIndex={-1}>
+            <PasswordReminder until={user.temporaryUntil} open={open} />
             {error && !modal && (
               <div role="alert" className="warning">
                 {error}

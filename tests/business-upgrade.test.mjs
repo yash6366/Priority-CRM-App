@@ -22,7 +22,11 @@ async function live(t) {
   const pg = new PGlite(), s = await openStorage({ poolOverride: poolFor(pg), upgrade: LIVE });
   t.after(() => pg.close());
   const auth = accounts(s, { business: "QA business", workflows: [] });
+  // Today's sign-in code needs a column these old tables do not have. It is only lent for making the account.
+  await pg.query("ALTER TABLE accounts ADD COLUMN temporary_until bigint");
   await auth.execute({ action: "setup", name: "QA business", owner: "Test owner", email: "owner@example.invalid", services: ["Repairs"], password: "owner-password-123" }, "");
+  await pg.query("ALTER TABLE accounts DROP COLUMN temporary_until");
+  await pg.query("INSERT INTO passes VALUES('someone','digest','mina@example.invalid',1)");
   const put = (table, row) => pg.query(`INSERT INTO ${table}(${Object.keys(row).join(",")}) VALUES(${Object.keys(row).map((_, i) => "$" + (i + 1)).join(",")})`, Object.values(row).map((v) => (v && typeof v === "object" && !(v instanceof Uint8Array) ? JSON.stringify(v) : v)));
   const record = (id, kind, data) => put("records", { id, kind, data: JSON.stringify(data), rev: 3, updated: 1000 });
   await put("voice_workspaces", { id: "ws_second", name: "Second", created_at: 1, updated_at: 1 });
@@ -59,7 +63,9 @@ test("the update keeps every row and relation, gives each its business, and can 
   assert.deepEqual(await all(pg), before, "making the backup changed nothing");
   const s = await openStorage({ poolOverride: poolFor(pg) }), after = await all(pg);
 
-  for (const [table, rows] of Object.entries(before)) {
+  assert.equal(after.passes, undefined, "one-time codes are gone");
+  assert.ok(after.accounts.every((a) => a.temporary_until === null), "nobody is locked by the update");
+  for (const [table, rows] of Object.entries(before).filter(([t]) => t !== "passes")) {
     assert.equal(after[table].length, rows.length, table);
     for (const [i, row] of rows.entries()) {
       const now = after[table].find((r) => (row.id !== undefined ? r.id === row.id : JSON.stringify(Object.values(r)[0]) === JSON.stringify(Object.values(row)[0]))) || after[table][i];
