@@ -173,7 +173,7 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val target=pickTarget;pickTarget=null
         if(uri!=null&&target!=null)vm.run{
-            withContext(Dispatchers.IO){Sync.lock.withLock{
+            withContext(Dispatchers.IO){Sync.store.withLock{
                 require(Vault(ctx).load()?.identity==session?.identity){"Sign in again"}
                 val p=Phone.importRecording(ctx,uri,target.first,target.second)
                 try{CrmDatabase.get(ctx).dao().enqueue(p.copy(ownerScope=WorkspaceBinding.scope(Vault(ctx).load()?:error("Sign in again"))))}catch(e:Exception){File(ctx.filesDir,"recordings/"+p.file).delete();throw e}

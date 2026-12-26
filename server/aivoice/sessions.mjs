@@ -194,7 +194,7 @@ export async function handleSession(env, actor, req, socket, head) {
     end = await talk.done;
     const good = !/^(engine unavailable|connection lost|The voice engine|The model|.*failed)/.test(end.reason);
     await s.run("UPDATE voice_sessions SET status=?,turns=?,summary=?,metrics=?,outcome=?,end_reason=?,seconds=?,ended_at=? WHERE id=?", good ? "ended" : "failed", JSON.stringify(end.result.turns), JSON.stringify(end.result.summary), JSON.stringify(end.metrics), end.result.outcome, end.reason.slice(0, 300), end.seconds, Date.now(), row.id);
-    await saveFacts(ctx, { w, conversation: row.id, lead: row.lead_id, kept: end.result, now: Date.now() });
+    await saveFacts(ctx, { w, conversation: row.id, lead: row.lead_id, kept: end.result, now: Date.now(), services: agent.config.business?.services });
     await recordAi(ctx, { w, agent, conversation: row.id, mode: "playground", ready, usage: end.metrics.usage, now: Date.now() });
     send(good ? { type: "ended", reason: end.reason, outcome: end.result.outcome } : { type: "state", state: "failed", message: end.reason });
   } catch (e) {

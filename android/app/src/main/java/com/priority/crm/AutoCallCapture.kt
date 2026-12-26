@@ -78,16 +78,15 @@ object AutoCallCapture {
             val cached=dao.get(callId)?:continue
             val callJson=try{JSONObject(cached.json)}catch(_:Exception){continue}
             val waitingForCallSync=callJson.optBoolean("pendingSync")
-            val callEnd=call.date+call.duration*1000L
-            val recording=candidates.filter{file->
+            val files=candidates.filter{file->
                 val key=file.uri.toString()+":"+file.size+":"+file.date
-                (0 until seen.length()).none{seen.optString(it)==key}&&kotlin.math.abs(file.date-callEnd)<=30*60_000L&&file.duration+120_000>=call.duration*1000L
-            }.minByOrNull{file->kotlin.math.abs(file.date-callEnd)}
-            if(recording==null)continue
+                (0 until seen.length()).none{seen.optString(it)==key}
+            }
+            val recording=RecordingMatch.pick(call,files.map{it.audio},recentCalls)?.let{files[it]}?:continue
             try{
                 val version=if(waitingForCallSync)0 else Api(session.origin,session.cookie).voice(Sync.review("read",callId)).getInt("version")
                 val pending=Phone.importRecording(ctx,recording.uri,callId,version)
-                Sync.lock.withLock{
+                Sync.store.withLock{
                     val active=Vault(ctx).load()
                     require(active?.identity==session.identity&&WorkspaceBinding.scope(active)==WorkspaceBinding.scope(session)){"Account changed before the recording could be queued."}
                     db.withTransaction{dao.enqueue(pending.copy(ownerScope=WorkspaceBinding.scope(session)))}

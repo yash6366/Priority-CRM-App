@@ -33,10 +33,10 @@ object Brand {
     val Slate=Color(0xff506274)
     val SlateBg=Color(0xffeaf0f5)
     val Chip=Color(0xfff0f3f5)
-    val stages=listOf("New","Contacted","Qualified","Proposal","Won","Lost")
-    fun stage(s:String):Pair<Color,Color> = when(s){
-        "New"->Blue to BlueBg; "Contacted"->Slate to SlateBg; "Qualified"->Purple to PurpleBg
-        "Proposal"->Warn to WarnBg; "Won"->Color(0xff078169) to Color(0xffe1f5eb); "Lost"->Danger to DangerBg
+    val Good=Color(0xff078169) to Color(0xffe1f5eb)
+    /** Colours of a stage by its tone, see Pipeline.tone. */
+    fun stage(tone:Int):Pair<Color,Color> = when(tone){
+        0->Blue to BlueBg; 1->Slate to SlateBg; 2->Purple to PurpleBg; 3->Warn to WarnBg; 4->Good; 5->Danger to DangerBg
         else->Slate to Chip
     }
     fun channel(c:String):Color = when(c){"WhatsApp"->Color(0xff1fa855);"Instagram"->Color(0xffc13584);"Facebook"->Color(0xff1877f2);else->Sub}

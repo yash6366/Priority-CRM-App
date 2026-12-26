@@ -6,6 +6,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.Configuration
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Before
@@ -114,5 +116,58 @@ class SyncQueueTest {
         assertEquals("",after.state)
         val sent=JSONObject(after.payload).getJSONObject("data")
         assertEquals(4,sent.getInt("rev"));assertEquals("Qualified",sent.getString("stage"));assertEquals("Renamed",sent.getString("name"))
+    }
+
+    private fun data(p:Pending)=JSONObject(p.payload).getJSONObject("data")
+    private fun note(id:String)=JSONObject("""{"id":"$id","kind":"note","lead":"lead-1","body":"$id"}""")
+
+    @Test fun savesAreStoredWhileASyncIsWaitingForTheServer()=runBlocking{
+        // The worker keeps this lock for as long as the server takes.
+        Sync.lock.withLock{
+            withTimeout(5_000){
+                (1..3).forEach{Sync.enqueue(ctx,note("note-$it"))}
+                Sync.enqueue(ctx,edit("stage" to "Contacted"))
+            }
+        }
+        assertEquals(4,dao.pending().size);assertEquals(3,dao.allRecords().count{it.kind=="note"})
+    }
+
+    @Test fun anEditMadeWhileTheRecordIsBeingSentIsKept()=runBlocking{
+        Sync.enqueue(ctx,edit("stage" to "Contacted"))
+        val sent=requireNotNull(Sync.claim(ctx,dao.pending().single().id))
+        Sync.enqueue(ctx,edit("stage" to "Contacted","city" to "Mysuru"))
+        assertEquals("the edit waits behind it",2,dao.pending().size);assertEquals("Contacted",data(dao.pendingItem(sent.id)!!).getString("stage"))
+        val saved=JSONObject("""{"id":"lead-1","kind":"lead","rev":4,"name":"Synthetic","stage":"Contacted","city":"Pune"}""")
+        Sync.delivered(ctx,sent,data(sent),saved);Sync.release(ctx,sent)
+        val left=dao.pending().single()
+        assertEquals("Mysuru",data(left).getString("city"));assertEquals(4,data(left).getInt("rev"));assertEquals(4,JSONObject(left.base).getInt("rev"))
+        val shown=JSONObject(dao.get("lead-1")!!.json);assertEquals("Mysuru",shown.getString("city"));assertEquals(4,shown.getInt("rev"))
+    }
+
+    @Test fun anEditAfterDeliveryStartsFromTheSavedRevision()=runBlocking{
+        Sync.enqueue(ctx,edit("stage" to "Contacted"))
+        val sent=requireNotNull(Sync.claim(ctx,dao.pending().single().id))
+        Sync.delivered(ctx,sent,data(sent),JSONObject("""{"id":"lead-1","kind":"lead","rev":4,"name":"Synthetic","stage":"Contacted","city":"Pune"}"""));Sync.release(ctx,sent)
+        val row=JSONObject(dao.get("lead-1")!!.json)
+        assertEquals(4,row.getInt("rev"));assertFalse(row.has("pendingSync"))
+        Sync.enqueue(ctx,row.put("city","Hubballi"))
+        assertEquals(4,data(dao.pending().single()).getInt("rev"));assertTrue(dao.pending().single().base.isNotEmpty())
+    }
+
+    @Test fun aFailedSendKeepsBothEditsAsOne()=runBlocking{
+        Sync.enqueue(ctx,edit("stage" to "Contacted"))
+        val sent=requireNotNull(Sync.claim(ctx,dao.pending().single().id))
+        Sync.enqueue(ctx,edit("stage" to "Contacted","city" to "Mysuru"));Sync.release(ctx,sent)
+        val left=dao.pending().single()
+        assertEquals("Contacted",data(left).getString("stage"));assertEquals("Mysuru",data(left).getString("city"));assertEquals(3,data(left).getInt("rev"))
+    }
+
+    @Test fun deletingARecordThatIsBeingCreatedDeletesItOnTheServerToo()=runBlocking{
+        Sync.enqueue(ctx,note("note-1"))
+        val sent=requireNotNull(Sync.claim(ctx,dao.pending().single().id))
+        Sync.enqueueRemove(ctx,JSONObject(dao.get("note-1")!!.json))
+        Sync.delivered(ctx,sent,data(sent),note("note-1").put("rev",1));Sync.release(ctx,sent)
+        val left=dao.pending().single()
+        assertEquals("remove",left.operation);assertEquals(1,JSONObject(left.payload).getInt("rev"));assertNull("it does not come back on the phone",dao.get("note-1"))
     }
 }

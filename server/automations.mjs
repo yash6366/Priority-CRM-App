@@ -1,6 +1,38 @@
 // Server-side workflow automation engine with idempotency, loop prevention, and execution history.
-import { STUDIO_CONFIG_ID, defaultStudioConfig } from "../app/config-studio.mjs";
+import { STUDIO_CONFIG_ID, defaultStudioConfig, pipelineOf } from "../app/config-studio.mjs";
 import { workspaceOf } from "../app/voice-config.mjs";
+
+/** The person a rule names: "me" for the owner, or a member found by id or sign-in e-mail. null when nobody matches. */
+export async function rulePerson(target, { find, stmt }) {
+  if (target === "me") return { id: "me" };
+  if (target.includes("@")) {
+    const mail = target.toLowerCase();
+    if (await stmt("SELECT 1 AS x FROM access WHERE slot='owner' AND lower(email)=?", mail).first()) return { id: "me" };
+    const row = await stmt("SELECT id,data FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=?", mail).first();
+    return row ? { id: row.id, member: { ...JSON.parse(row.data), id: row.id, kind: "member" } } : null;
+  }
+  // Anything can have been typed here. What is not an id names nobody.
+  const member = /^[\w-]{1,120}$/.test(target) ? await find(target) : null;
+  return member?.kind === "member" ? { id: member.id, member } : null;
+}
+/** Checks rules when the owner saves them. A person given by e-mail is stored by id. `before` holds the rules saved so far. */
+export async function checkRules(config, before, db) {
+  const names = pipelineOf(config).names, out = [];
+  for (const rule of config.automations) {
+    const known = (before?.automations || []).some((r) => r.id === rule.id && r.enabled === rule.enabled && r.action === rule.action && r.actionTarget === rule.actionTarget);
+    // A rule that lost its person or stage later must not stop the owner from saving other settings. It logs an error when it runs.
+    if (!rule.enabled || !rule.actionTarget || known) { out.push(rule); continue; }
+    if (rule.action === "set_stage") {
+      if (!names.includes(rule.actionTarget)) return { problem: `Rule “${rule.name}”: there is no stage called “${rule.actionTarget}”. Use one of: ${names.join(", ")}.` };
+      out.push(rule);
+      continue;
+    }
+    const person = await rulePerson(rule.actionTarget, db);
+    if (!person) return { problem: `Rule “${rule.name}”: nobody in the team matches “${rule.actionTarget}”. Use the sign-in e-mail of a team member.` };
+    out.push({ ...rule, actionTarget: person.id });
+  }
+  return { automations: out };
+}
 
 /**
  * Evaluates and executes matching automation rules for a saved record.
@@ -22,8 +54,8 @@ export async function runAutomations({
   const cfg = cfgRow?.kind === "studio_config" ? cfgRow.config : defaultStudioConfig();
   const rules = Array.isArray(cfg.automations) ? cfg.automations : [];
   const notifPrefs = cfg.notifications || {};
+  const pipeline = pipelineOf(cfg);
   const executed = [];
-  const queries = [];
   const createdRecords = [];
 
   // Built-in notification delivery for assignment and stage transitions
@@ -39,7 +71,7 @@ export async function runAutomations({
       read: false,
       created: now,
     };
-    queries.push(insert(nRec));
+    await insert(nRec).run();
     createdRecords.push({ ...nRec, rev: 1 });
   } else if (
     trigger === "stage_changed" &&
@@ -59,7 +91,7 @@ export async function runAutomations({
       read: false,
       created: now,
     };
-    queries.push(insert(nRec));
+    await insert(nRec).run();
     createdRecords.push({ ...nRec, rev: 1 });
   }
 
@@ -67,12 +99,6 @@ export async function runAutomations({
     if (!rule?.enabled || rule.trigger !== trigger) continue;
     if (rule.conditionStage && record.stage !== rule.conditionStage) continue;
     if (rule.conditionService && record.service !== rule.conditionService) continue;
-
-    // A rule aimed at one workspace's employee must not touch another workspace's records.
-    if (rule.actionTarget && rule.actionTarget !== "me" && rule.action !== "set_stage") {
-      const target = await find(rule.actionTarget);
-      if (target?.kind === "member" && workspaceOf(target) !== workspaceOf(record)) continue;
-    }
 
     const rev = record.rev || 1;
     // Overdue is a one-time transition per task, even when another task edit later
@@ -96,10 +122,22 @@ export async function runAutomations({
       ).run();
       if (!res?.meta?.changes) continue;
 
+      let who = "";
+      if (rule.actionTarget && rule.action !== "set_stage") {
+        const person = await rulePerson(rule.actionTarget, { find, stmt });
+        if (!person) throw Error(`Nobody in the team matches “${rule.actionTarget}”. Edit or remove this rule.`);
+        // A rule aimed at one workspace's employee must not touch another workspace's records.
+        if (person.member && workspaceOf(person.member) !== workspaceOf(record)) {
+          await stmt("DELETE FROM automation_runs WHERE id=?", runId).run();
+          continue;
+        }
+        who = person.id;
+      }
+
       // "ai_call" only makes a follow-up marked for the AI. Consent, hours, limits and the owner's switches decide about the call.
       if (["create_task", "ai_call"].includes(rule.action) && (record.kind === "lead" || record.lead)) {
         const leadId = record.kind === "lead" ? record.id : record.lead;
-        const ownerId = rule.actionTarget || record.owner || "me";
+        const ownerId = who || record.owner || "me";
         const due = now + Math.max(1, Number(rule.delayMinutes) || 60) * 60000;
         const tRec = {
           id: "task_" + crypto.randomUUID(),
@@ -114,50 +152,43 @@ export async function runAutomations({
           updated: now,
           ...(record.workspace ? { workspace: record.workspace } : {}),
         };
-        queries.push(insert(tRec));
+        await insert(tRec).run();
         createdRecords.push({ ...tRec, rev: 1 });
         detail = `Created task for ${ownerId}`;
-      } else if (rule.action === "assign_owner" && record.kind === "lead" && rule.actionTarget) {
-        if (record.owner !== rule.actionTarget) {
-          queries.push(
-            update({
-              ...record,
-              owner: rule.actionTarget,
-              updated: now,
-            }),
-          );
-          detail = `Assigned owner to ${rule.actionTarget}`;
+      } else if (rule.action === "assign_owner" && record.kind === "lead" && who) {
+        if (record.owner !== who) {
+          await update({ ...record, owner: who, updated: now }).run();
+          detail = `Assigned owner to ${who}`;
         } else {
           detail = "Owner already matched";
         }
       } else if (rule.action === "set_stage" && record.kind === "lead" && rule.actionTarget) {
+        if (!pipeline.names.includes(rule.actionTarget)) throw Error(`There is no stage called “${rule.actionTarget}”. Edit or remove this rule.`);
         if (record.stage !== rule.actionTarget) {
-          queries.push(
-            update({
-              ...record,
-              stage: rule.actionTarget,
-              updated: now,
-            }),
-          );
+          await update({
+            ...record,
+            stage: rule.actionTarget,
+            wonAt: pipeline.isWon(rule.actionTarget) ? record.wonAt || now : null,
+            stageHistory: [...(record.stageHistory || []).slice(-49), { from: record.stage, to: rule.actionTarget, at: now, by: "automation", byName: "Rule: " + rule.name }],
+            updated: now,
+          }).run();
           detail = `Updated stage to ${rule.actionTarget}`;
         } else {
           detail = "Stage already matched";
         }
       } else if (rule.action === "send_notification") {
-        const recipient = rule.actionTarget || record.owner || "me";
-        queries.push(
-          insert({
-            id: "notif_" + crypto.randomUUID(),
-            kind: "notification",
-            recipient,
-            title: rule.name || "Automation alert",
-            body: rule.actionText || `Rule triggered for ${record.name || record.id} by ${actorEmail}.`,
-            linkKind: record.kind,
-            linkId: record.id,
-            read: false,
-            created: now,
-          }),
-        );
+        const recipient = who || record.owner || "me";
+        await insert({
+          id: "notif_" + crypto.randomUUID(),
+          kind: "notification",
+          recipient,
+          title: rule.name || "Automation alert",
+          body: rule.actionText || `Rule triggered for ${record.name || record.id} by ${actorEmail}.`,
+          linkKind: record.kind,
+          linkId: record.id,
+          read: false,
+          created: now,
+        }).run();
         detail = `Notified ${recipient}`;
       }
 
@@ -181,8 +212,5 @@ export async function runAutomations({
     }
   }
 
-  for (const q of queries) {
-    await q.run();
-  }
   return { executed, createdRecords };
 }

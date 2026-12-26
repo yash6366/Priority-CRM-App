@@ -166,6 +166,10 @@ export async function hear(s, text, now, { passages = [], llm = null } = {}) {
     }
     return say(s, found[0].body.replace(/^\s*(q|question)\s*[:.].*\n+/i, "").replace(/^\s*(a|answer)\s*[:.]\s*/i, "") + " " + line(s, "more"), now, source);
   }
+  if (offerDemand(said, all, s)) {
+    s.unanswered.push(said.slice(0, 300));
+    return say(s, line(s, "unsure") + " " + line(s, "more"), now);
+  }
   // A real question without a source is never guessed. Early on, a plain "yes, tell me" is not a question.
   if (isQuestion && !(s.step < 0 && s.keen) && terms(said).length > 1) {
     s.unanswered.push(said.slice(0, 300));
@@ -281,6 +285,30 @@ export const priceUnknown = (text, found) => {
   const vague = /ಎಷ್ಟು (ಆಗ|ಚಾರ್ಜ್)/.test(said) && !/ದಿನ|ಸಮಯ|ಟೈಮ್|ಗಂಟೆ|ವಾರ/.test(said);
   return !/how much (time|longer)|how many/i.test(said) && ((asks && money.test(said)) || vague) && !found.some((f) => amount.test(f.body));
 };
+/* ---- discounts, guarantees and things for free ---- */
+const concessions = [/discount|ಡಿಸ್ಕೌಂಟ್|ಡಿಸ್ಕೌಂಟ|ರಿಯಾಯಿತಿ|डिस्काउंट|छूट|\b\d+ ?(%|percent) off\b/i, /guarantee|ಗ್ಯಾರಂಟಿ|ಗ್ಯಾರೆಂಟಿ|ಖಾತರಿ|गारंटी/i, /refund|money back|ರಿಫಂಡ್|रिफंड/i, /\bfree (of cost|of charge|website|trial|ads?|month|service|demo)|\bfor free\b|ಫ್ರೀ ?(ಆಗಿ|ಯಾಗಿ|ಕೊಡ|ಮಾಡಿ)|ಉಚಿತ|मुफ्त|फ्री में/i, /\b(any|special|an|some|best) offers?\b|ಆಫರ್|ऑफर/i];
+const lessMoney = /\b(reduce|lower|less)\b|ಕಡಿಮೆ ಮಾಡ|ಕಮ್ಮಿ ಮಾಡ|कम कर/i;
+const demands = /\?|\b(confirm|give|promise|agree|say|tell|want|need|do you|can you|will you|is there|are there)\b|ಕನ್ಫರ್ಮ್|ಕನ್ಫರಂ|confirm|ಖಚಿತ|ಕೊಡ|ಕೊಟ್ಟ|ಮಾಡಿ|ಹೇಳಿ|ಸಿಗ|ಇದೆಯಾ|ಇದ್ಯಾ|ಬೇಕು|ಇರುತ್ತಾ|कन्फर्म|पक्का|दो(गे|गी)?(?![\p{L}\p{M}])|दीजिए|दे द|मिलेग|है क्या|चाहिए|बोल/iu;
+/** "We run a discount offer, we need ads for it": their own offer to their own customers. */
+const theirs = /\b(my|our) (shop|store|customers?|business|offer|discount|sale)|(ನಮ್ಮ|ನನ್ನ) (ಅಂಗಡಿ|ಶಾಪ್|ಕಸ್ಟಮರ್|ಗ್ರಾಹಕ|ಸ್ಟೋರ್|ಆಫರ್|ಡಿಸ್ಕೌಂಟ್)|(हमारी|हमारे|मेरी|मेरे) (दुकान|ग्राहक|ऑफर)/i;
+const insists = /confirm|ಕನ್ಫರ್ಮ್|ಕನ್ಫರಂ|ಖಚಿತ|promise|ಪ್ರಾಮಿಸ್|\b(yes or no|just say yes|say yes|right\?|agreed\?|so yes)|ಹೌದು ಅನ್ನಿ|ಹೌದು ಅಂತ|ಹೌದಾ|ಅಲ್ವಾ|ಓಕೆನಾ|ಒಪ್ಕೊ|ಒಪ್ಪಿ|कन्फर्म|पक्का|हाँ बोल|हां बोल/i;
+/**
+ * Whether the customer asks for a discount, a guarantee, a refund or something free that no passage of the business
+ * states, or presses for a yes right after asking. `found` holds the passages chosen for this sentence.
+ */
+export function offerDemand(text, found, s = {}) {
+  const said = plain(text), heard = (s.turns || []).filter((t) => t.who === "customer").length, pressed = s.demand && heard - s.demand <= 2 && insists.test(said);
+  const kinds = concessions.filter((r) => r.test(said)), less = lessMoney.test(said) && (money.test(said) || amount.test(said));
+  const now = (kinds.length > 0 || less) && demands.test(said) && !theirs.test(said) && !/ಬೇಡ|\b(don'?t|do not) (want|need)\b|नहीं चाहिए/i.test(said);
+  if (!now && !pressed) return false;
+  s.demand = heard;
+  // What the business itself wrote may be told, but never with another figure than it wrote.
+  const all = found.map((f) => plain(f.body)).join(" "), figures = [...digitsIn(said), ...amountsIn(said)], known = [...digitsIn(all), ...amountsIn(all)];
+  return !(now && !less && kinds.every((r) => r.test(all)) && figures.every((n) => known.includes(n)));
+}
+const agrees = /^\s*(yes|sure|certainly|of course|definitely|absolutely|okay|ok|done|agreed|ಖಂಡಿತ|ಹೌದು|ಸರಿ|ಆಯ್ತು|ಓಕೆ|ಶ್ಯೂರ್|ಡನ್|ಒಪ್ಪಿಗೆ|जी|हाँ|हां|ज़रूर|जरूर|बिल्कुल|ठीक है)(?![\p{L}\p{M}])/iu;
+/** A bare "certainly" to such a demand would be a promise. It is replaced while that is what the customer last asked. */
+export const agreesToOffer = (reply, s) => !!s.demand && s.demand === s.turns.filter((t) => t.who === "customer").length && agrees.test(plain(reply)) && !concessions.some((r) => r.test(plain(reply)));
 /** An appointment or callback the customer asked for but never gave a clear time for, as an action for the team. */
 export function unfinished(s) {
   const p = s.pending;
@@ -358,14 +386,15 @@ export function result(s) {
   const saved = s.requirements || {};
   for (const q of s.config.questions) {
     const v = saved[q.field] || { timing: saved.timeline, budget: saved.budget }[q.key];
-    if (v && !s.answers[q.key]) s.answers[q.key] = v;
+    // A detail that still needs a person's eye is stored with its evidence, not as the answer.
+    if (v && !s.answers[q.key] && !s.facts?.[q.field]?.reason) s.answers[q.key] = v;
   }
   const answers = s.config.questions.filter((q) => s.answers[q.key]).map((q) => ({ question: questionText(s, q), answer: s.answers[q.key], field: q.field || "" }));
   const outcome = s.outcome || (s.reminder?.coming ? "attending" : "") || (s.turns.some((t) => t.who === "customer") ? "incomplete" : "no_answer");
   const fields = {};
   if (tool(s, "update_lead")) for (const a of answers) if (a.field && s.config.fields.includes(a.field)) fields[a.field] = a.answer.slice(0, 120);
   // Needs the agent was allowed to save count even when none of its own questions asked for them.
-  if (tool(s, "save_requirements")) for (const k of ["service", "city", "company"]) if (saved[k] && s.config.fields.includes(k)) fields[k] ||= String(saved[k]).slice(0, 120);
+  if (tool(s, "save_requirements")) for (const k of ["service", "city", "company"]) if (saved[k] && !s.facts?.[k]?.reason && s.config.fields.includes(k)) fields[k] ||= String(saved[k]).slice(0, 120);
   return {
     outcome, language: s.lang, turns: s.turns, score: score(s), fields, slot: s.slot, facts: s.facts || {}, refused: s.refused || {},
     summary: {

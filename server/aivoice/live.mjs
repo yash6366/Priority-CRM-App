@@ -10,7 +10,7 @@ import { session } from "./calls.mjs";
 import { forEngine } from "./ai.mjs";
 import { chooser, finder, offered, runTool } from "./tools.mjs";
 import { embedQuery } from "./vectors.mjs";
-import { examine, refresh, remember } from "./evidence.mjs";
+import { examine, refresh, remember, servicesOf } from "./evidence.mjs";
 import { meaning } from "./confirm.mjs";
 import { vocabularyFor } from "../../app/voice-vocabulary.mjs";
 import * as engine from "./engine.mjs";
@@ -125,7 +125,7 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
       const found = await extractNeeds(talk, ready.llm);
       // The service gives no token count here. Counting characters errs on the high side.
       extra += found?.characters || 0;
-      const checked = examine(found?.values || {}, talk.turns);
+      const checked = examine(found?.values || {}, talk.turns, servicesOf(talk));
       talk.refused = { ...talk.refused, ...checked.refused };
       for (const [k, f] of Object.entries(checked.facts)) if (k !== "budget" || !values.budget) values[k] = f.value;
     } catch (e) {
@@ -145,7 +145,7 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
     reading = extractNeeds(talk, ready.llm).then((found) => {
       if (!found) return;
       extra += found.characters;
-      remember(talk, examine(found.values, talk.turns).facts);
+      remember(talk, examine(found.values, talk.turns, servicesOf(talk)).facts);
       refresh(talk);
     }).catch(() => {}).finally(() => (reading = null));
   };
@@ -199,7 +199,9 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
       const picked = await find(meant, [...known.map((body) => ({ title: "Known about the customer", body, said: true })), ...told.filter((x) => x.length > 12 && !old.has(x)).map((body) => ({ title: "The customer said earlier", body, said: true }))]);
       // What the customer said is never a source for what the business offers or charges.
       const found = picked.filter((f) => !f.said);
-      if (engine.priceUnknown(text, found)) {
+      // A discount, a guarantee or something free is never agreed to by a model, only passed to the team.
+      const demand = engine.offerDemand(text, found, talk);
+      if (demand || engine.priceUnknown(text, found)) {
         const say = engine.line(talk, "unsure") + " " + engine.line(talk, "more");
         talk.unanswered.push(text.slice(0, 300));
         facts.push(say);
@@ -227,7 +229,7 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
         const p = talk.pending;
         return { ok: false, say: p.read ? p.ask : engine.line(talk, p.hour && !p.day ? "dayAsk" : p.day && !p.hour ? "timeAsk" : p.kind === "book" ? "bookAsk" : "callback") };
       }
-      if (engine.claimsConfirmed(text)) {
+      if (engine.claimsConfirmed(text) || engine.agreesToOffer(text, talk)) {
         emit({ type: "guard", text });
         return { ok: false, say: engine.line(talk, talk.outcome === "appointment" ? "book" : "unsure") };
       }

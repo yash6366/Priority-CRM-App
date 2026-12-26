@@ -9,14 +9,6 @@ export const services = [
   "Branding",
   "General enquiry",
 ];
-export const stages = [
-  "New",
-  "Contacted",
-  "Qualified",
-  "Proposal",
-  "Won",
-  "Lost",
-];
 export const colors = ["#10af85", "#ef6097", "#4385ef", "#a8b2c5"];
 export const day = 86400000;
 export const uid = () => crypto.randomUUID();
@@ -26,13 +18,13 @@ export const fresh = (kind, values = {}) => ({
   created: Date.now(),
   ...values,
 });
-export const newLead = () =>
+export const newLead = (stage) =>
   fresh("lead", {
     name: "",
     phone: "",
     channel: "WhatsApp",
     service: "General enquiry",
-    stage: "New",
+    stage,
     owner: "me",
     company: "",
     city: "",
@@ -66,7 +58,7 @@ export const digits = (p) =>
   String(p || "")
     .replace(/\D/g, "")
     .replace(/^(\d{10})$/, "91$1");
-export function readCSV(text) {
+export function readCSV(text, stage) {
   const rows = [];
   let row = [],
     v = "",
@@ -127,7 +119,7 @@ export function readCSV(text) {
           "Check the enquiry date. Use DD/MM/YYYY or YYYY-MM-DD, up to today.",
         );
       return {
-        ...newLead(),
+        ...newLead(stage),
         created,
         name: val("name", "fullname") || phone,
         phone,

@@ -36,7 +36,6 @@ import {
 } from "lucide-react";
 import {
   day,
-  stages,
   channels,
   fmt,
   date,
@@ -90,6 +89,7 @@ export function Leads({ board }) {
     messages,
     calls,
     now,
+    pipeline,
   } = useCRM();
   const [q, Q] = useState(""),
     [ch, C] = useState(opts.channel || "All"),
@@ -109,12 +109,12 @@ export function Leads({ board }) {
   const applies = (l) => {
     const last = messages[l.id]?.[0];
     if (status === "All") return true;
-    if (l.permission === "Opted out" || ["Won", "Lost"].includes(l.stage))
+    if (l.permission === "Opted out" || !pipeline.isOpen(l.stage))
       return false;
     if (status === "Needs reply") return last?.dir === "in";
     if (status === "Awaiting reply") return last?.dir === "out";
     if (status === "Untouched")
-      return !last && !called.has(l.id) && l.stage === "New";
+      return !last && !called.has(l.id) && l.stage === pipeline.first;
     const age =
       today -
       Math.floor(
@@ -132,10 +132,10 @@ export function Leads({ board }) {
       match(l, q) &&
       (!period || l.created >= today - (days - 1) * day) &&
       (ch === "All" || ch === l.channel) &&
-      (stage === "All" || stage === l.stage) &&
+      (stage === "All" || stage === l.stage || (stage === "outcome:won" && pipeline.isWon(l.stage))) &&
       (owner === "All" || owner === l.owner) &&
       (svc === "All" || svc === l.service) &&
-      (!onlyOpen || !["Won", "Lost"].includes(l.stage)),
+      (!onlyOpen || pipeline.isOpen(l.stage)),
   );
   const [limit, setLimit] = useState(40);
   const reset = () => {
@@ -211,7 +211,13 @@ export function Leads({ board }) {
             label="Stage"
             value={stage}
             onChange={S}
-            options={filters(stages, "All stages")}
+            options={filters(
+              [
+                ...(stage === "outcome:won" ? [{ value: "outcome:won", label: "All won leads" }] : []),
+                ...pipeline.columns(leads),
+              ],
+              "All stages",
+            )}
           />
         )}
         <Select
@@ -262,8 +268,9 @@ export function Leads({ board }) {
       </div>
       {board ? (
         <div className="board">
-          {stages
-            .filter((s) => !onlyOpen || !["Won", "Lost"].includes(s))
+          {pipeline
+            .columns(leads)
+            .filter((s) => !onlyOpen || pipeline.isOpen(s))
             .map((s) => {
               const cards = list.filter((l) => l.stage === s);
               return (
@@ -315,7 +322,7 @@ export function Leads({ board }) {
                           onChange={(v) =>
                             save({ ...l, stage: v }, "Moved to " + v)
                           }
-                          options={stages}
+                          options={pipeline.columns(leads)}
                         />
                       </div>
                     </div>

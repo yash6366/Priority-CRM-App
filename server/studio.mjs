@@ -9,6 +9,7 @@ import {
   STUDIO_CONFIG_ID,
   normalizeStudioConfig,
 } from "../app/config-studio.mjs";
+import { checkRules } from "./automations.mjs";
 import { MAIN_WORKSPACE, workspaceOf } from "../app/voice-config.mjs";
 const valid = (fn, ...args) => {
   try {
@@ -27,6 +28,7 @@ export async function studio({
   audit,
   now,
   gate,
+  stmt,
 }) {
   const r = x.data;
   check(
@@ -65,6 +67,9 @@ export async function studio({
     row.config = valid(businessProfile, r.config);
   } else if (r.kind === "studio_config") {
     row.config = normalizeStudioConfig(r.config);
+    const { problem, automations } = await checkRules(row.config, old?.config, { find, stmt });
+    check(!problem, problem);
+    row.config.automations = automations;
   } else if (design) {
     check(
       !old || r.kind === "blueprint",

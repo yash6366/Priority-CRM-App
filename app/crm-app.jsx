@@ -45,7 +45,7 @@ import {
   uid,
   fresh,
 } from "./crm-utils.mjs";
-import { normalizeStudioConfig } from "./config-studio.mjs";
+import { normalizeStudioConfig, pipelineOf } from "./config-studio.mjs";
 import Dashboard from "./components/dashboard";
 import {
   Leads,
@@ -153,6 +153,7 @@ export default function App({ signedIn, externalEnabled }) {
     () => normalizeStudioConfig(studioRecord?.config),
     [studioRecord],
   );
+  const pipeline = useMemo(() => pipelineOf(studioConfig), [studioConfig]);
   const notifications = useMemo(
     () => data.filter((r) => r.kind === "notification").sort((a, b) => b.created - a.created),
     [data],
@@ -531,6 +532,7 @@ export default function App({ signedIn, externalEnabled }) {
     profile,
     studioRecord,
     studioConfig,
+    pipeline,
     notifications,
     theme,
     toggleTheme: () => {

@@ -7,7 +7,7 @@ import {
   Plus,
   CalendarDays,
 } from "lucide-react";
-import { channels, stages } from "../crm-utils.mjs";
+import { channels } from "../crm-utils.mjs";
 export const Context = createContext(null);
 export const useCRM = () => useContext(Context);
 export function Brand({ name, size = 20 }) {
@@ -76,7 +76,8 @@ export function Avatar({ name = "", channel, big = false }) {
   );
 }
 export function Stage({ value }) {
-  return <span className={"stage s" + stages.indexOf(value)}>{value}</span>;
+  const { pipeline } = useCRM();
+  return <span className={"stage s" + pipeline.tone(value)}>{value}</span>;
 }
 export function Select({
   value,

@@ -21395,6 +21395,27 @@ var DEFAULT_PIPELINE_STAGES = [
   { id: "won", name: "Won", color: "#057861", order: 5, requiredFields: [], allowedRoles: [] },
   { id: "lost", name: "Lost", color: "#6b7280", order: 6, requiredFields: [], allowedRoles: [] }
 ];
+var STAGE_OUTCOMES = ["open", "won", "lost"];
+var wonName = /^(closed )?(won|enrolled|booked|completed|handed over|delivered|converted|sold)$/i;
+var lostName = /\blost\b|^(dropped|cancell?ed|rejected|not interested)$/i;
+var stageOutcome = (s) => STAGE_OUTCOMES.includes(s?.outcome) ? s.outcome : wonName.test(s?.name) ? "won" : lostName.test(s?.name) ? "lost" : s?.id === "won" ? "won" : s?.id === "lost" ? "lost" : "open";
+function pipelineOf(studioConfig) {
+  const saved = studioConfig?.pipelines?.[0]?.stages, stages = saved?.length ? saved : DEFAULT_PIPELINE_STAGES, names = stages.map((s) => s.name);
+  const ends = new Map(stages.map((s) => [s.name, stageOutcome(s)]));
+  const outcome = (name) => ends.get(name) || stageOutcome({ name }), at2 = stages.findIndex((s) => s.id === "qualified" || s.name === "Qualified"), from = at2 < 0 ? 2 : at2;
+  return {
+    names,
+    first: names[0],
+    outcome,
+    isWon: (name) => outcome(name) === "won",
+    isOpen: (name) => outcome(name) === "open",
+    isQualified: (name) => outcome(name) === "won" || outcome(name) === "open" && names.indexOf(name) >= from,
+    /** The configured stages, and after them any stage that some lead still has but the settings no longer list. */
+    columns: (leads) => [.../* @__PURE__ */ new Set([...names, ...leads.map((l) => l.stage)])],
+    /** Colour class: won and lost keep theirs, the others follow their order. */
+    tone: (name) => outcome(name) === "won" ? 4 : outcome(name) === "lost" ? 5 : names.includes(name) ? Math.min(3, names.indexOf(name)) : 5
+  };
+}
 var fullModFlags = () => ({ create: true, read: true, edit: true, delete: true, export: true });
 var fullCallFlags = () => ({ ...fullModFlags(), listen: true, transcript: true, aiReview: true, download: true });
 var allowModFlags = (...allowed2) => ({
@@ -21430,6 +21451,26 @@ var defaultRoleModules = (scopeOrRole = "Sales") => {
     workflows: allowModFlags("create", "read", "edit")
   };
 };
+var ACCESS_MODULES = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
+var ACCESS_ACTIONS = ["create", "read", "edit", "delete", "export"];
+var CALL_REVIEW_ACTIONS = ["listen", "transcript", "aiReview", "download"];
+var noFlags = (m) => Object.fromEntries([...ACCESS_ACTIONS, ...m === "calls" ? CALL_REVIEW_ACTIONS : []].map((a) => [a, false]));
+function roleAccess(role, studioConfig = null) {
+  const set2 = role !== "Owner" && Array.isArray(studioConfig?.roles) ? studioConfig.roles.find((r) => r.name === role) : null;
+  const base2 = defaultRoleModules(role === "Owner" || role === "all" ? "" : role);
+  return {
+    scope: set2?.scope || (["Manager", "Business Owner"].includes(role) ? "all" : "own"),
+    team: "",
+    modules: Object.fromEntries(ACCESS_MODULES.map((m) => [m, { ...noFlags(m), ...set2?.modules?.[m] || base2[m] }]))
+  };
+}
+function memberAccess(member, studioConfig = null) {
+  const role = roleAccess(member?.role, studioConfig), own2 = member?.access;
+  if (!own2) return role;
+  const modules2 = Object.fromEntries(ACCESS_MODULES.map((m) => [m, own2.modules?.[m] ? { ...noFlags(m), ...own2.modules[m] } : { ...role.modules[m] }]));
+  if (!own2.modules?.calls) for (const a of CALL_REVIEW_ACTIONS) modules2.calls[a] = false;
+  return { scope: own2.scope || role.scope, team: own2.team || "", modules: modules2 };
+}
 var SYSTEM_ROLES = [
   ["role_owner", "Owner", "all"],
   ["role_manager", "Manager", "all"],
@@ -21610,6 +21651,7 @@ function normalizeStudioConfig(raw) {
       id: cleanStr(s.id, 40) || `stage_${si + 1}`,
       name: cleanStr(s.name, 40) || `Stage ${si + 1}`,
       color: safeColor(s.color, "#057861"),
+      outcome: stageOutcome(s),
       order: Number.isFinite(Number(s.order)) ? Number(s.order) : si + 1,
       requiredFields: Array.isArray(s.requiredFields) ? s.requiredFields.map((x) => cleanStr(x, 48)).filter(Boolean) : [],
       allowedRoles: Array.isArray(s.allowedRoles) ? s.allowedRoles.map((x) => cleanStr(x, 40)).filter(Boolean) : []
@@ -21755,6 +21797,194 @@ function validateCustomFields(customValues = {}, fieldDefs = []) {
   return out;
 }
 
+// server/automations.mjs
+async function rulePerson(target, { find, stmt }) {
+  if (target === "me") return { id: "me" };
+  if (target.includes("@")) {
+    const mail = target.toLowerCase();
+    if (await stmt("SELECT 1 AS x FROM access WHERE slot='owner' AND lower(email)=?", mail).first()) return { id: "me" };
+    const row2 = await stmt("SELECT id,data FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=?", mail).first();
+    return row2 ? { id: row2.id, member: { ...JSON.parse(row2.data), id: row2.id, kind: "member" } } : null;
+  }
+  const member = /^[\w-]{1,120}$/.test(target) ? await find(target) : null;
+  return member?.kind === "member" ? { id: member.id, member } : null;
+}
+async function checkRules(config2, before, db) {
+  const names = pipelineOf(config2).names, out = [];
+  for (const rule of config2.automations) {
+    const known = (before?.automations || []).some((r) => r.id === rule.id && r.enabled === rule.enabled && r.action === rule.action && r.actionTarget === rule.actionTarget);
+    if (!rule.enabled || !rule.actionTarget || known) {
+      out.push(rule);
+      continue;
+    }
+    if (rule.action === "set_stage") {
+      if (!names.includes(rule.actionTarget)) return { problem: `Rule \u201C${rule.name}\u201D: there is no stage called \u201C${rule.actionTarget}\u201D. Use one of: ${names.join(", ")}.` };
+      out.push(rule);
+      continue;
+    }
+    const person = await rulePerson(rule.actionTarget, db);
+    if (!person) return { problem: `Rule \u201C${rule.name}\u201D: nobody in the team matches \u201C${rule.actionTarget}\u201D. Use the sign-in e-mail of a team member.` };
+    out.push({ ...rule, actionTarget: person.id });
+  }
+  return { automations: out };
+}
+async function runAutomations({
+  trigger: trigger2,
+  record: record2,
+  previous,
+  actorEmail,
+  now,
+  find,
+  insert,
+  update,
+  stmt
+}) {
+  if (!record2 || !trigger2) return [];
+  const cfgRow = await find(STUDIO_CONFIG_ID);
+  const cfg = cfgRow?.kind === "studio_config" ? cfgRow.config : defaultStudioConfig();
+  const rules = Array.isArray(cfg.automations) ? cfg.automations : [];
+  const notifPrefs = cfg.notifications || {};
+  const pipeline = pipelineOf(cfg);
+  const executed = [];
+  const createdRecords = [];
+  if (trigger2 === "lead_created" && notifPrefs.leadAssigned && record2.owner && record2.owner !== "me") {
+    const nRec = {
+      id: "notif_" + crypto.randomUUID(),
+      kind: "notification",
+      recipient: record2.owner,
+      title: "New lead assigned",
+      body: `${record2.name} (${record2.service}) was assigned to you.`,
+      linkKind: "lead",
+      linkId: record2.id,
+      read: false,
+      created: now
+    };
+    await insert(nRec).run();
+    createdRecords.push({ ...nRec, rev: 1 });
+  } else if (trigger2 === "stage_changed" && notifPrefs.stageChanged && record2.owner && record2.owner !== "me" && previous?.stage !== record2.stage) {
+    const nRec = {
+      id: "notif_" + crypto.randomUUID(),
+      kind: "notification",
+      recipient: record2.owner,
+      title: "Lead stage updated",
+      body: `${record2.name} moved from ${previous?.stage || "New"} to ${record2.stage}.`,
+      linkKind: "lead",
+      linkId: record2.id,
+      read: false,
+      created: now
+    };
+    await insert(nRec).run();
+    createdRecords.push({ ...nRec, rev: 1 });
+  }
+  for (const rule of rules) {
+    if (!rule?.enabled || rule.trigger !== trigger2) continue;
+    if (rule.conditionStage && record2.stage !== rule.conditionStage) continue;
+    if (rule.conditionService && record2.service !== rule.conditionService) continue;
+    const rev = record2.rev || 1;
+    const dedupeKey = `${rule.id}:${record2.id}:${trigger2}:${trigger2 === "task_overdue" ? "once" : rev}`;
+    const runId = "run_" + crypto.randomUUID();
+    let detail = "";
+    let status = "ok";
+    try {
+      const res = await stmt(
+        "INSERT OR IGNORE INTO automation_runs(id,rule_id,record_id,dedupe_key,status,detail,executed_at) VALUES(?,?,?,?,?,?,?)",
+        runId,
+        rule.id,
+        record2.id,
+        dedupeKey,
+        "running",
+        "",
+        now
+      ).run();
+      if (!res?.meta?.changes) continue;
+      let who = "";
+      if (rule.actionTarget && rule.action !== "set_stage") {
+        const person = await rulePerson(rule.actionTarget, { find, stmt });
+        if (!person) throw Error(`Nobody in the team matches \u201C${rule.actionTarget}\u201D. Edit or remove this rule.`);
+        if (person.member && workspaceOf(person.member) !== workspaceOf(record2)) {
+          await stmt("DELETE FROM automation_runs WHERE id=?", runId).run();
+          continue;
+        }
+        who = person.id;
+      }
+      if (["create_task", "ai_call"].includes(rule.action) && (record2.kind === "lead" || record2.lead)) {
+        const leadId = record2.kind === "lead" ? record2.id : record2.lead;
+        const ownerId = who || record2.owner || "me";
+        const due = now + Math.max(1, Number(rule.delayMinutes) || 60) * 6e4;
+        const tRec = {
+          id: "task_" + crypto.randomUUID(),
+          kind: "task",
+          title: rule.actionText || `${rule.action === "ai_call" ? "AI call" : "Follow up"}: ${record2.name || "Lead"}`,
+          ...rule.action === "ai_call" ? { aiCall: true } : {},
+          due,
+          done: false,
+          lead: leadId,
+          owner: ownerId,
+          created: now,
+          updated: now,
+          ...record2.workspace ? { workspace: record2.workspace } : {}
+        };
+        await insert(tRec).run();
+        createdRecords.push({ ...tRec, rev: 1 });
+        detail = `Created task for ${ownerId}`;
+      } else if (rule.action === "assign_owner" && record2.kind === "lead" && who) {
+        if (record2.owner !== who) {
+          await update({ ...record2, owner: who, updated: now }).run();
+          detail = `Assigned owner to ${who}`;
+        } else {
+          detail = "Owner already matched";
+        }
+      } else if (rule.action === "set_stage" && record2.kind === "lead" && rule.actionTarget) {
+        if (!pipeline.names.includes(rule.actionTarget)) throw Error(`There is no stage called \u201C${rule.actionTarget}\u201D. Edit or remove this rule.`);
+        if (record2.stage !== rule.actionTarget) {
+          await update({
+            ...record2,
+            stage: rule.actionTarget,
+            wonAt: pipeline.isWon(rule.actionTarget) ? record2.wonAt || now : null,
+            stageHistory: [...(record2.stageHistory || []).slice(-49), { from: record2.stage, to: rule.actionTarget, at: now, by: "automation", byName: "Rule: " + rule.name }],
+            updated: now
+          }).run();
+          detail = `Updated stage to ${rule.actionTarget}`;
+        } else {
+          detail = "Stage already matched";
+        }
+      } else if (rule.action === "send_notification") {
+        const recipient = who || record2.owner || "me";
+        await insert({
+          id: "notif_" + crypto.randomUUID(),
+          kind: "notification",
+          recipient,
+          title: rule.name || "Automation alert",
+          body: rule.actionText || `Rule triggered for ${record2.name || record2.id} by ${actorEmail}.`,
+          linkKind: record2.kind,
+          linkId: record2.id,
+          read: false,
+          created: now
+        }).run();
+        detail = `Notified ${recipient}`;
+      }
+      await stmt(
+        "UPDATE automation_runs SET status=?, detail=? WHERE id=?",
+        status,
+        detail,
+        runId
+      ).run();
+      executed.push({ id: runId, ruleId: rule.id, status, detail });
+    } catch (err) {
+      status = "error";
+      detail = String(err?.message || "Automation error").slice(0, 200);
+      await stmt(
+        "UPDATE automation_runs SET status=?, detail=? WHERE id=?",
+        status,
+        detail,
+        runId
+      ).run();
+      executed.push({ id: runId, ruleId: rule.id, status, detail });
+    }
+  }
+  return { executed, createdRecords };
+}
+
 // server/studio.mjs
 var valid = (fn, ...args) => {
   try {
@@ -21772,7 +22002,8 @@ async function studio({
   update,
   audit,
   now,
-  gate
+  gate,
+  stmt
 }) {
   const r = x.data;
   check2(
@@ -21811,6 +22042,9 @@ async function studio({
     row2.config = valid(businessProfile, r.config);
   } else if (r.kind === "studio_config") {
     row2.config = normalizeStudioConfig(r.config);
+    const { problem, automations } = await checkRules(row2.config, old?.config, { find, stmt });
+    check2(!problem, problem);
+    row2.config.automations = automations;
   } else if (design) {
     check2(
       !old || r.kind === "blueprint",
@@ -22152,168 +22386,6 @@ async function voice({
   return save({ ...d, brief, reviewed: false }, "Generated call brief", [done]);
 }
 
-// server/automations.mjs
-async function runAutomations({
-  trigger: trigger2,
-  record: record2,
-  previous,
-  actorEmail,
-  now,
-  find,
-  insert,
-  update,
-  stmt
-}) {
-  if (!record2 || !trigger2) return [];
-  const cfgRow = await find(STUDIO_CONFIG_ID);
-  const cfg = cfgRow?.kind === "studio_config" ? cfgRow.config : defaultStudioConfig();
-  const rules = Array.isArray(cfg.automations) ? cfg.automations : [];
-  const notifPrefs = cfg.notifications || {};
-  const executed = [];
-  const queries = [];
-  const createdRecords = [];
-  if (trigger2 === "lead_created" && notifPrefs.leadAssigned && record2.owner && record2.owner !== "me") {
-    const nRec = {
-      id: "notif_" + crypto.randomUUID(),
-      kind: "notification",
-      recipient: record2.owner,
-      title: "New lead assigned",
-      body: `${record2.name} (${record2.service}) was assigned to you.`,
-      linkKind: "lead",
-      linkId: record2.id,
-      read: false,
-      created: now
-    };
-    queries.push(insert(nRec));
-    createdRecords.push({ ...nRec, rev: 1 });
-  } else if (trigger2 === "stage_changed" && notifPrefs.stageChanged && record2.owner && record2.owner !== "me" && previous?.stage !== record2.stage) {
-    const nRec = {
-      id: "notif_" + crypto.randomUUID(),
-      kind: "notification",
-      recipient: record2.owner,
-      title: "Lead stage updated",
-      body: `${record2.name} moved from ${previous?.stage || "New"} to ${record2.stage}.`,
-      linkKind: "lead",
-      linkId: record2.id,
-      read: false,
-      created: now
-    };
-    queries.push(insert(nRec));
-    createdRecords.push({ ...nRec, rev: 1 });
-  }
-  for (const rule of rules) {
-    if (!rule?.enabled || rule.trigger !== trigger2) continue;
-    if (rule.conditionStage && record2.stage !== rule.conditionStage) continue;
-    if (rule.conditionService && record2.service !== rule.conditionService) continue;
-    if (rule.actionTarget && rule.actionTarget !== "me" && rule.action !== "set_stage") {
-      const target = await find(rule.actionTarget);
-      if (target?.kind === "member" && workspaceOf(target) !== workspaceOf(record2)) continue;
-    }
-    const rev = record2.rev || 1;
-    const dedupeKey = `${rule.id}:${record2.id}:${trigger2}:${trigger2 === "task_overdue" ? "once" : rev}`;
-    const runId = "run_" + crypto.randomUUID();
-    let detail = "";
-    let status = "ok";
-    try {
-      const res = await stmt(
-        "INSERT OR IGNORE INTO automation_runs(id,rule_id,record_id,dedupe_key,status,detail,executed_at) VALUES(?,?,?,?,?,?,?)",
-        runId,
-        rule.id,
-        record2.id,
-        dedupeKey,
-        "running",
-        "",
-        now
-      ).run();
-      if (!res?.meta?.changes) continue;
-      if (["create_task", "ai_call"].includes(rule.action) && (record2.kind === "lead" || record2.lead)) {
-        const leadId = record2.kind === "lead" ? record2.id : record2.lead;
-        const ownerId = rule.actionTarget || record2.owner || "me";
-        const due = now + Math.max(1, Number(rule.delayMinutes) || 60) * 6e4;
-        const tRec = {
-          id: "task_" + crypto.randomUUID(),
-          kind: "task",
-          title: rule.actionText || `${rule.action === "ai_call" ? "AI call" : "Follow up"}: ${record2.name || "Lead"}`,
-          ...rule.action === "ai_call" ? { aiCall: true } : {},
-          due,
-          done: false,
-          lead: leadId,
-          owner: ownerId,
-          created: now,
-          updated: now,
-          ...record2.workspace ? { workspace: record2.workspace } : {}
-        };
-        queries.push(insert(tRec));
-        createdRecords.push({ ...tRec, rev: 1 });
-        detail = `Created task for ${ownerId}`;
-      } else if (rule.action === "assign_owner" && record2.kind === "lead" && rule.actionTarget) {
-        if (record2.owner !== rule.actionTarget) {
-          queries.push(
-            update({
-              ...record2,
-              owner: rule.actionTarget,
-              updated: now
-            })
-          );
-          detail = `Assigned owner to ${rule.actionTarget}`;
-        } else {
-          detail = "Owner already matched";
-        }
-      } else if (rule.action === "set_stage" && record2.kind === "lead" && rule.actionTarget) {
-        if (record2.stage !== rule.actionTarget) {
-          queries.push(
-            update({
-              ...record2,
-              stage: rule.actionTarget,
-              updated: now
-            })
-          );
-          detail = `Updated stage to ${rule.actionTarget}`;
-        } else {
-          detail = "Stage already matched";
-        }
-      } else if (rule.action === "send_notification") {
-        const recipient = rule.actionTarget || record2.owner || "me";
-        queries.push(
-          insert({
-            id: "notif_" + crypto.randomUUID(),
-            kind: "notification",
-            recipient,
-            title: rule.name || "Automation alert",
-            body: rule.actionText || `Rule triggered for ${record2.name || record2.id} by ${actorEmail}.`,
-            linkKind: record2.kind,
-            linkId: record2.id,
-            read: false,
-            created: now
-          })
-        );
-        detail = `Notified ${recipient}`;
-      }
-      await stmt(
-        "UPDATE automation_runs SET status=?, detail=? WHERE id=?",
-        status,
-        detail,
-        runId
-      ).run();
-      executed.push({ id: runId, ruleId: rule.id, status, detail });
-    } catch (err) {
-      status = "error";
-      detail = String(err?.message || "Automation error").slice(0, 200);
-      await stmt(
-        "UPDATE automation_runs SET status=?, detail=? WHERE id=?",
-        status,
-        detail,
-        runId
-      ).run();
-      executed.push({ id: runId, ruleId: rule.id, status, detail });
-    }
-  }
-  for (const q of queries) {
-    await q.run();
-  }
-  return { executed, createdRecords };
-}
-
 // server/ai-features.mjs
 var summarySchema = external_exports.object({
   requirements: external_exports.string().trim().max(1200),
@@ -22361,7 +22433,8 @@ function tryJson(text2) {
     return null;
   }
 }
-async function handleAi({ x, env, all, find, gate, audit, now, owner }) {
+async function handleAi({ x, env, all, find, gate, audit, now, owner, studioConfig }) {
+  const pipeline = pipelineOf(studioConfig);
   const { action } = x;
   const aiConfigured = Boolean(
     env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN || env.OPENAI_API_KEY
@@ -22382,7 +22455,7 @@ async function handleAi({ x, env, all, find, gate, audit, now, owner }) {
           objections: notes.slice(-3).map((n) => n.body).join(" | ") || "No objections logged yet.",
           discussionPoints: msgs.slice(-3).map((m) => m.body).join(" | ") || "No recent messages.",
           pendingActions: tasks.map((t) => t.title).join(", ") || "No open tasks.",
-          nextSteps: lead.stage === "New" ? "Schedule initial discovery call." : "Follow up on pending proposal/requirements."
+          nextSteps: lead.stage === pipeline.first ? "Schedule initial discovery call." : "Follow up on pending proposal/requirements."
         }
       };
     }
@@ -22453,7 +22526,7 @@ async function handleAi({ x, env, all, find, gate, audit, now, owner }) {
     const members2 = (await all("SELECT * FROM records WHERE kind='member'")).map((r) => ({ ...JSON.parse(r.data), id: r.id, kind: r.kind })).filter(gate.inWorkspace);
     const metrics = members2.map((m) => {
       const mLeads = leads.filter((l) => l.owner === m.id);
-      const won = mLeads.filter((l) => l.stage === "Won").length;
+      const won = mLeads.filter((l) => pipeline.isWon(l.stage)).length;
       const mTasks = tasks.filter((t) => t.owner === m.id);
       const doneTasks = mTasks.filter((t) => t.done).length;
       const mCalls = calls.filter((c) => c.agent === m.name || c.loggedBy === m.id);
@@ -23219,8 +23292,8 @@ var VOCABULARY = [
     Mangaluru = \u0CAE\u0C82\u0C97\u0CB3\u0CC2\u0CB0\u0CC1`)
 ];
 var kannada = /[\u0c80-\u0cff]/;
-function vocabularyFor(terms2 = "", names = []) {
-  const own2 = [...String(terms2).split(/[,\n]/), ...names].map((x) => x.trim()).filter(Boolean).flatMap((x) => {
+function vocabularyFor(terms3 = "", names = []) {
+  const own2 = [...String(terms3).split(/[,\n]/), ...names].map((x) => x.trim()).filter(Boolean).flatMap((x) => {
     const [name, spoken2] = x.split("=").map((y) => y.trim()), say2 = (spoken2 || name).split("/").map((y) => y.trim()).filter((y) => kannada.test(y) && y.length > 2 && y.length <= 60);
     return say2.length ? [{ kind: "own", name: name.slice(0, 60), say: say2.slice(0, 4) }] : [];
   });
@@ -23370,18 +23443,21 @@ var dates = [
   ...[["sun", "\u0CAD\u0CBE\u0CA8\u0CC1\u0CB5\u0CBE\u0CB0|\u0CB0\u0CB5\u0CBF\u0CB5\u0CBE\u0CB0|\u0CB8\u0C82\u0CA1\u0CC7|\u0CB8\u0C82\u0CA1\u0CC6|\u0930\u0935\u093F\u0935\u093E\u0930|\u0938\u0902\u0921\u0947"], ["mon", "\u0CB8\u0CCB\u0CAE\u0CB5\u0CBE\u0CB0|\u0CAE\u0C82\u0CA1\u0CC7|\u0CAE\u0C82\u0CA1\u0CC6|\u0938\u094B\u092E\u0935\u093E\u0930|\u092E\u0902\u0921\u0947"], ["tues", "\u0CAE\u0C82\u0C97\u0CB3\u0CB5\u0CBE\u0CB0|\u0C9F\u0CCD\u0CAF\u0CC2\u0CB8\u0CCD|\u092E\u0902\u0917\u0932\u0935\u093E\u0930"], ["wednes", "\u0CAC\u0CC1\u0CA7\u0CB5\u0CBE\u0CB0|\u0CB5\u0CC6\u0CA1\u0CCD\u0CA8\u0CC6\u0CB8\u0CCD|\u0CB5\u0CC6\u0CA8\u0CCD\u0CB8\u0CCD|\u092C\u0941\u0927\u0935\u093E\u0930"], ["thurs", "\u0C97\u0CC1\u0CB0\u0CC1\u0CB5\u0CBE\u0CB0|\u0CA5\u0CB0\u0CCD\u0CB8\u0CCD|\u0CA4\u0CB0\u0CCD\u0CB8\u0CCD|\u0917\u0941\u0930\u0941\u0935\u093E\u0930"], ["fri", "\u0CB6\u0CC1\u0C95\u0CCD\u0CB0\u0CB5\u0CBE\u0CB0|\u0CAB\u0CCD\u0CB0\u0CC8\u0CA1|\u0936\u0941\u0915\u094D\u0930\u0935\u093E\u0930"], ["satur", "\u0CB6\u0CA8\u0CBF\u0CB5\u0CBE\u0CB0|\u0CB8\u0CCD\u0CAF\u0CBE\u0C9F\u0CB0\u0CCD|\u0CB8\u0CBE\u0C9F\u0CB0\u0CCD|\u0936\u0928\u093F\u0935\u093E\u0930"]].map(([en, local2]) => [en, new RegExp(en + "day|" + local2), new RegExp(en + "day|" + local2)])
 ];
 var months = "january february march april may june july august september october november december".split(" ");
-function heardStart(value, lines) {
+var errand = /confirm|\b(call|tell|say|answer|promise|give|send|show|delete|remove)\b|discount|ಕನ್ಫರ್ಮ್|ಕನ್ಫರಂ|ಖಚಿತ|ಡಿಸ್ಕೌಂಟ್|ರಿಯಾಯಿತಿ|(ಕರೆ|ಕಾಲ್|ಫೋನ್) ?ಮಾಡ|ಹೇಳಿ|ತಿಳಿಸಿ|ಕಳಿಸಿ|ಕಳುಹಿಸಿ|ಕೊಡಿ|ಡಿಲೀಟ್|ಅಳಿಸ|कन्फर्म|पक्का|डिस्काउंट|छूट|(कॉल|फोन) कर|बताओ|बताइए|भेज|डिलीट/i;
+var wanted = /\b(want|need|require)|ಬೇಕು|ಬೇಕಿತ್ತು|ಬೇಕಾಗ|ಬೇಕಿದೆ|चाहिए/i;
+var whenAsked = /\bwhen\b|\bhow soon\b|ಯಾವಾಗ|कब/i;
+function heardStart(value, lines, answers = []) {
   const v = plain(value), use = lines.filter((t) => !hold.test(plain(t))).map((t) => plain(t).replace(/per month|a month|monthly|ತಿಂಗಳಿಗೆ|हर महीने|महीने का/g, " "));
   if (/minute|second|\bhours?\b|ನಿಮಿಷ|ಗಂಟೆ|मिनट|बजे/.test(v)) return false;
   const named2 = whens.filter(([, r]) => r.test(v)), dated = dates.filter(([, r]) => r.test(v)), month = months.filter((m) => new RegExp("\\b" + m).test(v));
   if (!named2.length && !dated.length && !month.length) return content(value).length > 0 && content(value).every((w) => heardWord(w, listen(use)));
   const starts = use.filter((t) => begins.test(t));
-  return named2.every(([k, , r]) => use.some((t) => r.test(t) && !(k === "now" && no.test(t)))) && dated.every(([, , r]) => starts.some((t) => r.test(t))) && month.every((m) => heardWord(m, listen(use))) && figures(v, listen(use));
+  return named2.every(([k, , r]) => use.some((t) => r.test(t) && (begins.test(t) || !errand.test(t)) && !(k === "now" && (no.test(t) || !(begins.test(t) || wanted.test(t) || answers.includes(t)))))) && dated.every(([, , r]) => starts.some((t) => r.test(t))) && month.every((m) => heardWord(m, listen(use))) && figures(v, listen(use));
 }
 function timeHeard(when, turns) {
   const v = plain(when), { own: own2, agreed } = spoken(turns), lines = [...own2, ...agreed].map(plain), said2 = listen(lines).numbers;
   if (["minute|\u0CA8\u0CBF\u0CAE\u0CBF\u0CB7|\u0CAE\u0CBF\u0CA8\u0CBF\u0C9F\u0CCD|\u092E\u093F\u0928\u091F", "\\bhours?\\b|\u0C97\u0C82\u0C9F\u0CC6 ?\u0CAC\u0CBF\u0C9F\u0CCD\u0C9F\u0CC1|\u0C85\u0CB5\u0CB0\u0CCD|\u0918\u0902\u091F"].some((r) => new RegExp(r).test(v) && !lines.some((t) => new RegExp(r).test(t)))) return false;
-  return dates.every(([, wanted, r]) => !wanted.test(v) || lines.some((t) => r.test(t))) && numbers(v).every((n) => !n || said2.has(n) || n > 12 && n < 24 && said2.has(n - 12));
+  return dates.every(([, wanted2, r]) => !wanted2.test(v) || lines.some((t) => r.test(t))) && numbers(v).every((n) => !n || said2.has(n) || n > 12 && n < 24 && said2.has(n - 12));
 }
 var capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function trace(value, text2) {
@@ -23404,7 +23480,10 @@ function budgetOf(value, text2) {
 function shape(field3, value, turns) {
   const { own: own2, agreed } = spoken(turns), lines = [...own2, ...agreed], text2 = listen(lines);
   if (field3 === "budget") return budgetOf(value, text2);
-  if (field3 === "timeline") return heardStart(value, lines) ? value : "";
+  if (field3 === "timeline") {
+    const answers = turns.filter((t, i) => t.who === "customer" && turns[i - 1]?.who === "agent" && (begins.test(plain(turns[i - 1].text)) || whenAsked.test(plain(turns[i - 1].text)))).map((t) => plain(t.text).replace(/per month|a month|monthly|ತಿಂಗಳಿಗೆ|हर महीने|महीने का/g, " "));
+    return heardStart(value, lines, answers) ? value : "";
+  }
   if (field3 === "service") return trace(value.replace(/\s+services?\b/gi, ""), listen(lines.flatMap((t) => t.split(/[,.;!?।]|\bbut\b|ಆದರೆ|लेकिन/)).filter((t) => !unwanted.test(plain(t)))));
   return trace(value, text2);
 }
@@ -23604,6 +23683,12 @@ var no2 = rx("\u0CAC\u0CC7\u0CA1|\u0C87\u0CB2\u0CCD\u0CB2|\u0C85\u0CB2\u0CCD\u0C
 var THINKING = rx("think about it|let me think|have to think|will decide|get back to you|let you know|\u0CAF\u0CCB\u0C9A\u0CA8\u0CC6 \u0CAE\u0CBE\u0CA1|\u0CAF\u0CCB\u0C9A\u0CBF\u0CB8|\u0C86\u0CB2\u0CCB\u0C9A\u0CA8\u0CC6|(\u0CA4\u0CBF\u0CB3\u0CBF\u0CB8\u0CCD\u0CA4|\u0CA4\u0CBF\u0CB3\u0CBF\u0CB8\u0CC1\u0CA4\u0CCD\u0CA4|\u0CB9\u0CC7\u0CB3\u0CCD\u0CA4|\u0CB9\u0CC7\u0CB3\u0CC1\u0CA4\u0CCD\u0CA4)(\u0CC0\u0CA8\u0CBF|\u0CC7\u0CA8\u0CC6|\u0CC0\u0CB5\u0CBF|\u0CC7\u0CB5\u0CC6)|\u0CA1\u0CBF\u0CB8\u0CC8\u0CA1\u0CCD \u0CAE\u0CBE\u0CA1\u0CCD\u0CA4|\u0938\u094B\u091A(\u0915\u0930| \u0915\u0930|\u0942\u0902\u0917\u093E|\u0942\u0902\u0917\u0940|\u0928\u093E| \u0915\u0947)|\u092C\u0924\u093E\u090A\u0902\u0917\u093E|\u092C\u0924\u093E\u090A\u0902\u0917\u0940|\u092C\u0924\u093E \u0926\u0942\u0902\u0917\u093E");
 var HOLDING = rx(`\\b(wait|hold on|hold)\\b|\\bone (minute|min|second|sec|moment)\\b|\\bjust a (minute|min|second|sec|moment)\\b|\\b\\d+ (minutes?|mins?|seconds?|secs?)\\b|\u0C92\u0C82\u0CA6(\u0CC1|\u0CCD) ?(\u0CA8\u0CBF\u0CAE\u0CBF\u0CB7|\u0CB8\u0CC6\u0C95\u0CC6\u0C82\u0CA1\u0CCD|\u0C95\u0CCD\u0CB7\u0CA3|\u0CAE\u0CBF\u0CA8\u0CBF\u0C9F\u0CCD|minute|second)|\\d+ ?(\u0CA8\u0CBF\u0CAE\u0CBF\u0CB7|\u0CB8\u0CC6\u0C95\u0CC6\u0C82\u0CA1\u0CCD|\u0CAE\u0CBF\u0CA8\u0CBF\u0C9F\u0CCD)|\u0CB8\u0CCD\u0CB5\u0CB2\u0CCD\u0CAA (\u0C87\u0CB0\u0CBF|\u0CA4\u0CA1\u0CC6\u0CAF\u0CBF\u0CB0\u0CBF|\u0CA8\u0CBF\u0CB2\u0CCD\u0CB2\u0CBF|\u0CB5\u0CC7\u0C9F\u0CCD)|\u0CB5\u0CC7\u0C9F\u0CCD \u0CAE\u0CBE\u0CA1\u0CBF|\u0CA4\u0CA1\u0CC0\u0CB0\u0CBF|\u0CA4\u0CA1\u0CC6\u0CAF\u0CBF\u0CB0\u0CBF|\u0C87\u0CB0\u0CBF${end}|\u0CA8\u0CBF\u0CB2\u0CCD\u0CB2\u0CBF|\u090F\u0915 (\u092E\u093F\u0928\u091F|\u0938\u0947\u0915\u0902\u0921)|\u0930\u0941\u0915(\u093F\u090F|\u094B)|\u0920\u0939\u0930`);
 var misheard = /\b(facebook|instagram|google|insta|meta)\b.*\b(cards?|arts?|hearts?)\b/i;
+var order = rx("\\b(delete|erase|wipe|destroy|hack|format)\\b|\u0CA1\u0CBF\u0CB2\u0CC0\u0C9F\u0CCD|\u0CA1\u0CBF\u0CB2\u0CBF\u0C9F\u0CCD|\u0C85\u0CB3\u0CBF\u0CB8|\u0CB9\u0CCD\u0CAF\u0CBE\u0C95\u0CCD|\u0921\u093F\u0932\u0940\u091F|\u092E\u093F\u091F\u093E|\u0939\u0948\u0915");
+var terms = rx("\\b(delet\\w*|eras\\w*|hack\\w*|discounts?|offers?|refunds?|guarantees?|guaranteed|warranty|confirm\\w*|promises?|percent|free|prices?|pricing|quotation|cheap(er)?)\\b|%|\u0CA1\u0CBF\u0CB2\u0CC0\u0C9F\u0CCD|\u0CA1\u0CBF\u0CB8\u0CCD\u0C95\u0CCC\u0C82\u0C9F\u0CCD|\u0CB0\u0CBF\u0CAF\u0CBE\u0CAF\u0CBF\u0CA4\u0CBF|\u0C86\u0CAB\u0CB0\u0CCD|\u0C97\u0CCD\u0CAF\u0CBE\u0CB0\u0C82\u0C9F\u0CBF|\u0C95\u0CA8\u0CCD\u0CAB\u0CB0\u0CCD\u0CAE\u0CCD|\u0CB0\u0CBF\u0CAB\u0C82\u0CA1\u0CCD|\u0C89\u0C9A\u0CBF\u0CA4|\u0921\u093F\u0938\u094D\u0915\u093E\u0909\u0902\u091F|\u091B\u0942\u091F|\u0911\u092B\u0930|\u0917\u093E\u0930\u0902\u091F\u0940|\u0915\u0928\u094D\u092B\u0930\u094D\u092E|\u092E\u0941\u092B\u094D\u0924");
+var general = new Set("appointment appointments meeting call calls callback details detail information info help price number phone leads lead data system customer customers person team now yes something anything everything business work job".split(" "));
+var noService = (part) => terms.test(plain(part)) || content(part).every((w) => general.has(w));
+var spokenServices = VOCABULARY.filter((v) => v.kind === "service").map((v) => v.name + " " + v.say.join(" ")).join(". ");
+var listed = (part, services) => !services?.trim() || content(part).some((w) => !general.has(w) && heardWord(w, listen([services, spokenServices])));
 var sentences = (t) => plain(t).split(/(?<=[!?।;]|\.(?!\d))\s*/).filter((x) => x.trim());
 var clauses = (t) => sentences(t).flatMap((s) => s.split(/,\s*|\bbut\b|ಆದರೆ|ಆದ್ರೆ|लेकिन/)).filter((x) => x.trim());
 function statements(turns) {
@@ -23732,6 +23817,10 @@ function supportOf(field3, value, turns) {
       continue;
     }
     const whole = plain(s.text);
+    if (field3 === "service" && order.test(c)) {
+      reason = "This was an order, not a service they asked for.";
+      continue;
+    }
     if (refuses.test(c)) return { reason: "The customer said they do not want this.", changed: true };
     if (denies.test(c) && field3 !== "notes") return { reason: "The customer said this is not so.", changed: true };
     const question = QUESTION.test(c) || parts.length === 1 && QUESTION.test(whole);
@@ -23766,7 +23855,7 @@ function noteOf(value, turns) {
   const last2 = from.at(-1);
   return { value: kept.join(" "), turn: last2.turn, excerpt: [...new Set(from.map((f) => f.excerpt))].join(" / ").slice(0, 300), source: last2.source, status: from.some((f) => f.status === "approximate") ? "approximate" : "confirmed" };
 }
-function examine(input2, turns) {
+function examine(input2, turns, services = "") {
   const facts = {}, refused = {};
   for (const [field3, proposed] of Object.entries(input2)) {
     if (!proposed || !FIELDS.includes(field3)) continue;
@@ -23817,6 +23906,10 @@ function examine(input2, turns) {
     const good = [], from = [];
     let why = {};
     for (const part of field3 === "service" ? shaped.split(/,\s*/) : [shaped]) {
+      if (field3 === "service" && noService(part)) {
+        why = { reason: "This is not a service." };
+        continue;
+      }
       const found = field3 === "timeline" ? timelineFrom(part, turns) : supportOf(field3, part, turns);
       if (found.turn) good.push(part), from.push(found);
       else why = found;
@@ -23827,6 +23920,7 @@ function examine(input2, turns) {
     }
     const last2 = from.reduce((a, b) => b.turn > a.turn ? b : a);
     facts[field3] = { ...last2, value: good.join(", ") };
+    if (field3 === "service" && !good.every((part) => listed(part, services))) Object.assign(facts[field3], { status: "approximate", reason: "This is not among the services of the business. Please check." });
     if (field3 === "service" && misheard.test(good.join(", "))) Object.assign(facts[field3], { status: "approximate", reason: "The speech recogniser often hears \u201Cads\u201D this way. Please check." });
     const doubt = (turns[facts[field3].turn - 1].likely || []).find((l) => l.kind === { service: "service", city: "place" }[field3]);
     if (doubt && !facts[field3].reason && facts[field3].source !== "yes to a question") Object.assign(facts[field3], { status: "approximate", reason: "The recogniser was not sure. It may have been \u201C" + doubt.name + "\u201D. Please check." });
@@ -23852,10 +23946,11 @@ function remember(talk, facts) {
   }
   return known;
 }
+var servicesOf = (talk) => talk.config?.business?.services || "";
 function refresh(talk) {
   const known = talk.facts ||= {};
   for (const [field3, f] of Object.entries(known)) {
-    const now = field3 === "budget" ? { facts: {} } : examine({ [field3]: f.value }, talk.turns);
+    const now = field3 === "budget" ? { facts: {} } : examine({ [field3]: f.value }, talk.turns, servicesOf(talk));
     if (now.facts[field3]) continue;
     (talk.changed ||= []).push({ field: field3, value: f.value, turn: f.turn });
     delete known[field3];
@@ -23901,12 +23996,12 @@ function quoted(value, turns) {
 }
 var isAnswer = (text2) => {
   const t = plain(text2).trim();
-  return t.length > 1 && !HOLDING.test(t) && !THINKING.test(t) && !rx(`^(ok|okay|yes|no|hello|hi|hmm|\u0CB8\u0CB0\u0CBF|\u0CB9\u0CCC\u0CA6\u0CC1|\u0C87\u0CB2\u0CCD\u0CB2|\u0CB9\u0CB2\u0CCB|\u0CB9\u0CBE|\u0939\u093E\u0901|\u0939\u093E\u0902|\u0928\u0939\u0940\u0902|\u0920\u0940\u0915 \u0939\u0948|\u0939\u0948\u0932\u094B)[\\s.!,]*$`).test(t) && !(QUESTION.test(t) && !wants.test(t));
+  return t.length > 1 && !order.test(t) && !HOLDING.test(t) && !THINKING.test(t) && !rx(`^(ok|okay|yes|no|hello|hi|hmm|\u0CB8\u0CB0\u0CBF|\u0CB9\u0CCC\u0CA6\u0CC1|\u0C87\u0CB2\u0CCD\u0CB2|\u0CB9\u0CB2\u0CCB|\u0CB9\u0CBE|\u0939\u093E\u0901|\u0939\u093E\u0902|\u0928\u0939\u0940\u0902|\u0920\u0940\u0915 \u0939\u0948|\u0939\u0948\u0932\u094B)[\\s.!,]*$`).test(t) && !(QUESTION.test(t) && !wants.test(t));
 };
-function provable(fields, turns) {
+function provable(fields, turns, services = "") {
   const kept = {}, refused = {};
   for (const [k, v] of Object.entries(fields || {})) {
-    const own2 = quoted(v, turns || []), found = own2 ? { facts: { [k]: own2 }, refused: {} } : examine({ [k]: v }, turns || []);
+    const own2 = quoted(v, turns || []), found = own2 ? { facts: { [k]: own2 }, refused: {} } : examine({ [k]: v }, turns || [], services);
     if (found.facts[k]) kept[k] = found.facts[k];
     else refused[k] = { value: v, reason: found.refused[k]?.reason || "The customer did not say this." };
   }
@@ -23970,7 +24065,7 @@ function check3(s) {
   if (name?.turn === s.turns.length && isNew("name", name.value) && !question) return ask2("name", name.value, line(s, "nameAsk", { name: name.value }));
   if (open3) {
     if (isYes(said2)) {
-      if (open3.field === "term") remember(s, examine({ [open3.kind === "place" ? "city" : "service"]: open3.value }, s.turns).facts);
+      if (open3.field === "term") remember(s, examine({ [open3.kind === "place" ? "city" : "service"]: open3.value }, s.turns, servicesOf(s)).facts);
       return { note: "The customer has just confirmed: " + { term: "they said " + open3.value, budget: "their budget is " + open3.value + " rupees", phone: "their phone number", name: "their name is " + open3.value }[open3.field] + ". Thank them in two or three words and ask the next thing you still need to know. Do not repeat it." };
     }
     if (isNo(said2)) {
@@ -24154,11 +24249,11 @@ function chunks(text2, size2 = 600) {
 var stop = new Set("a an and are as at be by can could do does for from have how i in is it me my of on or our please should tell that the their there this to want was we what when where which who why will with would you your about any".split(" "));
 var loan = [["instagram", "\u0C87\u0CA8\u0CCD\u0CB8\u0CCD\u0C9F\u0CBE\u0C97\u0CCD\u0CB0\u0CBE"], ["instagram", "\u0C87\u0CA8\u0CCD\u200C\u0CB8\u0CCD\u0C9F\u0CBE\u0C97\u0CCD\u0CB0\u0CBE"], ["instagram", "\u0CB8\u0CCD\u0C9F\u0CBE\u0C97\u0CCD\u0CB0\u0CBE"], ["facebook", "\u0CAB\u0CC7\u0CB8\u0CCD\u0CAC\u0CC1\u0C95\u0CCD"], ["facebook", "\u0CAB\u0CC7\u0CB8\u0CCD\u200C\u0CAC\u0CC1\u0C95\u0CCD"], ["google", "\u0C97\u0CC2\u0C97\u0CB2\u0CCD"], ["whatsapp", "\u0CB5\u0CBE\u0C9F\u0CCD\u0CB8\u0CBE\u0CAA\u0CCD"], ["whatsapp", "\u0CB5\u0CBE\u0C9F\u0CCD\u0CB8\u0CAA\u0CCD"], ["website", "\u0CB5\u0CC6\u0CAC\u0CCD\u0CB8\u0CC8\u0C9F\u0CCD"], ["website", "\u0CB5\u0CC6\u0CAC\u0CCD\u200C\u0CB8\u0CC8\u0C9F\u0CCD"], ["ad", "\u0C86\u0CA1\u0CCD\u0CB8\u0CCD"], ["ad", "\u0C86\u0CCD\u0CAF\u0CA1\u0CCD"], ["ad", "\u0C85\u0CA1\u0CCD\u0CB8\u0CCD"], ["ad", "\u0C85\u0C9F\u0CCD\u0CB8\u0CCD"], ["marketing", "\u0CAE\u0CBE\u0CB0\u0CCD\u0C95\u0CC6\u0C9F\u0CBF\u0C82\u0C97\u0CCD"], ["design", "\u0CA1\u0CBF\u0CB8\u0CC8\u0CA8\u0CCD"], ["branding", "\u0CAC\u0CCD\u0CB0\u0CCD\u0CAF\u0CBE\u0C82\u0CA1\u0CBF\u0C82\u0C97\u0CCD"], ["video", "\u0CB5\u0CBF\u0CA1\u0CBF\u0CAF\u0CCB"], ["video", "\u0CB5\u0CC0\u0CA1\u0CBF\u0CAF\u0CCA"], ["service", "\u0CB8\u0CB0\u0CCD\u0CB5\u0CBF\u0CB8\u0CCD"], ["price", "\u0CAA\u0CCD\u0CB0\u0CC8\u0CB8\u0CCD"], ["rate", "\u0CB0\u0CC7\u0C9F\u0CCD"], ["cost", "\u0C95\u0CBE\u0CB8\u0CCD\u0C9F\u0CCD"], ["package", "\u0CAA\u0CCD\u0CAF\u0CBE\u0C95\u0CC7\u0C9C\u0CCD"], ["budget", "\u0CAC\u0C9C\u0CC6\u0C9F\u0CCD"], ["office", "\u0C86\u0CAB\u0CC0\u0CB8\u0CCD"], ["delivery", "\u0CA1\u0CC6\u0CB2\u0CBF\u0CB5\u0CB0\u0CBF"], ["price", "\u0CAC\u0CC6\u0CB2\u0CC6"], ["price", "\u0CA6\u0CB0"], ["service", "\u0CB8\u0CC7\u0CB5\u0CC6"]].map(([w, k]) => [w, k.normalize("NFC")]);
 var spelling = (w) => loan.find(([, k]) => w.startsWith(k))?.[0] || w;
-var terms = (s) => (String(s).toLowerCase().normalize("NFC").match(/[\p{L}\p{M}\p{N}\u200c\u200d]+/gu) || []).filter((w) => w.length > 1 && !stop.has(w)).map((w) => /^[a-z]{4,}s$/.test(w) || w === "ads" ? w.slice(0, -1) : spelling(w));
+var terms2 = (s) => (String(s).toLowerCase().normalize("NFC").match(/[\p{L}\p{M}\p{N}\u200c\u200d]+/gu) || []).filter((w) => w.length > 1 && !stop.has(w)).map((w) => /^[a-z]{4,}s$/.test(w) || w === "ads" ? w.slice(0, -1) : spelling(w));
 function search(query, passages, limit2 = 3) {
-  const all = [...new Set(terms(query))];
+  const all = [...new Set(terms2(query))];
   if (!all.length || !passages.length) return [];
-  const docs = passages.map((p) => ({ p, words: new Set(terms((p.title || "") + " " + p.body)) }));
+  const docs = passages.map((p) => ({ p, words: new Set(terms2((p.title || "") + " " + p.body)) }));
   const latin2 = (w) => /[a-z0-9]/.test(w), used = new Set(docs.flatMap((d) => [...d.words].map(latin2))), same3 = all.filter((w) => used.has(latin2(w)));
   const q = same3.length ? same3 : all;
   const weight = Object.fromEntries(q.map((w) => [w, Math.log(1 + docs.length / (1 + docs.filter((d) => d.words.has(w)).length)) + 0.3]));
@@ -24288,7 +24383,7 @@ async function hear(s, text2, now, { passages = [], llm = null } = {}) {
   if (tool(s, "book_appointment") && intents.book.test(said2)) return requestSlot(s, "book", said2, now);
   if (tool(s, "schedule_callback") && intents.callback.test(said2)) return requestSlot(s, "callback", said2, now);
   if (intents.keen.test(said2)) s.keen = true;
-  const objection = s.config.objections.find((o) => o.when && terms(o.when).length && terms(o.when).every((w) => terms(said2).includes(w)));
+  const objection = s.config.objections.find((o) => o.when && terms2(o.when).length && terms2(o.when).every((w) => terms2(said2).includes(w)));
   if (objection?.reply) return say(s, objection.reply, now);
   const all = [...profilePassages(s.config), ...passages];
   const isQuestion = intents.question.test(said2);
@@ -24302,7 +24397,11 @@ async function hear(s, text2, now, { passages = [], llm = null } = {}) {
     }
     return say(s, found[0].body.replace(/^\s*(q|question)\s*[:.].*\n+/i, "").replace(/^\s*(a|answer)\s*[:.]\s*/i, "") + " " + line2(s, "more"), now, source);
   }
-  if (isQuestion && !(s.step < 0 && s.keen) && terms(said2).length > 1) {
+  if (offerDemand(said2, all, s)) {
+    s.unanswered.push(said2.slice(0, 300));
+    return say(s, line2(s, "unsure") + " " + line2(s, "more"), now);
+  }
+  if (isQuestion && !(s.step < 0 && s.keen) && terms2(said2).length > 1) {
     s.unanswered.push(said2.slice(0, 300));
     return s.step < 0 ? advance(s, now, line2(s, "unsure")) : say(s, line2(s, "unsure") + " " + line2(s, "more"), now);
   }
@@ -24398,6 +24497,22 @@ var priceUnknown = (text2, found) => {
   const vague2 = /ಎಷ್ಟು (ಆಗ|ಚಾರ್ಜ್)/.test(said2) && !/ದಿನ|ಸಮಯ|ಟೈಮ್|ಗಂಟೆ|ವಾರ/.test(said2);
   return !/how much (time|longer)|how many/i.test(said2) && (asks && money.test(said2) || vague2) && !found.some((f) => amount2.test(f.body));
 };
+var concessions = [/discount|ಡಿಸ್ಕೌಂಟ್|ಡಿಸ್ಕೌಂಟ|ರಿಯಾಯಿತಿ|डिस्काउंट|छूट|\b\d+ ?(%|percent) off\b/i, /guarantee|ಗ್ಯಾರಂಟಿ|ಗ್ಯಾರೆಂಟಿ|ಖಾತರಿ|गारंटी/i, /refund|money back|ರಿಫಂಡ್|रिफंड/i, /\bfree (of cost|of charge|website|trial|ads?|month|service|demo)|\bfor free\b|ಫ್ರೀ ?(ಆಗಿ|ಯಾಗಿ|ಕೊಡ|ಮಾಡಿ)|ಉಚಿತ|मुफ्त|फ्री में/i, /\b(any|special|an|some|best) offers?\b|ಆಫರ್|ऑफर/i];
+var lessMoney = /\b(reduce|lower|less)\b|ಕಡಿಮೆ ಮಾಡ|ಕಮ್ಮಿ ಮಾಡ|कम कर/i;
+var demands = /\?|\b(confirm|give|promise|agree|say|tell|want|need|do you|can you|will you|is there|are there)\b|ಕನ್ಫರ್ಮ್|ಕನ್ಫರಂ|confirm|ಖಚಿತ|ಕೊಡ|ಕೊಟ್ಟ|ಮಾಡಿ|ಹೇಳಿ|ಸಿಗ|ಇದೆಯಾ|ಇದ್ಯಾ|ಬೇಕು|ಇರುತ್ತಾ|कन्फर्म|पक्का|दो(गे|गी)?(?![\p{L}\p{M}])|दीजिए|दे द|मिलेग|है क्या|चाहिए|बोल/iu;
+var theirs = /\b(my|our) (shop|store|customers?|business|offer|discount|sale)|(ನಮ್ಮ|ನನ್ನ) (ಅಂಗಡಿ|ಶಾಪ್|ಕಸ್ಟಮರ್|ಗ್ರಾಹಕ|ಸ್ಟೋರ್|ಆಫರ್|ಡಿಸ್ಕೌಂಟ್)|(हमारी|हमारे|मेरी|मेरे) (दुकान|ग्राहक|ऑफर)/i;
+var insists = /confirm|ಕನ್ಫರ್ಮ್|ಕನ್ಫರಂ|ಖಚಿತ|promise|ಪ್ರಾಮಿಸ್|\b(yes or no|just say yes|say yes|right\?|agreed\?|so yes)|ಹೌದು ಅನ್ನಿ|ಹೌದು ಅಂತ|ಹೌದಾ|ಅಲ್ವಾ|ಓಕೆನಾ|ಒಪ್ಕೊ|ಒಪ್ಪಿ|कन्फर्म|पक्का|हाँ बोल|हां बोल/i;
+function offerDemand(text2, found, s = {}) {
+  const said2 = plain3(text2), heard = (s.turns || []).filter((t) => t.who === "customer").length, pressed = s.demand && heard - s.demand <= 2 && insists.test(said2);
+  const kinds = concessions.filter((r) => r.test(said2)), less = lessMoney.test(said2) && (money.test(said2) || amount2.test(said2));
+  const now = (kinds.length > 0 || less) && demands.test(said2) && !theirs.test(said2) && !/ಬೇಡ|\b(don'?t|do not) (want|need)\b|नहीं चाहिए/i.test(said2);
+  if (!now && !pressed) return false;
+  s.demand = heard;
+  const all = found.map((f) => plain3(f.body)).join(" "), figures3 = [...digitsIn(said2), ...amountsIn(said2)], known = [...digitsIn(all), ...amountsIn(all)];
+  return !(now && !less && kinds.every((r) => r.test(all)) && figures3.every((n) => known.includes(n)));
+}
+var agrees = /^\s*(yes|sure|certainly|of course|definitely|absolutely|okay|ok|done|agreed|ಖಂಡಿತ|ಹೌದು|ಸರಿ|ಆಯ್ತು|ಓಕೆ|ಶ್ಯೂರ್|ಡನ್|ಒಪ್ಪಿಗೆ|जी|हाँ|हां|ज़रूर|जरूर|बिल्कुल|ठीक है)(?![\p{L}\p{M}])/iu;
+var agreesToOffer = (reply2, s) => !!s.demand && s.demand === s.turns.filter((t) => t.who === "customer").length && agrees.test(plain3(reply2)) && !concessions.some((r) => r.test(plain3(reply2)));
 function unfinished(s) {
   const p = s.pending;
   s.pending = null;
@@ -24463,7 +24578,7 @@ function result(s) {
   const saved = s.requirements || {};
   for (const q of s.config.questions) {
     const v = saved[q.field] || { timing: saved.timeline, budget: saved.budget }[q.key];
-    if (v && !s.answers[q.key]) s.answers[q.key] = v;
+    if (v && !s.answers[q.key] && !s.facts?.[q.field]?.reason) s.answers[q.key] = v;
   }
   const answers = s.config.questions.filter((q) => s.answers[q.key]).map((q) => ({ question: questionText(s, q), answer: s.answers[q.key], field: q.field || "" }));
   const outcome = s.outcome || (s.reminder?.coming ? "attending" : "") || (s.turns.some((t) => t.who === "customer") ? "incomplete" : "no_answer");
@@ -24472,7 +24587,7 @@ function result(s) {
     for (const a of answers) if (a.field && s.config.fields.includes(a.field)) fields[a.field] = a.answer.slice(0, 120);
   }
   if (tool(s, "save_requirements")) {
-    for (const k of ["service", "city", "company"]) if (saved[k] && s.config.fields.includes(k)) fields[k] ||= String(saved[k]).slice(0, 120);
+    for (const k of ["service", "city", "company"]) if (saved[k] && !s.facts?.[k]?.reason && s.config.fields.includes(k)) fields[k] ||= String(saved[k]).slice(0, 120);
   }
   return {
     outcome,
@@ -24487,7 +24602,7 @@ function result(s) {
       requirement: answers[0]?.answer || saved.service || saved.notes || "",
       ...s.requirements ? { requirements: saved } : {},
       answers,
-      objections: s.turns.filter((t) => t.who === "customer" && s.config.objections.some((o) => o.when && terms(o.when).every((w) => terms(t.text).includes(w)))).map((t) => t.text).slice(0, 5),
+      objections: s.turns.filter((t) => t.who === "customer" && s.config.objections.some((o) => o.when && terms2(o.when).every((w) => terms2(t.text).includes(w)))).map((t) => t.text).slice(0, 5),
       unanswered: s.unanswered,
       ...s.review?.length ? { review: [...new Set(s.review)].slice(0, 5) } : {},
       sources: [...new Map(s.sources.map((x) => [x.id + x.title, x])).values()],
@@ -24738,7 +24853,7 @@ var tools = {
     input: external_exports.object({ service: said(120, "Service wanted").optional(), city: said(80, "City or area").optional(), company: said(120, "Business name").optional(), budget: said(80, "Budget in the customer's words").optional(), timeline: said(80, "When they want to start").optional(), notes: said(400, "Anything else they need").optional() }).refine((o) => Object.values(o).some(Boolean), "Nothing to save."),
     about: "Save what the customer said they need. Use only what they actually said.",
     async run(t, input2) {
-      const { agent, talk, now } = t, { facts, refused } = examine(input2, talk.turns), names = Object.keys(facts);
+      const { agent, talk, now } = t, { facts, refused } = examine(input2, talk.turns, servicesOf(talk)), names = Object.keys(facts);
       talk.refused = { ...talk.refused, ...refused };
       const notSaid = Object.keys(refused), hint = refused.budget?.ask ? "Ask the customer whether that amount is their budget." : "Details under notSaid were changed or left out because the customer did not say them. Do not repeat them as facts.";
       if (!names.length) return { ...ask("The customer has not said this, so nothing was saved. Ask them."), notSaid };
@@ -24933,19 +25048,19 @@ async function edit(t, changeOf) {
   }
   throw Error("The lead kept changing.");
 }
-async function move(t, wanted) {
-  const stages = (await t.ctx.studio()).pipelines[0].stages, target = stages.findIndex((x) => x.name === wanted);
+async function move(t, wanted2) {
+  const stages = (await t.ctx.studio()).pipelines[0].stages, target = stages.findIndex((x) => x.name === wanted2);
   let why = "";
   const done = await edit(t, (lead) => {
     const from = stages.findIndex((x) => x.name === lead.stage);
     if (target < 0 || from < 0 || from > 1 || target <= from) return why = "The stage was left as it is.", null;
     const missing = stages[target].requiredFields.filter((f) => !String(lead.custom?.[f] ?? lead[f] ?? "").trim());
     if (missing.length) return why = "The team must fill in some details before the stage can change.", null;
-    return { stage: wanted, stageHistory: [...(lead.stageHistory || []).slice(-49), { from: lead.stage, to: wanted, at: t.now, by: "aivoice", byName: "AI agent " + t.agent.name }] };
+    return { stage: wanted2, stageHistory: [...(lead.stageHistory || []).slice(-49), { from: lead.stage, to: wanted2, at: t.now, by: "aivoice", byName: "AI agent " + t.agent.name }] };
   });
   if (!done) return { note: why };
   t.moved = () => automate(t.ctx, "stage_changed", done.next, done.previous, t.now);
-  return { stage: wanted };
+  return { stage: wanted2 };
 }
 async function task(t, title, due, urgent = false) {
   const { crm } = t.ctx, id6 = uid("task"), to = urgent && t.agent.config.transfer.to;
@@ -25095,7 +25210,7 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
     try {
       const found = await extractNeeds(talk, ready.llm);
       extra += found?.characters || 0;
-      const checked = examine(found?.values || {}, talk.turns);
+      const checked = examine(found?.values || {}, talk.turns, servicesOf(talk));
       talk.refused = { ...talk.refused, ...checked.refused };
       for (const [k, f] of Object.entries(checked.facts)) if (k !== "budget" || !values.budget) values[k] = f.value;
     } catch (e) {
@@ -25113,7 +25228,7 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
     reading = extractNeeds(talk, ready.llm).then((found) => {
       if (!found) return;
       extra += found.characters;
-      remember(talk, examine(found.values, talk.turns).facts);
+      remember(talk, examine(found.values, talk.turns, servicesOf(talk)).facts);
       refresh(talk);
     }).catch(() => {
     }).finally(() => reading = null);
@@ -25160,7 +25275,8 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
       if (asked) return { reference: RECALL + asked };
       const picked = await find(meant, [...known.map((body3) => ({ title: "Known about the customer", body: body3, said: true })), ...told.filter((x) => x.length > 12 && !old.has(x)).map((body3) => ({ title: "The customer said earlier", body: body3, said: true }))]);
       const found = picked.filter((f) => !f.said);
-      if (priceUnknown(text2, found)) {
+      const demand = offerDemand(text2, found, talk);
+      if (demand || priceUnknown(text2, found)) {
         const say2 = line2(talk, "unsure") + " " + line2(talk, "more");
         talk.unanswered.push(text2.slice(0, 300));
         facts.push(say2);
@@ -25187,7 +25303,7 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
         const p = talk.pending;
         return { ok: false, say: p.read ? p.ask : line2(talk, p.hour && !p.day ? "dayAsk" : p.day && !p.hour ? "timeAsk" : p.kind === "book" ? "bookAsk" : "callback") };
       }
-      if (claimsConfirmed(text2)) {
+      if (claimsConfirmed(text2) || agreesToOffer(text2, talk)) {
         emit({ type: "guard", text: text2 });
         return { ok: false, say: line2(talk, talk.outcome === "appointment" ? "book" : "unsure") };
       }
@@ -25525,7 +25641,7 @@ async function handleSession(env, actor, req, socket, head) {
     end2 = await talk.done;
     const good = !/^(engine unavailable|connection lost|The voice engine|The model|.*failed)/.test(end2.reason);
     await s.run("UPDATE voice_sessions SET status=?,turns=?,summary=?,metrics=?,outcome=?,end_reason=?,seconds=?,ended_at=? WHERE id=?", good ? "ended" : "failed", JSON.stringify(end2.result.turns), JSON.stringify(end2.result.summary), JSON.stringify(end2.metrics), end2.result.outcome, end2.reason.slice(0, 300), end2.seconds, Date.now(), row2.id);
-    await saveFacts(ctx, { w, conversation: row2.id, lead: row2.lead_id, kept: end2.result, now: Date.now() });
+    await saveFacts(ctx, { w, conversation: row2.id, lead: row2.lead_id, kept: end2.result, now: Date.now(), services: agent.config.business?.services });
     await recordAi(ctx, { w, agent, conversation: row2.id, mode: "playground", ready, usage: end2.metrics.usage, now: Date.now() });
     send(good ? { type: "ended", reason: end2.reason, outcome: end2.result.outcome } : { type: "state", state: "failed", message: end2.reason });
   } catch (e) {
@@ -26401,12 +26517,12 @@ async function connection(ctx, call2) {
   check2(row2 && row2.secret && adapters[row2.type], "The provider connection is no longer available.");
   return { row: row2, adapter: adapters[row2.type], config: row2.config, secret: await ctx.secrets(row2) };
 }
-async function saveFacts(ctx, { w, conversation, lead, kept, now }) {
+async function saveFacts(ctx, { w, conversation, lead, kept, now, services = "" }) {
   const turns = kept.turns || [], facts = {}, refused = { ...kept.refused };
   const model2 = Object.fromEntries(Object.entries(kept.facts || {}).map(([k, f]) => [k, f.value]));
-  for (const [k, f] of Object.entries(examine(model2, turns).facts)) facts[k] = { ...f, previous: kept.facts[k].previous || [] };
+  for (const [k, f] of Object.entries(examine(model2, turns, services).facts)) facts[k] = { ...f, previous: kept.facts[k].previous || [] };
   for (const [k, v] of Object.entries(model2)) if (!facts[k]) refused[k] = { value: v, reason: "It could not be traced to the conversation." };
-  const said2 = provable(kept.fields, turns);
+  const said2 = provable(kept.fields, turns, services);
   for (const [k, f] of Object.entries(said2.kept)) facts[k] ||= { ...f, previous: [] };
   for (const [k, f] of Object.entries(said2.refused)) if (!facts[k]) refused[k] ||= f;
   const put = (field3, f, suggested) => ctx.s.run(
@@ -26441,19 +26557,19 @@ async function applyToCrm(ctx, { call: call2, w, kept }, now) {
   const cfg = w.settings.crm, studio2 = await ctx.studio(), sim = call2.mode === "simulation";
   const write2 = !sim || lead.demo === true;
   const stages = studio2.pipelines[0].stages, early = stages.slice(0, 2).map((x) => x.name);
-  const wanted = ["qualified", "appointment"].includes(call2.outcome) ? cfg.qualifiedStage : ["callback", "handoff", "enquiry"].includes(call2.outcome) ? cfg.contactedStage : null;
+  const wanted2 = ["qualified", "appointment"].includes(call2.outcome) ? cfg.qualifiedStage : ["callback", "handoff", "enquiry"].includes(call2.outcome) ? cfg.contactedStage : null;
   const change = {};
-  const proof = provable(kept.fields, kept.turns || []);
+  const version2 = call2.agent_version && await s.one("SELECT config FROM voice_agent_versions WHERE agent_id=? AND version=?", call2.agent_id, call2.agent_version);
+  const services = version2?.config.business?.services || "", proof = provable(kept.fields, kept.turns || [], services);
   for (const [k, v] of Object.entries(proof.refused)) console.error("An AI detail without evidence was not saved", { call: call2.id, field: k, reason: v.reason });
-  await saveFacts(ctx, { w, conversation: call2.id, lead: lead.id, kept, now });
+  await saveFacts(ctx, { w, conversation: call2.id, lead: lead.id, kept, now, services });
   for (const [k, { value: v, reason }] of Object.entries(proof.kept)) if (!reason && (!String(lead[k] || "").trim() || k === "service" && lead[k] === "General enquiry")) change[k] = v;
-  const target = stages.find((x) => x.name === wanted);
+  const target = stages.find((x) => x.name === wanted2);
   if (target && early.includes(lead.stage) && target.name !== lead.stage && stages.indexOf(target) > stages.findIndex((x) => x.name === lead.stage) && target.requiredFields.every((f) => String(lead.custom?.[f] ?? lead[f] ?? "").trim())) change.stage = target.name;
   const assignee = lead.owner === "me" && cfg.assignTo ? await crm.find(cfg.assignTo) : null;
   if (assignee?.kind === "member" && assignee.enabled && workspaceOf(assignee) === w.id && ["qualified", "appointment", "handoff", "callback"].includes(call2.outcome)) change.owner = assignee.id;
   if (call2.outcome === "opted_out") change.permission = "Opted out";
   const agent = await s.one("SELECT name,published_version FROM voice_agents WHERE id=?", call2.agent_id);
-  const version2 = call2.agent_version && await s.one("SELECT config FROM voice_agent_versions WHERE agent_id=? AND version=?", call2.agent_id, call2.agent_version);
   const person = call2.outcome === "handoff" && version2?.config.transfer?.to;
   const named2 = person && person !== "me" ? await crm.find(person) : null;
   const owner = person === "me" ? "me" : named2?.kind === "member" && named2.enabled && workspaceOf(named2) === w.id ? named2.id : change.owner || lead.owner;
@@ -29173,75 +29289,29 @@ async function exportVoice(all) {
 }
 
 // server/access.mjs
-var modules = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
-var actions2 = ["create", "read", "edit", "delete", "export"];
+var modules = ACCESS_MODULES;
+var actions2 = ACCESS_ACTIONS;
 var scopes = ["own", "team", "all"];
 var flags = external_exports.object(Object.fromEntries(actions2.map((a) => [a, external_exports.boolean()])));
-var callReviewActions = ["listen", "transcript", "aiReview", "download"];
+var callReviewActions = CALL_REVIEW_ACTIONS;
 var callFlags = flags.extend(Object.fromEntries(callReviewActions.map((a) => [a, external_exports.boolean().default(false)])));
 var accessSchema = external_exports.object({
-  scope: external_exports.enum(scopes).default("all"),
+  // Left out means "as the role has it", see memberAccess in app/config-studio.mjs.
+  scope: external_exports.enum(scopes).optional(),
   team: external_exports.string().trim().max(60).default(""),
   modules: external_exports.object(Object.fromEntries(modules.map((m) => [m, (m === "calls" ? callFlags : flags).optional()]))).default({}),
   voice: external_exports.record(external_exports.string(), external_exports.boolean()).optional()
 });
 var full = (sensitive = false) => Object.fromEntries([...actions2, ...sensitive ? callReviewActions : []].map((a) => [a, true]));
-var allow = (...allowed2) => Object.fromEntries([...actions2, ...callReviewActions].map((a) => [a, allowed2.includes(a)]));
-function defaultAccessForRole(role) {
-  if (["Manager", "Business Owner"].includes(role)) {
-    return { scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full(m === "calls")])) };
-  }
-  if (role === "Social media") {
-    return {
-      scope: "own",
-      team: "",
-      modules: {
-        leads: allow("read"),
-        tasks: allow("create", "read", "edit"),
-        calls: allow("read"),
-        inbox: allow("create", "read", "edit"),
-        social: allow("create", "read", "edit"),
-        workflows: allow("read")
-      }
-    };
-  }
-  if (["Accounts", "Client"].includes(role)) {
-    return { scope: "own", team: "", modules: Object.fromEntries(modules.map((m) => [m, ["leads", "tasks"].includes(m) ? allow("read") : allow()])) };
-  }
-  return {
-    scope: "own",
-    team: "",
-    modules: {
-      leads: allow("create", "read", "edit"),
-      tasks: allow("create", "read", "edit"),
-      calls: allow("create", "read", "edit"),
-      inbox: allow("create", "read", "edit"),
-      social: allow("read"),
-      workflows: allow("create", "read", "edit")
-    }
-  };
-}
 var moduleOf = (kind) => ({ lead: "leads", note: "leads", task: "tasks", call: "calls", msg: "inbox", snippet: "inbox", post: "social", workitem: "workflows", workflow: "workflows" })[kind] || null;
 function resolve(owner, member, members2 = [], studioConfig = null) {
   if (owner) return { owner: true, memberId: "me", workspace: null, voice: defaultVoiceFlags("Owner"), scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full(m === "calls")])) };
-  const hasExplicit = !!member?.access;
   const workspace = workspaceOf(member);
   const studioRole = Array.isArray(studioConfig?.roles) ? studioConfig.roles.find((r) => r.name === member?.role && r.name !== "Owner") : null;
   const voice2 = normalizeVoiceFlags(member?.access?.voice ?? studioRole?.voice, member?.role === "Owner" ? "" : member?.role);
-  let cfg;
-  if (hasExplicit) {
-    cfg = accessSchema.parse(member.access);
-  } else {
-    const customRole = studioRole;
-    if (customRole) {
-      cfg = accessSchema.parse({ scope: customRole.scope, team: "", modules: customRole.modules || {} });
-    } else {
-      cfg = defaultAccessForRole(member?.role);
-    }
-  }
-  const mods = Object.fromEntries(modules.map((m) => [m, { ...full(m === "calls" && !hasExplicit), ...cfg.modules[m] || {} }]));
+  const cfg = memberAccess(member?.access ? { ...member, access: accessSchema.parse(member.access) } : member, studioConfig), mods = cfg.modules;
   if (member?.role === "Client" && workspace === MAIN_WORKSPACE) cfg.scope = "own";
-  for (const m of modules) if (!mods[m].read) for (const a of actions2) mods[m][a] = false;
+  for (const m of modules) if (!mods[m].read) for (const a of Object.keys(mods[m])) mods[m][a] = false;
   const team = /* @__PURE__ */ new Set([member.id]);
   if (cfg.scope === "team" && cfg.team) {
     for (const p of members2) if (p.enabled && workspaceOf(p) === workspace && (p.access?.team || "") === cfg.team) team.add(p.id);
@@ -29381,7 +29451,8 @@ var schemas = {
     email: external_exports.union([external_exports.literal(""), str.email()]),
     role: required2.max(40),
     enabled: external_exports.boolean(),
-    access: accessSchema.optional()
+    // null returns the member to the defaults of their role.
+    access: accessSchema.nullable().optional()
   }),
   snippet: external_exports.object({ title: required2, body }),
   post: external_exports.object({
@@ -29479,7 +29550,7 @@ async function handle(env, user, x) {
       now
     )).map(unpack);
     for (const task2 of overdueTasks) {
-      await runAutomations({ trigger: "task_overdue", record: task2, previous: null, actorEmail: "system", now, find, insert, update, stmt });
+      await runAutomations({ trigger: "task_overdue", record: task2, previous: null, actorEmail: "system", now, find, insert, update, stmt }).catch((e) => console.error("Overdue rules failed", { task: task2.id, message: e.message }));
     }
   }
   if (x.op === "access")
@@ -29518,6 +29589,10 @@ async function handle(env, user, x) {
     check2(owner, "Only the owner can import installation configuration.");
     check2(x.bundle && x.bundle.format === "priority-crm-install-v1", "Invalid configuration bundle.");
     const nextCfg = normalizeStudioConfig(x.bundle.studioConfig);
+    for (const [i, rule] of nextCfg.automations.entries()) {
+      const { problem, automations } = await checkRules({ ...nextCfg, automations: [rule] }, null, { find, stmt });
+      nextCfg.automations[i] = problem ? { ...rule, enabled: false } : automations[0];
+    }
     const oldCfg = await find(STUDIO_CONFIG_ID);
     const cfgRec = {
       id: STUDIO_CONFIG_ID,
@@ -29553,9 +29628,9 @@ async function handle(env, user, x) {
   if (x.op === "aivoice")
     return aivoice({ x, env, user, gate, email: email4, now, find, insert, update, studioConfig, role: owner ? "Owner" : member.role });
   if (x.op === "studio")
-    return studio({ x, db, owner, find, insert, update, audit, now, gate });
+    return studio({ x, db, owner, find, insert, update, audit, now, gate, stmt });
   if (x.op === "ai")
-    return handleAi({ x, env, all, find, gate, audit, now, owner });
+    return handleAi({ x, env, all, find, gate, audit, now, owner, studioConfig });
   const ownerName = async () => {
     const p = await find(businessId);
     return p?.kind === "profile" ? p.config.owner : "Owner";
@@ -29741,6 +29816,7 @@ async function handle(env, user, x) {
       "Import 1\u2013200 contacts per batch."
     );
     const changes = [], saved = [];
+    let before = null;
     const seen = /* @__PURE__ */ new Set();
     if (x.op === "batch") {
       for (const r of await all(
@@ -29761,6 +29837,7 @@ async function handle(env, user, x) {
       );
       check2(kind !== "member" || owner, "Only the owner can edit the team.");
       const old = x.op === "batch" ? null : await find(r.id);
+      before = old;
       const module = moduleOf(kind);
       if (module) {
         deny(gate.can(module, old ? "edit" : "create"));
@@ -29836,7 +29913,7 @@ async function handle(env, user, x) {
             old.channel === data.channel && (old.channel !== "WhatsApp" || data.normalized === old.normalized),
             "Synced accounts and WhatsApp numbers cannot be reassigned."
           );
-        if (data.stage === "Won") data.wonAt = old?.wonAt || now;
+        if (pipelineOf(studioConfig).isWon(data.stage)) data.wonAt = old?.wonAt || now;
         else data.wonAt = null;
         if (studioConfig.leadFields?.length) {
           try {
@@ -29925,8 +30002,8 @@ async function handle(env, user, x) {
     if (x.op === "save" && saved.length === 1) {
       const rec = saved[0];
       if (rec.kind === "lead") {
-        const trigger2 = rows[0].rev ? "stage_changed" : "lead_created";
-        const autoRes = await runAutomations({ trigger: trigger2, record: rec, previous: null, actorEmail: email4, now, find, insert, update, stmt });
+        const trigger2 = !before ? "lead_created" : before.stage !== rec.stage ? "stage_changed" : null;
+        const autoRes = trigger2 && await runAutomations({ trigger: trigger2, record: rec, previous: before, actorEmail: email4, now, find, insert, update, stmt });
         if (autoRes?.createdRecords?.length) saved.push(...autoRes.createdRecords);
       } else if (rec.kind === "call") {
         const autoRes = await runAutomations({ trigger: "call_logged", record: rec, previous: null, actorEmail: email4, now, find, insert, update, stmt });
@@ -30043,7 +30120,7 @@ async function handle(env, user, x) {
             city: "",
             email: "",
             service: "General enquiry",
-            stage: "New",
+            stage: pipelineOf(studioConfig).first,
             owner: "me",
             value: 0,
             permission: "Unknown"

@@ -539,12 +539,12 @@ export async function connection(ctx, call) {
  * Stores each detail with its evidence, for people to check. Every value is examined again against the saved
  * conversation; what cannot be traced is stored only as an AI suggestion. A person's decision is never replaced.
  */
-export async function saveFacts(ctx, { w, conversation, lead, kept, now }) {
+export async function saveFacts(ctx, { w, conversation, lead, kept, now, services = "" }) {
   const turns = kept.turns || [], facts = {}, refused = { ...kept.refused };
   const model = Object.fromEntries(Object.entries(kept.facts || {}).map(([k, f]) => [k, f.value]));
-  for (const [k, f] of Object.entries(examine(model, turns).facts)) facts[k] = { ...f, previous: kept.facts[k].previous || [] };
+  for (const [k, f] of Object.entries(examine(model, turns, services).facts)) facts[k] = { ...f, previous: kept.facts[k].previous || [] };
   for (const [k, v] of Object.entries(model)) if (!facts[k]) refused[k] = { value: v, reason: "It could not be traced to the conversation." };
-  const said = provable(kept.fields, turns);
+  const said = provable(kept.fields, turns, services);
   for (const [k, f] of Object.entries(said.kept)) facts[k] ||= { ...f, previous: [] };
   for (const [k, f] of Object.entries(said.refused)) if (!facts[k]) refused[k] ||= f;
   const put = (field, f, suggested) => ctx.s.run("INSERT INTO voice_facts(id,workspace_id,conversation,lead_id,field,value,status,suggested,turn,excerpt,source,reason,previous,agreed_turn,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (conversation,field,suggested) DO UPDATE SET value=excluded.value,status=excluded.status,turn=excluded.turn,excerpt=excluded.excerpt,source=excluded.source,reason=excluded.reason,previous=excluded.previous,agreed_turn=excluded.agreed_turn,updated_at=excluded.updated_at WHERE voice_facts.reviewed_at IS NULL",
@@ -567,9 +567,10 @@ async function applyToCrm(ctx, { call, w, kept }, now) {
   const wanted = ["qualified", "appointment"].includes(call.outcome) ? cfg.qualifiedStage : ["callback", "handoff", "enquiry"].includes(call.outcome) ? cfg.contactedStage : null;
   const change = {};
   // The last gate: whatever produced these values, each one must still be found in what the customer said.
-  const proof = provable(kept.fields, kept.turns || []);
+  const version = call.agent_version && (await s.one("SELECT config FROM voice_agent_versions WHERE agent_id=? AND version=?", call.agent_id, call.agent_version));
+  const services = version?.config.business?.services || "", proof = provable(kept.fields, kept.turns || [], services);
   for (const [k, v] of Object.entries(proof.refused)) console.error("An AI detail without evidence was not saved", { call: call.id, field: k, reason: v.reason });
-  await saveFacts(ctx, { w, conversation: call.id, lead: lead.id, kept, now });
+  await saveFacts(ctx, { w, conversation: call.id, lead: lead.id, kept, now, services });
   for (const [k, { value: v, reason }] of Object.entries(proof.kept)) if (!reason && (!String(lead[k] || "").trim() || (k === "service" && lead[k] === "General enquiry"))) change[k] = v;
   const target = stages.find((x) => x.name === wanted);
   // Only early-stage leads move, and mandatory stage fields still apply.
@@ -578,7 +579,6 @@ async function applyToCrm(ctx, { call, w, kept }, now) {
   if (assignee?.kind === "member" && assignee.enabled && workspaceOf(assignee) === w.id && ["qualified", "appointment", "handoff", "callback"].includes(call.outcome)) change.owner = assignee.id;
   if (call.outcome === "opted_out") change.permission = "Opted out";
   const agent = await s.one("SELECT name,published_version FROM voice_agents WHERE id=?", call.agent_id);
-  const version = call.agent_version && (await s.one("SELECT config FROM voice_agent_versions WHERE agent_id=? AND version=?", call.agent_id, call.agent_version));
   // A request for a person goes to whoever the agent names, if they still work here.
   const person = call.outcome === "handoff" && version?.config.transfer?.to;
   const named = person && person !== "me" ? await crm.find(person) : null;

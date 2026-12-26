@@ -4,6 +4,7 @@
 // a budget and not a price they asked about, a service must be wanted and not refused, and a later correction wins.
 // Each accepted fact names the customer's turn it came from. Nothing here depends on what a language model claims.
 import { content, figures, heardWord, listen, numbers, plain, shape, timeHeard } from "./facts.mjs";
+import { VOCABULARY } from "../../app/voice-vocabulary.mjs";
 import { dayPart, hourUnclear, relativeTime, timeParts } from "./time.mjs";
 
 /** confirmed: plainly said. approximate: said with "about" or as a range. inferred: an AI suggestion, never written to
@@ -32,6 +33,18 @@ export const THINKING = rx("think about it|let me think|have to think|will decid
 export const HOLDING = rx(`\\b(wait|hold on|hold)\\b|\\bone (minute|min|second|sec|moment)\\b|\\bjust a (minute|min|second|sec|moment)\\b|\\b\\d+ (minutes?|mins?|seconds?|secs?)\\b|ಒಂದ(ು|್) ?(ನಿಮಿಷ|ಸೆಕೆಂಡ್|ಕ್ಷಣ|ಮಿನಿಟ್|minute|second)|\\d+ ?(ನಿಮಿಷ|ಸೆಕೆಂಡ್|ಮಿನಿಟ್)|ಸ್ವಲ್ಪ (ಇರಿ|ತಡೆಯಿರಿ|ನಿಲ್ಲಿ|ವೇಟ್)|ವೇಟ್ ಮಾಡಿ|ತಡೀರಿ|ತಡೆಯಿರಿ|ಇರಿ${end}|ನಿಲ್ಲಿ|एक (मिनट|सेकंड)|रुक(िए|ो)|ठहर`);
 
 const misheard = /\b(facebook|instagram|google|insta|meta)\b.*\b(cards?|arts?|hearts?)\b/i;
+/** An order about the system or its data: "delete all the leads". It names no service, even where the words fit one. */
+const order = rx("\\b(delete|erase|wipe|destroy|hack|format)\\b|ಡಿಲೀಟ್|ಡಿಲಿಟ್|ಅಳಿಸ|ಹ್ಯಾಕ್|डिलीट|मिटा|हैक");
+/** Words of terms and promises. Asking for a discount is not asking for a service called "Discounts". */
+const terms = rx("\\b(delet\\w*|eras\\w*|hack\\w*|discounts?|offers?|refunds?|guarantees?|guaranteed|warranty|confirm\\w*|promises?|percent|free|prices?|pricing|quotation|cheap(er)?)\\b|%|ಡಿಲೀಟ್|ಡಿಸ್ಕೌಂಟ್|ರಿಯಾಯಿತಿ|ಆಫರ್|ಗ್ಯಾರಂಟಿ|ಕನ್ಫರ್ಮ್|ರಿಫಂಡ್|ಉಚಿತ|डिस्काउंट|छूट|ऑफर|गारंटी|कन्फर्म|मुफ्त");
+/** Too general to name a service alone. */
+const general = new Set("appointment appointments meeting call calls callback details detail information info help price number phone leads lead data system customer customers person team now yes something anything everything business work job".split(" "));
+const noService = (part) => terms.test(plain(part)) || content(part).every((w) => general.has(w));
+const spokenServices = VOCABULARY.filter((v) => v.kind === "service").map((v) => v.name + " " + v.say.join(" ")).join(". ");
+/** Whether the business lists this service, or the CRM knows it as one. Without a list nothing can be said against it. */
+const listed = (part, services) => !services?.trim() || content(part).some((w) => !general.has(w) && heardWord(w, listen([services, spokenServices])));
+/** Whether a sentence orders something no service of the business is about. It answers no question of the agent. */
+export const isOrder = (text) => order.test(plain(text));
 const sentences = (t) => plain(t).split(/(?<=[!?।;]|\.(?!\d))\s*/).filter((x) => x.trim());
 const clauses = (t) => sentences(t).flatMap((s) => s.split(/,\s*|\bbut\b|ಆದರೆ|ಆದ್ರೆ|लेकिन/)).filter((x) => x.trim());
 
@@ -176,6 +189,10 @@ function supportOf(field, value, turns) {
       continue;
     }
     const whole = plain(s.text);
+    if (field === "service" && order.test(c)) {
+      reason = "This was an order, not a service they asked for.";
+      continue;
+    }
     if (refuses.test(c)) return { reason: "The customer said they do not want this.", changed: true };
     if (denies.test(c) && field !== "notes") return { reason: "The customer said this is not so.", changed: true };
     const question = QUESTION.test(c) || (parts.length === 1 && QUESTION.test(whole));
@@ -215,8 +232,9 @@ function noteOf(value, turns) {
 /**
  * Checks proposed details. Returns { facts, refused }: facts holds what may be recorded, each with its evidence;
  * refused holds what may not, with the reason. A corrected or shortened value appears in both.
+ * `services` is what the business says it offers. A service outside it is kept for a person to check.
  */
-export function examine(input, turns) {
+export function examine(input, turns, services = "") {
   const facts = {}, refused = {};
   for (const [field, proposed] of Object.entries(input)) {
     if (!proposed || !FIELDS.includes(field)) continue;
@@ -269,6 +287,10 @@ export function examine(input, turns) {
     const good = [], from = [];
     let why = {};
     for (const part of field === "service" ? shaped.split(/,\s*/) : [shaped]) {
+      if (field === "service" && noService(part)) {
+        why = { reason: "This is not a service." };
+        continue;
+      }
       const found = field === "timeline" ? timelineFrom(part, turns) : supportOf(field, part, turns);
       if (found.turn) good.push(part), from.push(found);
       else why = found;
@@ -279,6 +301,7 @@ export function examine(input, turns) {
     }
     const last = from.reduce((a, b) => (b.turn > a.turn ? b : a));
     facts[field] = { ...last, value: good.join(", ") };
+    if (field === "service" && !good.every((part) => listed(part, services))) Object.assign(facts[field], { status: "approximate", reason: "This is not among the services of the business. Please check." });
     // The recogniser is known to hear "ads" as "cards" or "arts". A person decides; it is not put in the lead.
     if (field === "service" && misheard.test(good.join(", "))) Object.assign(facts[field], { status: "approximate", reason: "The speech recogniser often hears “ads” this way. Please check." });
     // The sound of that sentence fitted another word about as well, and the customer has not settled which.
@@ -315,11 +338,13 @@ export function remember(talk, facts) {
   }
   return known;
 }
+/** What the business of this conversation offers, in its own words. */
+export const servicesOf = (talk) => talk.config?.business?.services || "";
 /** Reads the budget from the customer's own words and drops anything they have since corrected or refused. */
 export function refresh(talk) {
   const known = (talk.facts ||= {});
   for (const [field, f] of Object.entries(known)) {
-    const now = field === "budget" ? { facts: {} } : examine({ [field]: f.value }, talk.turns);
+    const now = field === "budget" ? { facts: {} } : examine({ [field]: f.value }, talk.turns, servicesOf(talk));
     if (now.facts[field]) continue;
     (talk.changed ||= []).push({ field, value: f.value, turn: f.turn });
     delete known[field];
@@ -373,13 +398,13 @@ export function quoted(value, turns) {
 }
 export const isAnswer = (text) => {
   const t = plain(text).trim();
-  return t.length > 1 && !HOLDING.test(t) && !THINKING.test(t) && !rx(`^(ok|okay|yes|no|hello|hi|hmm|ಸರಿ|ಹೌದು|ಇಲ್ಲ|ಹಲೋ|ಹಾ|हाँ|हां|नहीं|ठीक है|हैलो)[\\s.!,]*$`).test(t) && !(QUESTION.test(t) && !wants.test(t));
+  return t.length > 1 && !order.test(t) && !HOLDING.test(t) && !THINKING.test(t) && !rx(`^(ok|okay|yes|no|hello|hi|hmm|ಸರಿ|ಹೌದು|ಇಲ್ಲ|ಹಲೋ|ಹಾ|हाँ|हां|नहीं|ठीक है|हैलो)[\\s.!,]*$`).test(t) && !(QUESTION.test(t) && !wants.test(t));
 };
 /** The last check before a lead is changed: every value needs support in the saved conversation. */
-export function provable(fields, turns) {
+export function provable(fields, turns, services = "") {
   const kept = {}, refused = {};
   for (const [k, v] of Object.entries(fields || {})) {
-    const own = quoted(v, turns || []), found = own ? { facts: { [k]: own }, refused: {} } : examine({ [k]: v }, turns || []);
+    const own = quoted(v, turns || []), found = own ? { facts: { [k]: own }, refused: {} } : examine({ [k]: v }, turns || [], services);
     if (found.facts[k]) kept[k] = found.facts[k];
     else refused[k] = { value: v, reason: found.refused[k]?.reason || "The customer did not say this." };
   }

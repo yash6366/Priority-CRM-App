@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -32,11 +33,7 @@ class CrmData(val all:List<JSONObject>) {
     val profile=byId[BUSINESS_ID]?.optJSONObject("config")
     val studioConfig=byId[STUDIO_CONFIG_ID]?.optJSONObject("config")
     val notifications=kind("notification").sortedByDescending{it.optLong("created")}
-    val studioStages:List<String> = run{
-        val arr=studioConfig?.optJSONArray("pipelines")?.optJSONObject(0)?.optJSONArray("stages")
-        if(arr!=null && arr.length()>0) (0 until arr.length()).mapNotNull{arr.optJSONObject(it)?.optString("name")?.takeIf{s->s.isNotBlank()}}
-        else listOf("New","Contacted","Qualified","Proposal","Won","Lost")
-    }
+    val pipeline=Pipeline.from(studioConfig)
     val leadCustomFields:List<JSONObject> = run{
         val arr=studioConfig?.optJSONArray("leadFields")
         if(arr!=null) (0 until arr.length()).mapNotNull{arr.optJSONObject(it)} else emptyList()
@@ -224,10 +221,23 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
         processCallCapture()
     }
     fun syncNow(){Sync.schedule(ctx);say(if(online.value)"Sync started" else "Offline. Sync will run when connected.")}
-    fun queue(row:JSONObject,op:String="save",done:String="Saved. Syncing in the background.",after:()->Unit={})=run{
+    private val storing=mutableSetOf<String>()
+    /**
+     * Stores a change on the phone. Unlike [run] it never gives up because something else is busy: a save that is silently
+     * skipped is lost work. Only a second tap on the same button, while the first is still being stored, is left out.
+     * [after] runs once the change is stored, so a form must close there and not before.
+     */
+    private fun store(action:String,row:JSONObject,block:suspend ()->Unit){
+        val same=action+JSONObject(row.toString()).also{if(it.optInt("rev")==0)it.remove("id")}.toString()
+        if(!storing.add(same))return
+        viewModelScope.launch{
+            try{withContext(NonCancellable){block()}}catch(e:Exception){say(e.message?:"Could not save. Nothing was changed.")}finally{storing.remove(same)}
+        }
+    }
+    fun queue(row:JSONObject,op:String="save",done:String="Saved. Syncing in the background.",after:()->Unit={})=store(op,row){
         Sync.enqueue(ctx,row,op);say(if(online.value)done else "Saved offline. Will sync when connected.");after()
     }
-    fun remove(row:JSONObject,after:()->Unit={})=run{Sync.enqueueRemove(ctx,row);say("Deleted. Syncing in the background.");after()}
+    fun remove(row:JSONObject,after:()->Unit={})=store("remove",row){Sync.enqueueRemove(ctx,row);say("Deleted. Syncing in the background.");after()}
     fun discard(p:Pending)=run{Sync.discard(ctx,p.id);say("Queued change discarded")}
     fun retry(p:Pending)=run{Sync.retry(ctx,p.id);say("Retrying")}
     fun resolve(p:Pending,data:JSONObject,after:()->Unit)=run{Sync.resolve(ctx,p.id,data);say("Your changes will be reapplied to the latest version");after()}

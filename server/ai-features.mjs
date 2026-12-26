@@ -6,6 +6,7 @@
 // 5. Advisory employee performance insights (no automated employment decisions)
 import { z } from "zod";
 import { check } from "./meta.mjs";
+import { pipelineOf } from "../app/config-studio.mjs";
 
 const summarySchema = z.object({
   requirements: z.string().trim().max(1200),
@@ -66,7 +67,8 @@ function tryJson(text) {
   }
 }
 
-export async function handleAi({ x, env, all, find, gate, audit, now, owner }) {
+export async function handleAi({ x, env, all, find, gate, audit, now, owner, studioConfig }) {
+  const pipeline = pipelineOf(studioConfig);
   const { action } = x;
   const aiConfigured = Boolean(
     (env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN) ||
@@ -90,7 +92,7 @@ export async function handleAi({ x, env, all, find, gate, audit, now, owner }) {
           objections: notes.slice(-3).map((n) => n.body).join(" | ") || "No objections logged yet.",
           discussionPoints: msgs.slice(-3).map((m) => m.body).join(" | ") || "No recent messages.",
           pendingActions: tasks.map((t) => t.title).join(", ") || "No open tasks.",
-          nextSteps: lead.stage === "New" ? "Schedule initial discovery call." : "Follow up on pending proposal/requirements.",
+          nextSteps: lead.stage === pipeline.first ? "Schedule initial discovery call." : "Follow up on pending proposal/requirements.",
         },
       };
     }
@@ -168,7 +170,7 @@ export async function handleAi({ x, env, all, find, gate, audit, now, owner }) {
 
     const metrics = members.map((m) => {
       const mLeads = leads.filter((l) => l.owner === m.id);
-      const won = mLeads.filter((l) => l.stage === "Won").length;
+      const won = mLeads.filter((l) => pipeline.isWon(l.stage)).length;
       const mTasks = tasks.filter((t) => t.owner === m.id);
       const doneTasks = mTasks.filter((t) => t.done).length;
       const mCalls = calls.filter((c) => c.agent === m.name || c.loggedBy === m.id);

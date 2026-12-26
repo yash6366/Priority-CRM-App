@@ -52,6 +52,29 @@ export const DEFAULT_PIPELINE_STAGES = [
   { id: "lost", name: "Lost", color: "#6b7280", order: 6, requiredFields: [], allowedRoles: [] },
 ];
 
+export const STAGE_OUTCOMES = ["open", "won", "lost"];
+const wonName = /^(closed )?(won|enrolled|booked|completed|handed over|delivered|converted|sold)$/i, lostName = /\blost\b|^(dropped|cancell?ed|rejected|not interested)$/i;
+/** Whether a stage ends in a sale, ends without one, or is still open. Stages saved before this was a setting are read by name. */
+export const stageOutcome = (s) => (STAGE_OUTCOMES.includes(s?.outcome) ? s.outcome : wonName.test(s?.name) ? "won" : lostName.test(s?.name) ? "lost" : s?.id === "won" ? "won" : s?.id === "lost" ? "lost" : "open");
+/** The stages of the sales pipeline as every list, board and report needs them. */
+export function pipelineOf(studioConfig) {
+  const saved = studioConfig?.pipelines?.[0]?.stages, stages = saved?.length ? saved : DEFAULT_PIPELINE_STAGES, names = stages.map((s) => s.name);
+  const ends = new Map(stages.map((s) => [s.name, stageOutcome(s)]));
+  const outcome = (name) => ends.get(name) || stageOutcome({ name }), at = stages.findIndex((s) => s.id === "qualified" || s.name === "Qualified"), from = at < 0 ? 2 : at;
+  return {
+    names,
+    first: names[0],
+    outcome,
+    isWon: (name) => outcome(name) === "won",
+    isOpen: (name) => outcome(name) === "open",
+    isQualified: (name) => outcome(name) === "won" || (outcome(name) === "open" && names.indexOf(name) >= from),
+    /** The configured stages, and after them any stage that some lead still has but the settings no longer list. */
+    columns: (leads) => [...new Set([...names, ...leads.map((l) => l.stage)])],
+    /** Colour class: won and lost keep theirs, the others follow their order. */
+    tone: (name) => (outcome(name) === "won" ? 4 : outcome(name) === "lost" ? 5 : names.includes(name) ? Math.min(3, names.indexOf(name)) : 5),
+  };
+}
+
 const fullModFlags = () => ({ create: true, read: true, edit: true, delete: true, export: true });
 const fullCallFlags = () => ({ ...fullModFlags(), listen: true, transcript: true, aiReview: true, download: true });
 const allowModFlags = (...allowed) => ({
@@ -87,6 +110,33 @@ export const defaultRoleModules = (scopeOrRole = "Sales") => {
     workflows: allowModFlags("create", "read", "edit"),
   };
 };
+
+export const ACCESS_MODULES = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
+export const ACCESS_ACTIONS = ["create", "read", "edit", "delete", "export"];
+export const CALL_REVIEW_ACTIONS = ["listen", "transcript", "aiReview", "download"];
+const noFlags = (m) => Object.fromEntries([...ACCESS_ACTIONS, ...(m === "calls" ? CALL_REVIEW_ACTIONS : [])].map((a) => [a, false]));
+/** What a role may do when a member has no access rules of their own. Unknown roles get the least. */
+export function roleAccess(role, studioConfig = null) {
+  const set = role !== "Owner" && Array.isArray(studioConfig?.roles) ? studioConfig.roles.find((r) => r.name === role) : null;
+  const base = defaultRoleModules(role === "Owner" || role === "all" ? "" : role);
+  return {
+    scope: set?.scope || (["Manager", "Business Owner"].includes(role) ? "all" : "own"),
+    team: "",
+    modules: Object.fromEntries(ACCESS_MODULES.map((m) => [m, { ...noFlags(m), ...(set?.modules?.[m] || base[m]) }])),
+  };
+}
+/**
+ * The complete access of a member: their own rules where they have them, the role's everywhere else. Whatever was
+ * left out never widens access. The server decides with this and the team form shows it, so both always agree.
+ */
+export function memberAccess(member, studioConfig = null) {
+  const role = roleAccess(member?.role, studioConfig), own = member?.access;
+  if (!own) return role;
+  const modules = Object.fromEntries(ACCESS_MODULES.map((m) => [m, own.modules?.[m] ? { ...noFlags(m), ...own.modules[m] } : { ...role.modules[m] }]));
+  // Listening to and reading calls is granted by name, never by leaving calls out.
+  if (!own.modules?.calls) for (const a of CALL_REVIEW_ACTIONS) modules.calls[a] = false;
+  return { scope: own.scope || role.scope, team: own.team || "", modules };
+}
 
 /** Roles available on every installation. They can be reconfigured but not removed. */
 const SYSTEM_ROLES = [
@@ -281,6 +331,7 @@ export function normalizeStudioConfig(raw) {
       id: cleanStr(s.id, 40) || `stage_${si + 1}`,
       name: cleanStr(s.name, 40) || `Stage ${si + 1}`,
       color: safeColor(s.color, "#057861"),
+      outcome: stageOutcome(s),
       order: Number.isFinite(Number(s.order)) ? Number(s.order) : si + 1,
       requiredFields: Array.isArray(s.requiredFields) ? s.requiredFields.map((x) => cleanStr(x, 48)).filter(Boolean) : [],
       allowedRoles: Array.isArray(s.allowedRoles) ? s.allowedRoles.map((x) => cleanStr(x, 40)).filter(Boolean) : [],

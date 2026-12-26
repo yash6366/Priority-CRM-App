@@ -1,5 +1,6 @@
 package com.priority.crm.ui
 
+import com.priority.crm.Pipeline
 import androidx.compose.foundation.selection.toggleable
 
 import androidx.compose.foundation.BorderStroke
@@ -115,7 +116,7 @@ fun <T> FilterRow(options:List<Pair<T,String>>,selected:T,onSelect:(T)->Unit,mod
 fun Pill(text:String,fg:Color,bg:Color,modifier:Modifier=Modifier){
     Text(text,color=fg,style=MaterialTheme.typography.labelMedium,maxLines=1,modifier=modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal=8.dp,vertical=3.dp))
 }
-@Composable fun StageBadge(stage:String){val (fg,bg)=Brand.stage(stage);Pill(stage,fg,bg)}
+@Composable fun StageBadge(stage:String,pipeline:Pipeline){val (fg,bg)=Brand.stage(pipeline.tone(stage));Pill(stage,fg,bg)}
 
 @Composable
 fun Avatar(name:String,channel:String="",size:Int=40){

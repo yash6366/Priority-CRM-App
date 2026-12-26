@@ -26,6 +26,7 @@ import {
   INDUSTRY_PRESETS,
   defaultRoleModules,
   normalizeStudioConfig,
+  stageOutcome,
   applyIndustryPreset,
 } from "../config-studio.mjs";
 import { tones } from "../workflows.mjs";
@@ -44,6 +45,8 @@ const TABS = [
   ["data", "Data & Install", Database],
 ];
 
+const outcomes = [{ value: "open", label: "Still open" }, { value: "won", label: "Won" }, { value: "lost", label: "Lost" }];
+
 function downloadJson(filename, obj) {
   const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
@@ -59,7 +62,7 @@ export default function ConfigStudioPanel() {
   const [draft, setDraft] = useState(() => normalizeStudioConfig(ctx.studioConfig));
   const [history, setHistory] = useState({ runs: null, jobs: null });
   const [newField, setNewField] = useState({ label: "", type: "Text", section: "Custom fields", required: false, options: "" });
-  const [newStage, setNewStage] = useState({ name: "", color: "#057861", requiredFields: "" });
+  const [newStage, setNewStage] = useState({ name: "", color: "#057861", outcome: "open", requiredFields: "" });
   const [newAuto, setNewAuto] = useState({ name: "", trigger: "lead_created", action: "create_task", actionText: "", delayMinutes: 60 });
   const [newRole, setNewRole] = useState({ name: "", scope: "own" });
 
@@ -332,6 +335,7 @@ export default function ConfigStudioPanel() {
       {tab === "pipelines" && (
         <div className="panel">
           <h3>Pipeline Builder</h3>
+          <p className="muted">Reports count a lead as won or lost by what its stage means here.</p>
           {draft.pipelines[0]?.stages.map((s, idx) => (
             <div key={s.id} className="row between card" style={{ marginBottom: 8 }}>
               <div className="row gap">
@@ -339,6 +343,16 @@ export default function ConfigStudioPanel() {
                 <strong>{s.name}</strong>
                 {s.requiredFields?.length > 0 && <span className="muted" style={{ fontSize: 12 }}>Requires: {s.requiredFields.join(", ")}</span>}
               </div>
+              <Select
+                label={s.name + " means"}
+                style={{ maxWidth: 170, marginLeft: "auto" }}
+                value={stageOutcome(s)}
+                onChange={(outcome) => {
+                  const p0 = { ...draft.pipelines[0], stages: draft.pipelines[0].stages.map((v, i) => (i === idx ? { ...v, outcome } : v)) };
+                  setDraft({ ...draft, pipelines: [p0, ...draft.pipelines.slice(1)] });
+                }}
+                options={outcomes}
+              />
               {draft.pipelines[0].stages.length > 2 && (
                 <button
                   className="btn"
@@ -361,6 +375,9 @@ export default function ConfigStudioPanel() {
                 {tones.map((c) => <option key={c} value={c}>{c}</option>)}
               </Select>
             </Field>
+            <Field name="What this stage means">
+              <Select value={newStage.outcome} onChange={(value) => setNewStage({ ...newStage, outcome: value })} options={outcomes} />
+            </Field>
             <Field name="Mandatory field keys (optional)">
               <input placeholder="e.g. cf_monthly_budget" value={newStage.requiredFields} onChange={(e) => setNewStage({ ...newStage, requiredFields: e.target.value })} />
             </Field>
@@ -375,12 +392,13 @@ export default function ConfigStudioPanel() {
                 id: newStage.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"),
                 name: newStage.name.trim(),
                 color: newStage.color,
+                outcome: newStage.outcome,
                 order: p0.stages.length + 1,
                 requiredFields: newStage.requiredFields.split(",").map((x) => x.trim()).filter(Boolean),
                 allowedRoles: [],
               };
               setDraft({ ...draft, pipelines: [{ ...p0, stages: [...p0.stages, nextStage] }, ...draft.pipelines.slice(1)] });
-              setNewStage({ name: "", color: "#057861", requiredFields: "" });
+              setNewStage({ name: "", color: "#057861", outcome: "open", requiredFields: "" });
             }}
           >
             <Plus size={14} /> Add Stage

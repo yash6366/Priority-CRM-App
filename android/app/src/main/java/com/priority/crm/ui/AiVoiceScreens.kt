@@ -25,7 +25,7 @@ import com.priority.crm.*
 /** Real and simulated work must never be mistaken for each other. */
 @Composable private fun ModePill(live:Boolean)=if(live)Pill("Real",Color.White,Brand.Danger) else Pill("Simulation",Brand.Blue,Brand.BlueBg)
 @Composable private fun OutcomePill(call:VoiceCall){
-    val (fg,bg)=when(call.outcome){"qualified","appointment"->Brand.stage("Won");"opted_out","not_interested"->Brand.Danger to Brand.DangerBg;"callback","handoff"->Brand.Warn to Brand.WarnBg;else->Brand.Slate to Brand.Chip}
+    val (fg,bg)=when(call.outcome){"qualified","appointment"->Brand.Good;"opted_out","not_interested"->Brand.Danger to Brand.DangerBg;"callback","handoff"->Brand.Warn to Brand.WarnBg;else->Brand.Slate to Brand.Chip}
     Pill(call.label,fg,bg)
 }
 private fun length(seconds:Int)=if(seconds<=0)"" else "%d:%02d".format(seconds/60,seconds%60)
@@ -90,7 +90,7 @@ fun AiVoiceScreen(vm:CrmViewModel,nav:NavHostController){
                         Text((if(v.realCalls)"Real calls are approved." else "Real calls are off.")+" State at the last update.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                         v.services.forEach{s->Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f)){Text(s.name);Text(s.use,style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}
-                            when(s.good){true->Brand.stage("Won").let{(fg,bg)->Pill(s.state,fg,bg)};false->Pill(s.state,Brand.Danger,Brand.DangerBg);null->Pill(s.state,Brand.Slate,Brand.Chip)}
+                            when(s.good){true->Brand.Good.let{(fg,bg)->Pill(s.state,fg,bg)};false->Pill(s.state,Brand.Danger,Brand.DangerBg);null->Pill(s.state,Brand.Slate,Brand.Chip)}
                         }}
                     }}
                     item{CrmCard(Modifier.testTag("voice-sim-note")){Text(AiVoice.SIM_NOTE,style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}}

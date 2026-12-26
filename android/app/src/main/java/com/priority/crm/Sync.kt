@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import androidx.work.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,7 +50,15 @@ object Profile {
 }
 
 object Sync {
+    /** Held for a whole sync and for every change of the signed-in account. It can be held as long as the server takes. */
     val lock=Mutex()
+    /**
+     * Guards the queue and the cached records. It is never held during a network request, so what an employee saves is
+     * stored at once, also while a sync is running. Order: [lock] first, then [store]; never the other way round.
+     */
+    val store=Mutex()
+    /** The queued change that is being sent. New edits of that record go into a separate entry behind it. */
+    @Volatile internal var sending:String?=null
     val state=MutableStateFlow(SyncState())
     private val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
     fun schedule(ctx:Context) {
@@ -89,21 +98,21 @@ object Sync {
      * Queues a create/edit and updates the Room cache immediately. Consecutive edits of one record are
      * coalesced into a single outbox entry that keeps the first edit's revision and server base copy.
      */
-    suspend fun enqueue(ctx:Context,data:JSONObject,op:String="save")=withContext(Dispatchers.IO){lock.withLock{
+    suspend fun enqueue(ctx:Context,data:JSONObject,op:String="save")=withContext(Dispatchers.IO){store.withLock{
         val session=requireNotNull(Vault(ctx).load()){"Sign in again"}
         val scope=WorkspaceBinding.scope(session)
         val db=CrmDatabase.get(ctx);val dao=db.dao()
         val id=data.getString("id");val kind=data.getString("kind")
         db.withTransaction{
             val cached=dao.get(id)
-            val existing=dao.pendingFor(id).firstOrNull{it.operation==op}
-            if(existing!=null){
+            val existing=dao.pendingFor(id).lastOrNull{it.operation==op}
+            if(existing!=null&&existing.id!=sending){
                 require(existing.ownerScope==scope){"This queued change belongs to another CRM workspace or employee."}
                 val payload=JSONObject(existing.payload)
                 payload.put("data",Outbox.coalesce(payload.getJSONObject("data"),data))
                 dao.update(existing.copy(payload=payload.toString(),updated=System.currentTimeMillis()))
             }else{
-                val base=cached?.let{JSONObject(it.json)}?.takeUnless{it.optBoolean("pendingSync")}?.let(::clean).orEmpty()
+                val base=existing?.base?:cached?.let{JSONObject(it.json)}?.takeUnless{it.optBoolean("pendingSync")}?.let(::clean).orEmpty()
                 dao.enqueue(Pending(UUID.randomUUID().toString(),op,payload(op,data).toString(),record=id,base=base,ownerScope=scope))
             }
             val server=cached?.let{JSONObject(it.json)}
@@ -113,7 +122,7 @@ object Sync {
     }}
 
     /** Queues a deletion. A record created offline and never synced is simply dropped locally. */
-    suspend fun enqueueRemove(ctx:Context,row:JSONObject)=withContext(Dispatchers.IO){lock.withLock{
+    suspend fun enqueueRemove(ctx:Context,row:JSONObject)=withContext(Dispatchers.IO){store.withLock{
         val session=requireNotNull(Vault(ctx).load()){"Sign in again"}
         val scope=WorkspaceBinding.scope(session)
         val db=CrmDatabase.get(ctx);val dao=db.dao()
@@ -121,13 +130,15 @@ object Sync {
         db.withTransaction{
             val queued=dao.pendingFor(id)
             require(queued.all{it.ownerScope==scope}){"This queued change belongs to another CRM workspace or employee."}
-            val neverSynced=queued.any{it.operation in setOf("save","studio") && it.base.isEmpty() &&
+            val neverSynced=queued.any{it.operation in setOf("save","studio") && it.base.isEmpty() && it.id!=sending &&
                 JSONObject(it.payload).optJSONObject("data")?.optInt("rev",0)==0}
+            // One that is on its way to the server may already have arrived, so it is deleted there as well.
+            val sent=queued.any{it.id==sending}
             queued.forEach{pending->
                 dao.remove(pending.id)
                 if(pending.file.isNotEmpty())File(ctx.filesDir,"recordings/"+pending.file).delete()
             }
-            if(!neverSynced){
+            if(!neverSynced||sent){
                 val base=queued.firstOrNull{it.base.isNotEmpty()}?.base?:clean(row)
                 val rev=JSONObject(base).optInt("rev",row.optInt("rev"))
                 dao.enqueue(Pending(UUID.randomUUID().toString(),"remove",JSONObject().put("id",id).put("rev",rev).put("kind",row.optString("kind")).toString(),record=id,base=base,ownerScope=scope))
@@ -137,8 +148,46 @@ object Sync {
         schedule(ctx);Reminders.schedule(ctx)
     }}
 
+    /** Claims a queued change for sending, with everything typed so far. Null when it is gone or needs a decision first. */
+    internal suspend fun claim(ctx:Context,pendingId:String):Pending? = store.withLock{
+        val p=CrmDatabase.get(ctx).dao().pendingItem(pendingId)?.takeIf{it.state.isEmpty()}
+        sending=p?.id
+        p
+    }
+    /** The change arrived. Edits made meanwhile were made on top of it, so they continue from what the server saved. */
+    internal suspend fun delivered(ctx:Context,p:Pending,sent:JSONObject,saved:JSONObject)=store.withLock{
+        val db=CrmDatabase.get(ctx);val dao=db.dao()
+        db.withTransaction{
+            // The record on the phone moves to the saved revision at once. Otherwise the next edit would look like a conflict.
+            var shown:JSONObject?=saved
+            for(q in dao.pendingFor(p.record))if(q.id!=p.id&&q.operation!="upload"){
+                val body=JSONObject(q.payload)
+                if(q.operation=="remove"){
+                    shown=null
+                    if(body.optInt("rev")==sent.optInt("rev"))dao.update(q.copy(payload=body.put("rev",saved.getInt("rev")).toString(),base=saved.toString()))
+                }else Outbox.rebase(body.getJSONObject("data"),sent.optInt("rev"),saved.getInt("rev"))?.let{shown=Outbox.overlay(saved,it);dao.update(q.copy(payload=body.put("data",it).toString(),base=saved.toString()))}
+            }
+            shown?.let{dao.upsert(listOf(Record(p.record,saved.getString("kind"),it.toString())))}
+            dao.remove(p.id)
+        }
+        sending=null
+    }
+    /** Ends sending. If it did not arrive, edits made meanwhile join it again: one waiting change per record. */
+    internal suspend fun release(ctx:Context,p:Pending)=store.withLock{
+        sending=null
+        val db=CrmDatabase.get(ctx);val dao=db.dao()
+        if(p.operation in setOf("save","studio"))db.withTransaction{
+            val first=dao.pendingItem(p.id)?:return@withTransaction
+            val later=dao.pendingFor(p.record).filter{it.id!=p.id&&it.operation==p.operation}
+            if(later.isEmpty())return@withTransaction
+            val body=JSONObject(first.payload);var data=body.getJSONObject("data")
+            later.forEach{data=Outbox.coalesce(data,JSONObject(it.payload).getJSONObject("data"));dao.remove(it.id)}
+            dao.update(first.copy(payload=body.put("data",data).toString(),updated=System.currentTimeMillis()))
+        }
+    }
+
     /** Resolves a conflict: the reapplied payload is based on the server copy and its revision. */
-    suspend fun resolve(ctx:Context,pendingId:String,data:JSONObject)=withContext(Dispatchers.IO){lock.withLock{
+    suspend fun resolve(ctx:Context,pendingId:String,data:JSONObject)=withContext(Dispatchers.IO){store.withLock{
         val scope=Vault(ctx).scopeId()?:error("Sign in again")
         val db=CrmDatabase.get(ctx);val dao=db.dao()
         val p=dao.pendingItem(pendingId)?:return@withLock
@@ -153,11 +202,12 @@ object Sync {
     }}
 
     /** Discards a queued item and restores the last known server copy in the cache. */
-    suspend fun discard(ctx:Context,pendingId:String)=withContext(Dispatchers.IO){lock.withLock{
+    suspend fun discard(ctx:Context,pendingId:String)=withContext(Dispatchers.IO){store.withLock{
         val scope=Vault(ctx).scopeId()?:error("Sign in again")
         val db=CrmDatabase.get(ctx);val dao=db.dao()
         val p=dao.pendingItem(pendingId)?:return@withLock
         require(p.ownerScope==scope){"This queued change belongs to another CRM workspace or employee."}
+        require(p.id!=sending){"This change is being sent right now. Try again in a moment."}
         db.withTransaction{
             dao.remove(p.id)
             val restore=p.server.ifEmpty{p.base}
@@ -169,7 +219,7 @@ object Sync {
         if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
     }}
 
-    suspend fun retry(ctx:Context,pendingId:String)=withContext(Dispatchers.IO){lock.withLock{
+    suspend fun retry(ctx:Context,pendingId:String)=withContext(Dispatchers.IO){store.withLock{
         val scope=Vault(ctx).scopeId()?:error("Sign in again")
         val dao=CrmDatabase.get(ctx).dao();val p=dao.pendingItem(pendingId)?:return@withLock
         require(p.ownerScope==scope){"This queued change belongs to another CRM workspace or employee."}
@@ -182,10 +232,12 @@ object Sync {
      */
     suspend fun lockOut(ctx:Context,reason:String){
         val db=CrmDatabase.get(ctx)
-        Vault(ctx).clear()
-        // A cursor is only valid for the cache it describes. Lockout clears that cache.
-        SyncCursorStore.clear(ctx)
-        db.dao().clearRecords();db.dao().clearVoice()
+        store.withLock{
+            Vault(ctx).clear()
+            // A cursor is only valid for the cache it describes. Lockout clears that cache.
+            SyncCursorStore.clear(ctx)
+            db.dao().clearRecords();db.dao().clearVoice()
+        }
         Reminders.clear(ctx)
         ctx.getSharedPreferences("crm_caller_id",Context.MODE_PRIVATE).edit().clear().apply()
         ctx.getSystemService(android.app.NotificationManager::class.java).cancel(1002)
@@ -196,8 +248,10 @@ object Sync {
     suspend fun purge(ctx:Context) {
         cancel(ctx)
         val db=CrmDatabase.get(ctx)
-        db.withTransaction{db.dao().clearOutbox();db.dao().clearRecords();db.dao().clearVoice()}
-        File(ctx.filesDir,"recordings").deleteRecursively()
+        store.withLock{
+            db.withTransaction{db.dao().clearOutbox();db.dao().clearRecords();db.dao().clearVoice()}
+            File(ctx.filesDir,"recordings").deleteRecursively()
+        }
         SyncCursorStore.clear(ctx)
         Reminders.clear(ctx)
         Profile.clear(ctx)
@@ -258,13 +312,13 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                 purgeNoLongerVisiblePending(ctx,dao,activeScope,remote)
                 val beforePending=dao.pending().filter{it.ownerScope==activeScope&&it.state.isEmpty()}.map{it.id}
                 for(p in dao.pending()){
-                    val current=dao.pendingItem(p.id)?:continue
-                    if(current.state.isNotEmpty())continue
-                    if(current.ownerScope!=activeScope){
-                        dao.error(current.id,"Queued change is not bound to this CRM workspace and employee. Clear local data or sign back into its original account.","rejected")
+                    if(p.state.isNotEmpty())continue
+                    if(p.ownerScope!=activeScope){
+                        dao.error(p.id,"Queued change is not bound to this CRM workspace and employee. Clear local data or sign back into its original account.","rejected")
                         continue
                     }
-                    process(ctx,api,dao,current,remote)
+                    val current=Sync.claim(ctx,p.id)?:continue
+                    try{process(ctx,api,dao,current,remote)}finally{withContext(NonCancellable){Sync.release(ctx,current)}}
                 }
                 val changed=beforePending.any{dao.pendingItem(it)==null}
                 var cursor=pull.cursor
@@ -282,7 +336,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     }
                 }
                 val rows=remote.toMutableMap()
-                db.withTransaction{
+                Sync.store.withLock{db.withTransaction{
                     for(p in dao.pending()){
                         if(p.ownerScope!=activeScope)continue
                         if(p.state=="conflict" && p.record.isNotEmpty())rows[p.record]?.let{if(p.server!=it.json)dao.update(p.copy(server=it.json))}
@@ -296,7 +350,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                         }
                     }
                     dao.clearRecords();dao.upsert(rows.values.toList())
-                }
+                }}
                 SyncCursorStore.put(ctx,activeScope,cursor)
                 AiVoice.refresh(ctx,api,activeScope,Access.from(Profile.user.value,session.identity),
                     remote[CrmData.STUDIO_CONFIG_ID]?.let{JSONObject(it.json).optJSONObject("config")},accessChanged=pull.reset||pull.revoked.isNotEmpty())
@@ -348,9 +402,11 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
         var page=api.syncPage(saved)
         var reset=page.optBoolean("reset")
         val cursor=page.getString("cursor")
-        val remote=if(reset)mutableMapOf() else dao.allRecords().associateBy{it.id}.toMutableMap()
+        // Records and queue are read together, so that an edit made in between is not taken for the server's copy.
+        val (cached,waiting)=Sync.store.withLock{dao.allRecords() to dao.pending()}
+        val remote=if(reset)mutableMapOf() else cached.associateBy{it.id}.toMutableMap()
         if(!reset){
-            for(p in dao.pending())if(p.ownerScope==scope){
+            for(p in waiting)if(p.ownerScope==scope){
                 if(p.state=="conflict"&&p.server.isNotBlank())remote[p.record]=Record(p.record,JSONObject(p.server).optString("kind"),p.server)
                 else if(p.operation in setOf("save","studio","remove")){
                     if(p.base.isNotBlank()){val base=JSONObject(p.base);remote[p.record]=Record(p.record,base.optString("kind"),p.base)}else remote.remove(p.record)
@@ -452,6 +508,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     val current=remote[id]?.let{Sync.record(it)}
                     // Creates have stable ids: after a lost response, the record already exists with our values.
                     val already=current!=null && data.keys().asSequence().filter{it !in setOf("rev","created")}.all{Sync.equivalent(current.opt(it),data.opt(it))}
+                    var stored=current
                     if(!already){
                         if(current!=null && current.optInt("rev")!=data.optInt("rev")){
                             dao.update(p.copy(state="conflict",error="Changed on the server since your edit.",server=current.toString(),attempts=p.attempts+1,updated=System.currentTimeMillis()));return
@@ -459,13 +516,9 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                         if(current==null && data.optInt("rev")>0)throw ApiError(404,"This record was removed or is no longer assigned to you.")
                         val saved=api.crm(JSONObject().put("op",p.operation).put("data",data)).getJSONArray("saved").getJSONObject(0)
                         remote[id]=Record(id,saved.getString("kind"),saved.toString())
-                        // Later queued entries for the same record were made on top of this edit.
-                        for(q in dao.pendingFor(id)) if(q.id!=p.id && q.operation!="remove"){
-                            val qp=JSONObject(q.payload)
-                            Outbox.rebase(qp.getJSONObject("data"),data.optInt("rev"),saved.getInt("rev"))?.let{dao.update(q.copy(payload=qp.put("data",it).toString()))}
-                        }
+                        stored=saved
                     }
-                    dao.remove(p.id)
+                    Sync.delivered(ctx,p,data,stored!!)
                 }
             }
         }catch(e:ApiError){

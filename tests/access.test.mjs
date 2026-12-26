@@ -178,7 +178,8 @@ test("call review API redacts transcript and rejects direct audio/AI requests un
 
 test("export returns only leads in scope and is audited", async (t) => {
   const { owner, staff } = await backend(t);
-  const a = await staff("staff-a", { access: { scope: "own" } });
+  // Exporting is granted by name. A partial access setting no longer hands it out.
+  const a = await staff("staff-a", { access: { scope: "own", modules: { leads: { create: true, read: true, edit: true, delete: false, export: true } } } });
   await owner.crm({ op: "save", data: lead("lead-a", "staff-a", "9876500001") });
   await owner.crm({ op: "save", data: lead("lead-x", "me", "9876500002") });
   const out = await a.crm({ op: "export", kind: "leads" });

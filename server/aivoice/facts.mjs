@@ -135,14 +135,17 @@ const dates = [
   ...[["sun", "ಭಾನುವಾರ|ರವಿವಾರ|ಸಂಡೇ|ಸಂಡೆ|रविवार|संडे"], ["mon", "ಸೋಮವಾರ|ಮಂಡೇ|ಮಂಡೆ|सोमवार|मंडे"], ["tues", "ಮಂಗಳವಾರ|ಟ್ಯೂಸ್|मंगलवार"], ["wednes", "ಬುಧವಾರ|ವೆಡ್ನೆಸ್|ವೆನ್ಸ್|बुधवार"], ["thurs", "ಗುರುವಾರ|ಥರ್ಸ್|ತರ್ಸ್|गुरुवार"], ["fri", "ಶುಕ್ರವಾರ|ಫ್ರೈಡ|शुक्रवार"], ["satur", "ಶನಿವಾರ|ಸ್ಯಾಟರ್|ಸಾಟರ್|शनिवार"]].map(([en, local]) => [en, new RegExp(en + "day|" + local), new RegExp(en + "day|" + local)]),
 ];
 const months = "january february march april may june july august september october november december".split(" ");
-function heardStart(value, lines) {
+/** Said about a call, an answer or a promise and not about starting: "confirm it right now", "call me next week". */
+const errand = /confirm|\b(call|tell|say|answer|promise|give|send|show|delete|remove)\b|discount|ಕನ್ಫರ್ಮ್|ಕನ್ಫರಂ|ಖಚಿತ|ಡಿಸ್ಕೌಂಟ್|ರಿಯಾಯಿತಿ|(ಕರೆ|ಕಾಲ್|ಫೋನ್) ?ಮಾಡ|ಹೇಳಿ|ತಿಳಿಸಿ|ಕಳಿಸಿ|ಕಳುಹಿಸಿ|ಕೊಡಿ|ಡಿಲೀಟ್|ಅಳಿಸ|कन्फर्म|पक्का|डिस्काउंट|छूट|(कॉल|फोन) कर|बताओ|बताइए|भेज|डिलीट/i;
+const wanted = /\b(want|need|require)|ಬೇಕು|ಬೇಕಿತ್ತು|ಬೇಕಾಗ|ಬೇಕಿದೆ|चाहिए/i, whenAsked = /\bwhen\b|\bhow soon\b|ಯಾವಾಗ|कब/i;
+function heardStart(value, lines, answers = []) {
   const v = plain(value), use = lines.filter((t) => !hold.test(plain(t))).map((t) => plain(t).replace(/per month|a month|monthly|ತಿಂಗಳಿಗೆ|हर महीने|महीने का/g, " "));
   if (/minute|second|\bhours?\b|ನಿಮಿಷ|ಗಂಟೆ|मिनट|बजे/.test(v)) return false;
   const named = whens.filter(([, r]) => r.test(v)), dated = dates.filter(([, r]) => r.test(v)), month = months.filter((m) => new RegExp("\\b" + m).test(v));
   if (!named.length && !dated.length && !month.length) return content(value).length > 0 && content(value).every((w) => heardWord(w, listen(use)));
   const starts = use.filter((t) => begins.test(t));
   // A day alone is usually the day of a call or visit, so it counts only when they spoke of starting.
-  return named.every(([k, , r]) => use.some((t) => r.test(t) && !(k === "now" && no.test(t)))) && dated.every(([, , r]) => starts.some((t) => r.test(t))) && month.every((m) => heardWord(m, listen(use))) && figures(v, listen(use));
+  return named.every(([k, , r]) => use.some((t) => r.test(t) && (begins.test(t) || !errand.test(t)) && !(k === "now" && (no.test(t) || !(begins.test(t) || wanted.test(t) || answers.includes(t)))))) && dated.every(([, , r]) => starts.some((t) => r.test(t))) && month.every((m) => heardWord(m, listen(use))) && figures(v, listen(use));
 }
 /** Whether the day and hour a model wants to record for a call or visit were both given by the customer. */
 export function timeHeard(when, turns) {
@@ -178,7 +181,11 @@ function budgetOf(value, text) {
 export function shape(field, value, turns) {
   const { own, agreed } = spoken(turns), lines = [...own, ...agreed], text = listen(lines);
   if (field === "budget") return budgetOf(value, text);
-  if (field === "timeline") return heardStart(value, lines) ? value : "";
+  if (field === "timeline") {
+    // "Now" alone says when to start only in answer to that question.
+    const answers = turns.filter((t, i) => t.who === "customer" && turns[i - 1]?.who === "agent" && (begins.test(plain(turns[i - 1].text)) || whenAsked.test(plain(turns[i - 1].text)))).map((t) => plain(t.text).replace(/per month|a month|monthly|ತಿಂಗಳಿಗೆ|हर महीने|महीने का/g, " "));
+    return heardStart(value, lines, answers) ? value : "";
+  }
   // "Facebook ಬೇಡ, Instagram ಬೇಕು" asks for one of the two.
   if (field === "service") return trace(value.replace(/\s+services?\b/gi, ""), listen(lines.flatMap((t) => t.split(/[,.;!?।]|\bbut\b|ಆದರೆ|लेकिन/)).filter((t) => !unwanted.test(plain(t)))));
   return trace(value, text);

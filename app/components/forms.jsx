@@ -32,7 +32,6 @@ import {
   fresh,
   digits,
   channels,
-  stages,
   money,
   fmt,
 } from "../crm-utils.mjs";
@@ -47,6 +46,7 @@ import {
   Empty,
 } from "./ui";
 import { MAIN_WORKSPACE, workspaceOf } from "../voice-config.mjs";
+import { ACCESS_ACTIONS, CALL_REVIEW_ACTIONS, memberAccess } from "../config-studio.mjs";
 import { ownerOptions, SearchBox } from "./pages";
 import { TaskRow } from "./dashboard";
 function Foot({ label = "Save", remove, children }) {
@@ -89,10 +89,10 @@ function Edit({ kind, row, extra }) {
     go,
     connections,
     studioConfig,
+    pipeline,
     workspace,
     company: { services },
   } = useCRM();
-  const pipelineStages = studioConfig?.pipelines?.[0]?.stages?.map((s) => s.name) || stages;
   const leadFields = studioConfig?.leadFields || [];
   const roleChoices = (studioConfig?.roles || [])
     .map((ro) => ro.name)
@@ -101,7 +101,7 @@ function Edit({ kind, row, extra }) {
   // Employees limited to their own or team records create records assigned to themselves.
   const self = user?.owner ? "me" : user?.memberId || "me";
   const presets = {
-    lead: { ...newLead(), owner: self, service: services[0] || "General enquiry" },
+    lead: { ...newLead(pipeline.first), owner: self, service: services[0] || "General enquiry" },
     task: {
       title: "",
       owner: byId[extra?.lead]?.owner || self,
@@ -254,7 +254,7 @@ function Edit({ kind, row, extra }) {
             })}
             {input("email", "Email", { type: "email" })}
             {select("channel", "Channel", channels, { disabled: !!r.remote })}
-            {select("stage", "Stage", pipelineStages)}
+            {select("stage", "Stage", pipeline.columns(r.stage ? [r] : []))}
             <Field name="Service">
               <input
                 list="svcs"
@@ -475,7 +475,8 @@ function Edit({ kind, row, extra }) {
               Allow workspace access with this email
             </label>
             <AccessEditor
-              value={r.access}
+              member={r}
+              studioConfig={studioConfig}
               onChange={(access) => field("access")(access)}
             />
             <small className="span">
@@ -876,7 +877,7 @@ function Import() {
   let rows = [],
     fail = "";
   try {
-    if (raw) rows = readCSV(raw);
+    if (raw) rows = readCSV(raw, pipeline.first);
   } catch (e) {
     fail = e.message;
   }
@@ -1368,23 +1369,26 @@ const modules = [
   ["social", "Social planner"],
   ["workflows", "Workflow records"],
 ];
-const verbs = ["create", "read", "edit", "delete", "export"];
-const callReviewVerbs = ["listen", "transcript", "aiReview", "download"];
-const allAccessVerbs = [...verbs, ...callReviewVerbs];
-function AccessEditor({ value, onChange }) {
-  const a = {
-    scope: value?.scope || "all",
-    team: value?.team || "",
-    modules: value?.modules || {},
-  };
-  const flags = (m) => ({
-    ...Object.fromEntries([...verbs, ...callReviewVerbs].map((v) => [v, false])),
-    ...Object.fromEntries(verbs.map((v) => [v, true])),
-    ...(a.modules[m] || {}),
-  });
-  const set = (next) => onChange({ ...a, ...next });
+const allAccessVerbs = [...ACCESS_ACTIONS, ...CALL_REVIEW_ACTIONS];
+/** Shows what the member can really do. Changing one box saves the whole table, so nothing else changes with it. */
+function AccessEditor({ member, studioConfig, onChange }) {
+  const a = memberAccess(member, studioConfig);
+  const flags = (m) => a.modules[m];
+  const set = (next) => onChange({ ...member.access, ...a, ...next });
   return (
     <div className="span stack">
+      <div className="between">
+        <small>
+          {member.access
+            ? "This person has their own access rules. Changing the role does not change them."
+            : "This person has the access of their role. Change a box below to give them their own rules."}
+        </small>
+        {member.access && (
+          <button type="button" className="btn" onClick={() => onChange(null)}>
+            Use role defaults
+          </button>
+        )}
+      </div>
       <Field name="Record access" full>
         <select
           value={a.scope}
@@ -1420,7 +1424,7 @@ function AccessEditor({ value, onChange }) {
               <td>{label}</td>
               {allAccessVerbs.map((v) => (
                 <td key={v}>
-                  {m === "calls" || !callReviewVerbs.includes(v) ? <input
+                  {m === "calls" || !CALL_REVIEW_ACTIONS.includes(v) ? <input
                     type="checkbox"
                     aria-label={label + " " + v}
                     checked={flags(m)[v]}
@@ -1429,7 +1433,9 @@ function AccessEditor({ value, onChange }) {
                       set({
                         modules: {
                           ...a.modules,
-                          [m]: { ...flags(m), [v]: e.target.checked },
+                          [m]: v === "read" && !e.target.checked
+                            ? Object.fromEntries(Object.keys(flags(m)).map((k) => [k, false]))
+                            : { ...flags(m), [v]: e.target.checked },
                         },
                       })
                     }

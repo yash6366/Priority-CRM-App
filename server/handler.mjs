@@ -3,11 +3,12 @@ import {
   STUDIO_CONFIG_ID,
   defaultStudioConfig,
   normalizeStudioConfig,
+  pipelineOf,
   validateCustomFields,
 } from "../app/config-studio.mjs";
 import { studio } from "./studio.mjs";
 import { voice } from "./voice.mjs";
-import { runAutomations } from "./automations.mjs";
+import { checkRules, runAutomations } from "./automations.mjs";
 import { handleAi } from "./ai-features.mjs";
 import { aivoice, enrolNewLeads } from "./aivoice/index.mjs";
 import { isMissed, leadsArrived, missedCall } from "./aivoice/auto.mjs";
@@ -91,7 +92,8 @@ const schemas = {
     email: z.union([z.literal(""), str.email()]),
     role: required.max(40),
     enabled: z.boolean(),
-    access: accessSchema.optional(),
+    // null returns the member to the defaults of their role.
+    access: accessSchema.nullable().optional(),
   }),
   snippet: z.object({ title: required, body }),
   post: z.object({
@@ -219,7 +221,8 @@ export async function handle(env, user, x) {
       now,
     )).map(unpack);
     for (const task of overdueTasks) {
-      await runAutomations({ trigger: "task_overdue", record: task, previous: null, actorEmail: "system", now, find, insert, update, stmt });
+      // Everyone signs in and loads through here, so a failing rule may never stop it.
+      await runAutomations({ trigger: "task_overdue", record: task, previous: null, actorEmail: "system", now, find, insert, update, stmt }).catch((e) => console.error("Overdue rules failed", { task: task.id, message: e.message }));
     }
   }
   if (x.op === "access")
@@ -263,6 +266,11 @@ export async function handle(env, user, x) {
     check(owner, "Only the owner can import installation configuration.");
     check(x.bundle && x.bundle.format === "priority-crm-install-v1", "Invalid configuration bundle.");
     const nextCfg = normalizeStudioConfig(x.bundle.studioConfig);
+    // Rules from another installation may name people and stages that do not exist here. Those arrive switched off.
+    for (const [i, rule] of nextCfg.automations.entries()) {
+      const { problem, automations } = await checkRules({ ...nextCfg, automations: [rule] }, null, { find, stmt });
+      nextCfg.automations[i] = problem ? { ...rule, enabled: false } : automations[0];
+    }
     const oldCfg = await find(STUDIO_CONFIG_ID);
     const cfgRec = {
       id: STUDIO_CONFIG_ID,
@@ -299,9 +307,9 @@ export async function handle(env, user, x) {
   if (x.op === "aivoice")
     return aivoice({ x, env, user, gate, email, now, find, insert, update, studioConfig, role: owner ? "Owner" : member.role });
   if (x.op === "studio")
-    return studio({ x, db, owner, find, insert, update, audit, now, gate });
+    return studio({ x, db, owner, find, insert, update, audit, now, gate, stmt });
   if (x.op === "ai")
-    return handleAi({ x, env, all, find, gate, audit, now, owner });
+    return handleAi({ x, env, all, find, gate, audit, now, owner, studioConfig });
   const ownerName = async () => {
     const p = await find(businessId);
     return p?.kind === "profile" ? p.config.owner : "Owner";
@@ -502,6 +510,7 @@ export async function handle(env, user, x) {
     );
     const changes = [],
       saved = [];
+    let before = null;
     const seen = new Set();
     if (x.op === "batch") {
       for (const r of await all(
@@ -523,6 +532,7 @@ export async function handle(env, user, x) {
       );
       check(kind !== "member" || owner, "Only the owner can edit the team.");
       const old = x.op === "batch" ? null : await find(r.id);
+      before = old;
       const module = moduleOf(kind);
       if (module) {
         deny(gate.can(module, old ? "edit" : "create"));
@@ -602,7 +612,7 @@ export async function handle(env, user, x) {
                 data.normalized === old.normalized),
             "Synced accounts and WhatsApp numbers cannot be reassigned.",
           );
-        if (data.stage === "Won") data.wonAt = old?.wonAt || now;
+        if (pipelineOf(studioConfig).isWon(data.stage)) data.wonAt = old?.wonAt || now;
         else data.wonAt = null;
         if (studioConfig.leadFields?.length) {
           try {
@@ -699,8 +709,9 @@ export async function handle(env, user, x) {
     if (x.op === "save" && saved.length === 1) {
       const rec = saved[0];
       if (rec.kind === "lead") {
-        const trigger = rows[0].rev ? "stage_changed" : "lead_created";
-        const autoRes = await runAutomations({ trigger, record: rec, previous: null, actorEmail: email, now, find, insert, update, stmt });
+        // Any other edit of a lead is not a stage change.
+        const trigger = !before ? "lead_created" : before.stage !== rec.stage ? "stage_changed" : null;
+        const autoRes = trigger && await runAutomations({ trigger, record: rec, previous: before, actorEmail: email, now, find, insert, update, stmt });
         if (autoRes?.createdRecords?.length) saved.push(...autoRes.createdRecords);
       } else if (rec.kind === "call") {
         const autoRes = await runAutomations({ trigger: "call_logged", record: rec, previous: null, actorEmail: email, now, find, insert, update, stmt });
@@ -821,7 +832,7 @@ export async function handle(env, user, x) {
             city: "",
             email: "",
             service: "General enquiry",
-            stage: "New",
+            stage: pipelineOf(studioConfig).first,
             owner: "me",
             value: 0,
             permission: "Unknown",

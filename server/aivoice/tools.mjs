@@ -11,7 +11,7 @@ import { automate, suppress } from "./calls.mjs";
 import { search } from "./knowledge.mjs";
 import { spokenTime } from "./time.mjs";
 import { content, figuresHeard, heardWord, listen, plain } from "./facts.mjs";
-import { QUESTION, THINKING, agreedTurn, examine, refresh, remember, saidOrAgreed, statements, timeEvidence } from "./evidence.mjs";
+import { QUESTION, THINKING, agreedTurn, examine, refresh, remember, saidOrAgreed, servicesOf, statements, timeEvidence } from "./evidence.mjs";
 import { digest, uid } from "./store.mjs";
 import { CLOSE, MIN_SCORE } from "./vectors.mjs";
 import * as engine from "./engine.mjs";
@@ -66,7 +66,7 @@ const tools = {
     input: z.object({ service: said(120, "Service wanted").optional(), city: said(80, "City or area").optional(), company: said(120, "Business name").optional(), budget: said(80, "Budget in the customer's words").optional(), timeline: said(80, "When they want to start").optional(), notes: said(400, "Anything else they need").optional() }).refine((o) => Object.values(o).some(Boolean), "Nothing to save."),
     about: "Save what the customer said they need. Use only what they actually said.",
     async run(t, input) {
-      const { agent, talk, now } = t, { facts, refused } = examine(input, talk.turns), names = Object.keys(facts);
+      const { agent, talk, now } = t, { facts, refused } = examine(input, talk.turns, servicesOf(talk)), names = Object.keys(facts);
       // Kept for a person to look at. They are never written to the lead or its notes.
       talk.refused = { ...talk.refused, ...refused };
       const notSaid = Object.keys(refused), hint = refused.budget?.ask ? "Ask the customer whether that amount is their budget." : "Details under notSaid were changed or left out because the customer did not say them. Do not repeat them as facts.";

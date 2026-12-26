@@ -1,5 +1,6 @@
 package com.priority.crm.ui
 
+import com.priority.crm.Pipeline
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -97,7 +98,7 @@ fun HomeScreen(vm:CrmViewModel,nav:NavHostController){
     val openTasks=data.tasks.filter{!it.optBoolean("done")}
     val overdue=openTasks.count{it.optLong("due") in 1 until today}
     val dueToday=openTasks.filter{it.optLong("due") in today until tomorrow}
-    val activeLeads=data.leads.filter{!it.optBoolean("archived") && it.optString("stage") !in setOf("Won","Lost")}
+    val activeLeads=data.leads.filter{!it.optBoolean("archived") && data.pipeline.isOpen(it.optString("stage"))}
     val weekCalls=data.calls.count{it.optLong("created")>=today-6*86_400_000L}
     val unread=data.threads.count{it.unread}
     val widgets=data.studioConfig?.optJSONObject("dashboard")?.optJSONArray("widgets")
@@ -130,9 +131,9 @@ fun HomeScreen(vm:CrmViewModel,nav:NavHostController){
                     "followup_metrics"->if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item{StatCard("Follow-ups today",dueToday.size.toString(),Icons.Filled.Event,Brand.Green,hint=if(overdue>0)"$overdue overdue" else null,onClick={nav.navigate(Routes.TASKS)})}
                     "pipeline_summary"->if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(span={GridItemSpan(maxLineSpan)}){CrmCard{
                         Text("Pipeline",style=MaterialTheme.typography.titleMedium)
-                        Row(Modifier.fillMaxWidth().padding(vertical=10.dp).height(10.dp).clip(RoundedCornerShape(5.dp))){Brand.stages.forEach{s->val n=data.leads.count{!it.optBoolean("archived")&&it.optString("stage")==s};if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(Brand.stage(s).first))};if(data.leads.none{!it.optBoolean("archived")})Box(Modifier.weight(1f).fillMaxHeight().background(Brand.Line))}
-                        FlowRowStages(data.leads){nav.navigate(Routes.PIPELINE)}
-                        val wonValue=data.leads.filter{it.optString("stage")=="Won"}.sumOf{it.optDouble("value",0.0)};if(wonValue>0)Text("Won value · "+money(wonValue),style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                        Row(Modifier.fillMaxWidth().padding(vertical=10.dp).height(10.dp).clip(RoundedCornerShape(5.dp))){data.pipeline.columns(data.leads).forEach{s->val n=data.leads.count{!it.optBoolean("archived")&&it.optString("stage")==s};if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(Brand.stage(data.pipeline.tone(s)).first))};if(data.leads.none{!it.optBoolean("archived")})Box(Modifier.weight(1f).fillMaxHeight().background(Brand.Line))}
+                        FlowRowStages(data.leads,data.pipeline){nav.navigate(Routes.PIPELINE)}
+                        val wonValue=data.leads.filter{data.pipeline.isWon(it.optString("stage"))}.sumOf{it.optDouble("value",0.0)};if(wonValue>0)Text("Won value · "+money(wonValue),style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                     }}
                     "task_completion"->if(data.isModuleEnabled("tasks")&&access.can("tasks","read")){
                         item(span={GridItemSpan(maxLineSpan)}){SectionTitle("Today's follow-ups"){Row(verticalAlignment=Alignment.CenterVertically){if(access.can("tasks","create"))TextButton(onClick={nav.navigate(Routes.taskEdit())}){Icon(Icons.Filled.Add,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text("Add")};TextButton(onClick={nav.navigate(Routes.TASKS)}){Text("All")}}}}
@@ -154,9 +155,9 @@ fun HomeScreen(vm:CrmViewModel,nav:NavHostController){
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FlowRowStages(leads:List<JSONObject>,onClick:()->Unit){
+private fun FlowRowStages(leads:List<JSONObject>,pipeline:Pipeline,onClick:()->Unit){
     FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Brand.stages.forEach{s->val n=leads.count{!it.optBoolean("archived")&&it.optString("stage")==s};val (fg,bg)=Brand.stage(s)
+        pipeline.columns(leads.filter{!it.optBoolean("archived")}).forEach{s->val n=leads.count{!it.optBoolean("archived")&&it.optString("stage")==s};val (fg,bg)=Brand.stage(pipeline.tone(s))
             Surface(onClick=onClick,color=bg,shape=RoundedCornerShape(6.dp)){Text("$s · $n",color=fg,style=MaterialTheme.typography.labelMedium,modifier=Modifier.padding(horizontal=8.dp,vertical=4.dp))}}
     }
 }

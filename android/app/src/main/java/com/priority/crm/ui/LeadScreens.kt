@@ -49,7 +49,7 @@ fun LeadRow(l:JSONObject,data:CrmData,selected:Boolean=false,onClick:()->Unit){
         modifier=Modifier.testTag("lead-row").then(if(selected)Modifier.background(Brand.Pale,MaterialTheme.shapes.medium) else Modifier),
         leading={Avatar(l.optString("name"),l.optString("channel"))},
         meta=data.ownerLabel(l.optString("owner"))+(if(l.optBoolean("pendingSync"))" · waiting to sync" else "")+(if(l.optBoolean("archived"))" · archived" else ""),
-        trailing={StageBadge(l.optString("stage"))},onClick=onClick)
+        trailing={StageBadge(l.optString("stage"),data.pipeline)},onClick=onClick)
 }
 
 @Composable
@@ -79,7 +79,7 @@ fun LeadsScreen(vm:CrmViewModel,nav:NavHostController){
             Column(Modifier.weight(1f).fillMaxHeight()){
                 Column(Modifier.padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     SearchField(query,{query=it},"Search name, phone, company")
-                    FilterRow(listOf("All" to "All stages")+data.studioStages.map{it to it},stage,{stage=it})
+                    FilterRow(listOf("All" to "All stages")+data.pipeline.columns(data.leads).map{it to it},stage,{stage=it})
                     FilterRow(listOf("all" to "Everyone's","mine" to "Assigned to me","archived" to "Archived"),if(archived)"archived" else owner,{
                         if(it=="archived"){archived=!archived}else{archived=false;owner=it}
                     })
@@ -162,7 +162,7 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
                 }
             }
             Row(Modifier.padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                StageBadge(l.optString("stage"));Pill(l.optString("service"),Brand.Ink,Brand.Chip)
+                StageBadge(l.optString("stage"),data.pipeline);Pill(l.optString("service"),Brand.Ink,Brand.Chip)
                 if(l.optDouble("value",0.0)>0)Pill(money(l.optDouble("value")),Brand.GreenDark,Brand.Pale)
                 if(l.optBoolean("pendingSync"))Pill("Waiting to sync",Brand.Warn,Brand.WarnBg)
             }
@@ -233,7 +233,7 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
         }
         if(canEdit&&!l.optBoolean("archived")){
             Text("Stage",style=MaterialTheme.typography.titleSmall)
-            FilterRow(data.studioStages.map{it to it},l.optString("stage"),{s->if(s!=l.optString("stage"))vm.queue(leadEdit(l).put("stage",s),done="Moved to $s")})
+            FilterRow(data.pipeline.columns(listOf(l)).map{it to it},l.optString("stage"),{s->if(s!=l.optString("stage"))vm.queue(leadEdit(l).put("stage",s),done="Moved to $s")})
         }
         val customObj=l.optJSONObject("custom")
         if(data.leadCustomFields.isNotEmpty()&&customObj!=null){
@@ -279,9 +279,9 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
     }
     if(confirmArchive)ConfirmDialog(if(l.optBoolean("archived"))"Restore this lead?" else "Archive this lead?","Archived leads are hidden from lists and outbound contact is disabled. The record and its history are kept.",
         if(l.optBoolean("archived"))"Restore" else "Archive",!l.optBoolean("archived"),{vm.queue(leadEdit(l).put("archived",!l.optBoolean("archived")),done=if(l.optBoolean("archived"))"Restored" else "Archived")},{confirmArchive=false})
-    if(dialog=="note")NoteDialog({dialog=""}){body->vm.queue(JSONObject().put("id",UUID.randomUUID().toString()).put("kind","note").put("lead",id).put("body",body),done="Note added")}
+    if(dialog=="note")NoteDialog({dialog=""}){body->vm.queue(after={dialog=""},row=JSONObject().put("id",UUID.randomUUID().toString()).put("kind","note").put("lead",id).put("body",body),done="Note added")}
     if(dialog=="call")LogCallDialog({dialog=""}){dir,outcome,secs,note->
-        vm.queue(JSONObject().put("id",UUID.randomUUID().toString()).put("kind","call").put("lead",id).put("direction",dir).put("outcome",outcome).put("minutes",secs/60.0).put("note",note),done="Call logged")
+        vm.queue(JSONObject().put("id",UUID.randomUUID().toString()).put("kind","call").put("lead",id).put("direction",dir).put("outcome",outcome).put("minutes",secs/60.0).put("note",note),done="Call logged"){dialog=""}
     }
 }
 
@@ -299,11 +299,12 @@ fun timeline(l:JSONObject,data:CrmData):List<Event>{
     return out.sortedByDescending{it.time}
 }
 
+/** Stays open until the note is stored, so that a failure does not lose what was typed. */
 @Composable
 fun NoteDialog(onClose:()->Unit,onSave:(String)->Unit){
     var body by remember{mutableStateOf("")}
     AlertDialog(onDismissRequest=onClose,title={Text("Internal note")},text={Field(body,{if(it.length<=5000)body=it},"Visible to colleagues with access",lines=4,modifier=Modifier.testTag("note-body"))},
-        confirmButton={Button(enabled=body.isNotBlank(),onClick={onSave(body.trim());onClose()},modifier=Modifier.testTag("note-save")){Text("Save note")}},dismissButton={TextButton(onClick=onClose){Text("Cancel")}})
+        confirmButton={Button(enabled=body.isNotBlank(),onClick={onSave(body.trim())},modifier=Modifier.testTag("note-save")){Text("Save note")}},dismissButton={TextButton(onClick=onClose){Text("Cancel")}})
 }
 
 @Composable
@@ -318,7 +319,7 @@ fun LogCallDialog(onClose:()->Unit,onSave:(String,String,Long,String)->Unit){
         Field(outcome,{outcome=it.take(200)},"Outcome")
         Field(minutes,{minutes=it.filter{c->c.isDigit()||c=='.'}},"Duration (minutes)",number=true)
         Field(note,{note=it.take(2500)},"Call notes",lines=3)
-    }},confirmButton={Button(enabled=outcome.isNotBlank(),onClick={onSave(direction,outcome.trim(),((minutes.toDoubleOrNull()?:0.0).coerceIn(0.0,1440.0)*60).toLong(),note.trim());onClose()}){Text("Save")}},
+    }},confirmButton={Button(enabled=outcome.isNotBlank(),onClick={onSave(direction,outcome.trim(),((minutes.toDoubleOrNull()?:0.0).coerceIn(0.0,1440.0)*60).toLong(),note.trim())}){Text("Save")}},
         dismissButton={TextButton(onClick=onClose){Text("Cancel")}})
 }
 
@@ -336,7 +337,7 @@ fun LeadEditScreen(vm:CrmViewModel,nav:NavHostController,id:String?){
     var service by remember(key){mutableStateOf(record.optString("service",data.profile?.optJSONArray("services")?.optString(0)?:"General enquiry"))}
     var value by remember(key){mutableStateOf(record.optDouble("value",0.0).let{if(it==0.0)"" else money(it).replace(",","")})}
     var channel by remember(key){mutableStateOf(record.optString("channel","Other"))}
-    var stage by remember(key){mutableStateOf(record.optString("stage","New"))}
+    var stage by remember(key){mutableStateOf(record.optString("stage",data.pipeline.first))}
     var permission by remember(key){mutableStateOf(record.optString("permission","Unknown"))}
     var tags by remember(key){mutableStateOf(record.optString("tags"))}
     val defaultOwner=if(access.owner)"me" else access.memberId
@@ -371,7 +372,7 @@ fun LeadEditScreen(vm:CrmViewModel,nav:NavHostController,id:String?){
             FormSection("Opportunity"){
                 Field(service,{service=it},"Service *")
                 Field(value,{value=it.filter{c->c.isDigit()||c=='.'}},"Value",number=true)
-                Text("Stage",style=MaterialTheme.typography.labelMedium,color=Brand.Sub);FilterRow(data.studioStages.map{it to it},stage,{stage=it})
+                Text("Stage",style=MaterialTheme.typography.labelMedium,color=Brand.Sub);FilterRow(data.pipeline.columns(listOf(record)).map{it to it},stage,{stage=it})
                 OwnerPicker(ownerChoices,owner,{owner=it})
                 Field(tags,{tags=it},"Tags")
             }
@@ -551,10 +552,10 @@ fun PipelineScreen(vm:CrmViewModel,nav:NavHostController){
     val access by vm.access.collectAsStateWithLifecycle()
     ScreenFrame(vm,nav,"Pipeline",subtitle=access.scopeLabel,back=true){
         LazyRow(contentPadding=PaddingValues(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.fillMaxSize()){
-            items(data.studioStages){stage->
+            items(data.pipeline.columns(data.leads.filter{!it.optBoolean("archived")})){stage->
                 val group=data.leads.filter{!it.optBoolean("archived")&&it.optString("stage")==stage}
                 Column(Modifier.width(280.dp).fillMaxHeight().background(androidx.compose.ui.graphics.Color(0xffedf1f5),RoundedCornerShape(14.dp)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){StageBadge(stage);Spacer(Modifier.width(8.dp));Text("${group.size} · "+money(group.sumOf{it.optDouble("value",0.0)}),style=MaterialTheme.typography.labelMedium,color=Brand.Sub)}
+                    Row(verticalAlignment=Alignment.CenterVertically){StageBadge(stage,data.pipeline);Spacer(Modifier.width(8.dp));Text("${group.size} · "+money(group.sumOf{it.optDouble("value",0.0)}),style=MaterialTheme.typography.labelMedium,color=Brand.Sub)}
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
                         items(group,key={it.optString("id")}){l->
                             CrmCard(onClick={nav.navigate(Routes.lead(l.optString("id")))}){

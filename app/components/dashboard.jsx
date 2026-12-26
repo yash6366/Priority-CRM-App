@@ -22,7 +22,6 @@ import {
   money,
   channels,
   colors,
-  stages,
   time,
   relative,
 } from "../crm-utils.mjs";
@@ -277,7 +276,6 @@ function Sources({ items }) {
     </div>
   );
 }
-const qualified = (l) => ["Qualified", "Proposal", "Won"].includes(l.stage);
 export default function Dashboard({ reports }) {
   const {
     today,
@@ -295,6 +293,7 @@ export default function Dashboard({ reports }) {
     user,
     notify,
     studioConfig,
+    pipeline,
   } = useCRM();
   const [insights, setInsights] = useState(null);
   const [insBusy, setInsBusy] = useState(false);
@@ -315,13 +314,13 @@ export default function Dashboard({ reports }) {
     prev = slice(start - days * day, days);
   const stats = (a) => [
     a.length,
-    a.filter((l) => !["Won", "Lost"].includes(l.stage)).length,
+    a.filter((l) => pipeline.isOpen(l.stage)).length,
     a.length
-      ? +((100 * a.filter((l) => l.stage === "Won").length) / a.length).toFixed(
+      ? +((100 * a.filter((l) => pipeline.isWon(l.stage)).length) / a.length).toFixed(
           1,
         )
       : 0,
-    a.filter((l) => l.stage === "Won").reduce((s, l) => s + l.value, 0),
+    a.filter((l) => pipeline.isWon(l.stage)).reduce((s, l) => s + l.value, 0),
   ];
   const metrics = stats(curr),
     last = stats(prev);
@@ -384,7 +383,7 @@ export default function Dashboard({ reports }) {
               onClick={() =>
                 go(i === 1 ? "Pipeline" : "Leads", {
                   period: true,
-                  stage: i >= 2 ? "Won" : "All",
+                  stage: i >= 2 ? "outcome:won" : "All",
                   open: i === 1,
                 })
               }
@@ -433,7 +432,7 @@ export default function Dashboard({ reports }) {
         <div style={{ order: widgetOrder("pipeline_summary") }}>
         <Plot
           counts={daily.map((a) => a.length)}
-          qualified={daily.map((a) => a.filter(qualified).length)}
+          qualified={daily.map((a) => a.filter((l) => pipeline.isQualified(l.stage)).length)}
           start={start}
         />
         </div>
@@ -467,7 +466,7 @@ export default function Dashboard({ reports }) {
                           <td>{name}</td>
                           <td>{rows.length}</td>
                           <td>
-                            {rows.filter((x) => x.stage === "Won").length}
+                            {rows.filter((x) => pipeline.isWon(x.stage)).length}
                           </td>
                           <td>{money(stats(rows)[3])}</td>
                         </tr>
@@ -481,7 +480,7 @@ export default function Dashboard({ reports }) {
               <div className="panelhead">
                 <h2>Pipeline by stage</h2>
               </div>
-              {stages.map((s) => (
+              {pipeline.columns(curr).map((s) => (
                 <button
                   className="line"
                   key={s}

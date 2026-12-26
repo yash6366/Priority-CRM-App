@@ -54,9 +54,9 @@ fun ReportsScreen(vm:CrmViewModel,nav:NavHostController){
     val today=startOfToday();val start=today-(days-1)*86_400_000L
     val current=data.leads.filter{it.optLong("created") in start until today+86_400_000L}
     val previous=data.leads.filter{it.optLong("created") in (start-days*86_400_000L) until start}
-    val open=current.count{it.optString("stage") !in setOf("Won","Lost")}
-    val won=current.count{it.optString("stage")=="Won"}
-    val value=current.filter{it.optString("stage")=="Won"}.sumOf{it.optDouble("value")}
+    val open=current.count{data.pipeline.isOpen(it.optString("stage"))}
+    val won=current.count{data.pipeline.isWon(it.optString("stage"))}
+    val value=current.filter{data.pipeline.isWon(it.optString("stage"))}.sumOf{it.optDouble("value")}
     val canInsights=access.owner||access.scope=="all"
     ScreenFrame(vm,nav,"Sales reports","Results for leads created in the selected period",actions={
         IconButton(onClick={vm.run{val r=withContext(Dispatchers.IO){vm.api().export("leads")};val all=r.optJSONArray("records")?:JSONArray();val ids=current.map{it.optString("id")}.toSet();val filtered=JSONArray();for(i in 0 until all.length()){val row=all.optJSONObject(i)?:continue;if(row.optString("id") in ids)filtered.put(row)};exportRows=filtered;exportFile.launch("priority-crm-leads.csv")}},modifier=Modifier.testTag("report-export")){Icon(Icons.Filled.FileDownload,"Export CSV")}
@@ -78,7 +78,7 @@ fun ReportsScreen(vm:CrmViewModel,nav:NavHostController){
             }
             CrmCard{
                 Text("Pipeline by stage",style=MaterialTheme.typography.titleMedium)
-                data.studioStages.forEach{stage->val rows=current.filter{it.optString("stage")==stage};Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically){Text(stage,Modifier.weight(1f));Text(rows.size.toString(),style=MaterialTheme.typography.titleSmall);Text("  Â·  "+money(rows.sumOf{it.optDouble("value")}),style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}}
+                data.pipeline.columns(current).forEach{stage->val rows=current.filter{it.optString("stage")==stage};Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically){Text(stage,Modifier.weight(1f));Text(rows.size.toString(),style=MaterialTheme.typography.titleSmall);Text("  Â·  "+money(rows.sumOf{it.optDouble("value")}),style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}}
             }
             CrmCard{
                 Text("Period comparison",style=MaterialTheme.typography.titleMedium)
@@ -117,16 +117,6 @@ private val studioPresets=listOf(
     StudioPreset("retail","Retail & Distribution","Orders, stock confirmation and delivery tracking.","#a6386d",listOf("Enquiry","Quote Sent","Confirmed","Dispatched","Delivered","Cancelled"),listOf(Triple("cf_gst_number","GST / Tax ID","Text"),Triple("cf_order_qty","Estimated Quantity","Number"))),
     StudioPreset("general-service","General Service Business","Balanced pipeline for agencies and service businesses.","#057861",listOf("New","Contacted","Qualified","Proposal","Won","Lost"),listOf(Triple("cf_requirement","Requirement Summary","Notes")))
 )
-private fun defaultRoleModules(scope:String):JSONObject{
-    val all=scope=="all";val root=JSONObject()
-    accessModules.forEach{(key,_)->val read=true;val write=all||key in setOf("leads","tasks","calls","inbox","workflows")
-        val flags=JSONObject().put("read",read).put("create",write).put("edit",write).put("delete",all).put("export",all)
-        if(key=="calls")flags.put("listen",false).put("transcript",false).put("aiReview",false).put("download",false)
-        root.put(key,flags)
-    }
-    return root
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfigStudioScreen(vm:CrmViewModel,nav:NavHostController){
@@ -179,10 +169,13 @@ fun ConfigStudioScreen(vm:CrmViewModel,nav:NavHostController){
                         OutlinedTextField(name,{name=it.take(80)},label={Text("Rule name")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         @Composable fun choice(label:String,value:String,options:List<Pair<String,String>>,onPick:(String)->Unit){var expanded by remember(label){mutableStateOf(false)};ExposedDropdownMenuBox(expanded,{expanded=it}){OutlinedTextField(options.firstOrNull{it.first==value}?.second?:value,{},readOnly=true,label={Text(label)},modifier=Modifier.menuAnchor().fillMaxWidth());ExposedDropdownMenu(expanded,{expanded=false}){options.forEach{(v,l)->DropdownMenuItem(text={Text(l)},onClick={onPick(v);expanded=false})}}}}
                         choice("Trigger",trigger,listOf("lead_created" to "Lead created","stage_changed" to "Stage changed","task_overdue" to "Task overdue","call_logged" to "Call logged")){trigger=it}
-                        choice("Action",action,listOf("create_task" to "Create task","send_notification" to "Send notification","assign_owner" to "Assign owner","set_stage" to "Set stage")){action=it}
-                        OutlinedTextField(conditionStage,{conditionStage=it.take(40)},label={Text("Only when stage matches (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        choice("Action",action,listOf("create_task" to "Create task","send_notification" to "Send notification","assign_owner" to "Assign owner","set_stage" to "Set stage")){if((it=="set_stage")!=(action=="set_stage"))target="";action=it}
+                        val stageNames=Pipeline.from(draft).names
+                        choice("Only when stage matches (optional)",conditionStage,listOf("" to "Any stage")+stageNames.map{it to it}){conditionStage=it}
                         OutlinedTextField(conditionService,{conditionService=it.take(80)},label={Text("Only when service matches (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                        OutlinedTextField(target,{target=it.take(80)},label={Text(if(action=="set_stage")"Target stage" else if(action=="assign_owner")"Owner email or ID" else "Recipient email or ID (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        // Chosen, not typed: a rule that names nobody cannot do anything.
+                        if(action=="set_stage")choice("Target stage",target,stageNames.map{it to it}){target=it}
+                        else choice(if(action=="assign_owner")"New owner" else "Person",target,(if(action=="assign_owner")emptyList() else listOf("" to "Owner of the lead"))+data.owners){target=it}
                         OutlinedTextField(text,{text=it.take(240)},label={Text("Task / notification text")},modifier=Modifier.fillMaxWidth())
                         if(action=="create_task")OutlinedTextField(delay,{delay=it.filter(Char::isDigit).take(5)},label={Text("Task due in minutes (1–43200)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         Button(enabled=name.isNotBlank()&&((action!="set_stage"&&action!="assign_owner")||target.isNotBlank()),onClick={rules.put(JSONObject().put("id","auto_"+System.currentTimeMillis()).put("name",name.trim()).put("enabled",true).put("trigger",trigger).put("conditionStage",conditionStage.trim()).put("conditionService",conditionService.trim()).put("action",action).put("actionTarget",target.trim()).put("actionText",text.trim()).put("delayMinutes",delay.toIntOrNull()?.coerceIn(1,43200)?:60));draft=JSONObject(draft.toString()).put("automations",rules);name="";text="";target="";conditionStage="";conditionService=""}){Text("Add rule")}
@@ -221,7 +214,7 @@ fun ConfigStudioScreen(vm:CrmViewModel,nav:NavHostController){
                             var scopeMenu by remember(role.optString("id")){mutableStateOf(false)}
                             ExposedDropdownMenuBox(scopeMenu,{scopeMenu=it}){OutlinedTextField(scope,{},readOnly=true,label={Text("Record scope")},modifier=Modifier.menuAnchor().fillMaxWidth());ExposedDropdownMenu(scopeMenu,{scopeMenu=false}){listOf("own","team","all").forEach{value->DropdownMenuItem(text={Text(value.replaceFirstChar{it.uppercase()})},onClick={scope=value;role.put("scope",value);draft=JSONObject(draft.toString()).put("roles",roles);scopeMenu=false})}}}
                             if(role.optBoolean("system"))Text("Built-in role. Scope and access still apply to new members assigned this role.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
-                            val roleModules=role.optJSONObject("modules")?:defaultRoleModules(scope)
+                            val roleModules=role.optJSONObject("modules")?:MemberRights.of(JSONObject().put("role",role.optString("name")),null).getJSONObject("modules")
                             accessModules.forEach{(module,label)->
                                 val flags=roleModules.optJSONObject(module)?:JSONObject()
                                 Text(label,style=MaterialTheme.typography.labelLarge,modifier=Modifier.padding(top=6.dp))
@@ -233,7 +226,7 @@ fun ConfigStudioScreen(vm:CrmViewModel,nav:NavHostController){
                         }
                     }
                     var newName by remember{mutableStateOf("")};var newScope by remember{mutableStateOf("own")}
-                    CrmCard{OutlinedTextField(newName,{newName=it.take(40)},label={Text("New role")},modifier=Modifier.fillMaxWidth());FilterRow(listOf("own" to "Own","team" to "Team","all" to "All"),newScope,{newScope=it});Button(enabled=newName.isNotBlank()&&roles.length()<20,onClick={roles.put(JSONObject().put("id","role_"+System.currentTimeMillis()).put("name",newName.trim()).put("scope",newScope).put("system",false).put("modules",defaultRoleModules(newScope)));draft=JSONObject(draft.toString()).put("roles",roles);newName=""}){Text("Add role")}}
+                    CrmCard{OutlinedTextField(newName,{newName=it.take(40)},label={Text("New role")},modifier=Modifier.fillMaxWidth());FilterRow(listOf("own" to "Own","team" to "Team","all" to "All"),newScope,{newScope=it});Button(enabled=newName.isNotBlank()&&roles.length()<20,onClick={roles.put(JSONObject().put("id","role_"+System.currentTimeMillis()).put("name",newName.trim()).put("scope",newScope).put("system",false).put("modules",MemberRights.of(JSONObject().put("role",newName.trim()),null).getJSONObject("modules")));draft=JSONObject(draft.toString()).put("roles",roles);newName=""}){Text("Add role")}}
                 }
                 "Pipeline"->{
                     val pipes=draft.optJSONArray("pipelines")?:JSONArray();val p=pipes.optJSONObject(0)
@@ -244,6 +237,8 @@ fun ConfigStudioScreen(vm:CrmViewModel,nav:NavHostController){
                             var stageName by remember(stage.optString("id")){mutableStateOf(stage.optString("name"))}
                             CrmCard{
                                 OutlinedTextField(stageName,{stageName=it.take(40);stage.put("name",stageName);stages.put(index,stage);p.put("stages",stages);pipes.put(0,p);draft=JSONObject(draft.toString()).put("pipelines",pipes)},label={Text("Stage name")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                                Text("What this stage means",style=MaterialTheme.typography.labelMedium)
+                                FilterRow(listOf("open" to "Still open","won" to "Won","lost" to "Lost"),Pipeline.outcomeOf(stage),{stage.put("outcome",it);stages.put(index,stage);p.put("stages",stages);pipes.put(0,p);draft=JSONObject(draft.toString()).put("pipelines",pipes)})
                                 Text("Required before moving into this stage",style=MaterialTheme.typography.labelMedium)
                                 val required=stage.optJSONArray("requiredFields")?:JSONArray()
                                 for(fi in 0 until fields.length()){
@@ -310,19 +305,35 @@ fun TeamScreen(vm:CrmViewModel,nav:NavHostController){
     }
     editor?.let{row->
         var name by remember(row.optString("id")){mutableStateOf(row.optString("name"))};var email by remember(row.optString("id")){mutableStateOf(row.optString("email"))};var role by remember(row.optString("id")){mutableStateOf(row.optString("role","Sales"))};var enabled by remember(row.optString("id")){mutableStateOf(row.optBoolean("enabled"))}
-        var accessDraft by remember(row.optString("id")){mutableStateOf(row.optJSONObject("access")?.let(::jsonCopy)?:JSONObject().put("scope",if(role=="Manager")"all" else "own").put("team","").put("modules",defaultRoleModules(if(role=="Manager")"all" else "own")))}
+        // Access is sent only when it was changed here. Otherwise saving a new name would also rewrite their rights.
+        var own by remember(row.optString("id")){mutableStateOf(row.optJSONObject("access")?.let(::jsonCopy))};var touched by remember(row.optString("id")){mutableStateOf(false)}
+        val rights=remember(own,role,data){MemberRights.of(JSONObject().put("role",role).put("access",own?:JSONObject.NULL),data.studioConfig)}
+        fun change(edit:(JSONObject)->Unit){val next=jsonCopy(rights);own?.optJSONObject("voice")?.let{next.put("voice",it)};edit(next);own=next;touched=true}
         AlertDialog(onDismissRequest={editor=null},title={Text(if(row.optInt("rev")>0)"Edit team member" else "Add team member")},text={Column(Modifier.heightIn(max=460.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             OutlinedTextField(name,{name=it.take(100)},label={Text("Full name")},modifier=Modifier.fillMaxWidth())
             OutlinedTextField(email,{email=it.take(120)},label={Text("Sign-in email")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-            var menu by remember{mutableStateOf(false)};ExposedDropdownMenuBox(menu,{menu=it}){OutlinedTextField(role,{},readOnly=true,label={Text("Role")},modifier=Modifier.menuAnchor().fillMaxWidth());ExposedDropdownMenu(menu,{menu=false}){(data.studioConfig?.optJSONArray("roles")?.let{a->(0 until a.length()).mapNotNull{a.optJSONObject(it)?.optString("name")}}?:listOf("Sales","Manager","Social media")).forEach{r->DropdownMenuItem(text={Text(r)},onClick={role=r;menu=false})}}}
+            var menu by remember{mutableStateOf(false)};ExposedDropdownMenuBox(menu,{menu=it}){OutlinedTextField(role,{},readOnly=true,label={Text("Role")},modifier=Modifier.menuAnchor().fillMaxWidth());ExposedDropdownMenu(menu,{menu=false}){(data.studioConfig?.optJSONArray("roles")?.let{a->(0 until a.length()).mapNotNull{a.optJSONObject(it)?.optString("name")}.filter{it!="Owner"}}?:listOf("Sales","Manager","Social media")).forEach{r->DropdownMenuItem(text={Text(r)},onClick={role=r;menu=false})}}}
             Row(verticalAlignment=Alignment.CenterVertically){Text("Allow workspace access with this email",Modifier.weight(1f));Switch(enabled,{enabled=it})}
             Text("Record access",style=MaterialTheme.typography.titleSmall)
-            var scopeMenu by remember(row.optString("id")){mutableStateOf(false)};val scope=accessDraft.optString("scope","own")
-            ExposedDropdownMenuBox(scopeMenu,{scopeMenu=it}){OutlinedTextField(scope,{},readOnly=true,label={Text("Scope")},modifier=Modifier.menuAnchor().fillMaxWidth());ExposedDropdownMenu(scopeMenu,{scopeMenu=false}){listOf("own","team","all").forEach{s->DropdownMenuItem(text={Text(when(s){"own"->"Own records only";"team"->"Team records";else->"All business records"})},onClick={accessDraft.put("scope",s);scopeMenu=false})}}}
-            if(scope=="team")OutlinedTextField(accessDraft.optString("team"),{accessDraft.put("team",it.take(60))},label={Text("Team name")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-            val modules=accessDraft.optJSONObject("modules")?:defaultRoleModules(scope)
-            accessModules.forEach{(module,label)->val flags=modules.optJSONObject(module)?:JSONObject();Text(label,style=MaterialTheme.typography.labelLarge);accessActions.forEach{(action,actionLabel)->Row(verticalAlignment=Alignment.CenterVertically){Text(actionLabel,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall);Switch(flags.optBoolean(action,false),{on->flags.put(action,on);if(action=="read"&&!on)accessActions.drop(1).forEach{(dep,_)->flags.put(dep,false)};modules.put(module,flags);accessDraft=JSONObject(accessDraft.toString()).put("modules",modules)})}};if(module=="calls")listOf("listen","transcript","aiReview","download").forEach{action->Row(verticalAlignment=Alignment.CenterVertically){Text(action.replaceFirstChar{it.uppercase()},Modifier.weight(1f),style=MaterialTheme.typography.bodySmall);Switch(flags.optBoolean(action,false),{flags.put(action,it);modules.put(module,flags);accessDraft=JSONObject(accessDraft.toString()).put("modules",modules)})}}}
-        }},confirmButton={Button(enabled=name.isNotBlank()&&(!enabled||email.contains('@')),onClick={accessDraft.put("modules",accessDraft.optJSONObject("modules")?:defaultRoleModules(accessDraft.optString("scope","own")));val saved=JSONObject(row.toString()).put("name",name.trim()).put("email",email.trim()).put("role",role).put("enabled",enabled).put("access",accessDraft);vm.queue(saved,done="Team member saved"){editor=null}}){Text("Save")}},dismissButton={TextButton(onClick={editor=null}){Text("Cancel")}})
+            Text(if(own==null)"This person has the access of their role. Change a setting below to give them their own rules." else "This person has their own access rules. Changing the role does not change them.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+            if(own!=null)OutlinedButton(onClick={own=null;touched=true}){Text("Use role defaults")}
+            var scopeMenu by remember(row.optString("id")){mutableStateOf(false)};val scope=rights.optString("scope","own");val scopes=listOf("own" to "Own records only","team" to "Team records","all" to "All business records")
+            ExposedDropdownMenuBox(scopeMenu,{scopeMenu=it}){OutlinedTextField(scopes.first{it.first==scope}.second,{},readOnly=true,label={Text("Scope")},modifier=Modifier.menuAnchor().fillMaxWidth());ExposedDropdownMenu(scopeMenu,{scopeMenu=false}){scopes.forEach{(s,label)->DropdownMenuItem(text={Text(label)},onClick={change{it.put("scope",s)};scopeMenu=false})}}}
+            if(scope=="team")OutlinedTextField(rights.optString("team"),{v->change{it.put("team",v.take(60))}},label={Text("Team name")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+            accessModules.forEach{(module,label)->
+                val flags=rights.getJSONObject("modules").getJSONObject(module)
+                Text(label,style=MaterialTheme.typography.labelLarge)
+                (accessActions+if(module=="calls")MemberRights.REVIEW.map{it to it.replaceFirstChar{c->c.uppercase()}} else emptyList()).forEach{(action,actionLabel)->
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(actionLabel,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                        Switch(flags.optBoolean(action),{on->change{next->
+                            val f=next.getJSONObject("modules").getJSONObject(module)
+                            if(action=="read"&&!on)f.keys().asSequence().toList().forEach{f.put(it,false)} else f.put(action,on)
+                        }},enabled=action=="read"||flags.optBoolean("read"),modifier=Modifier.testTag("access-$module-$action"))
+                    }
+                }
+            }
+        }},confirmButton={Button(enabled=name.isNotBlank()&&(!enabled||email.contains('@')),onClick={val saved=JSONObject(row.toString()).put("name",name.trim()).put("email",email.trim()).put("role",role).put("enabled",enabled);if(touched)saved.put("access",own?:JSONObject.NULL);vm.queue(saved,done="Team member saved"){editor=null}}){Text("Save")}},dismissButton={TextButton(onClick={editor=null}){Text("Cancel")}})
     }
     invite?.let{(id,name)->AlertDialog(onDismissRequest={invite=null;code=""},title={Text("Employee access")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(name);if(code.isBlank())Text("Create a single-use password setup or recovery code. It expires in 30 minutes.")else{OutlinedTextField(code,{},label={Text("Share this code privately")},readOnly=true,modifier=Modifier.fillMaxWidth());Text("Treat this code like a password. Anyone with the code can activate this employee account.",style=MaterialTheme.typography.bodySmall,color=Brand.Warn)}}},confirmButton={if(code.isBlank())Button(onClick={vm.run{code=withContext(Dispatchers.IO){vm.api().auth(JSONObject().put("action","issue").put("id",id)).optString("code")}}}){Text("Create code")}else TextButton(onClick={val cm=ctx.getSystemService(android.content.ClipboardManager::class.java);cm.setPrimaryClip(android.content.ClipData.newPlainText("Priority CRM sign-in code",code));vm.say("Sign-in code copied")}){Text("Copy code")}},dismissButton={TextButton(onClick={invite=null;code=""}){Text("Close")}})}
 }

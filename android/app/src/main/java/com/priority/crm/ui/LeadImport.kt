@@ -64,7 +64,7 @@ private fun parseCsvDate(raw:String):Long {
     return result
 }
 
-internal fun parseLeadCsv(text:String,existing:List<JSONObject>,owner:String,filename:String):CsvLeadBatch {
+internal fun parseLeadCsv(text:String,existing:List<JSONObject>,owner:String,filename:String,stage:String="New"):CsvLeadBatch {
     require(text.toByteArray(Charsets.UTF_8).size<=800_000){"Use a file under 800 KB."}
     val rows=parseCsvRows(text)
     require(rows.size>=2){"Use a CSV with column names and at least one contact."}
@@ -89,7 +89,7 @@ internal fun parseLeadCsv(text:String,existing:List<JSONObject>,owner:String,fil
             .put("created",parseCsvDate(value(row,"created","date","createdtime","enquirydate")))
             .put("name",value(row,"name","fullname").ifBlank{phone}).put("phone",phone)
             .put("channel",channel).put("service",value(row,"service","requirement").ifBlank{"General enquiry"})
-            .put("stage","New").put("owner",owner).put("company",value(row,"company","business"))
+            .put("stage",stage).put("owner",owner).put("company",value(row,"company","business"))
             .put("email",value(row,"email")).put("city",value(row,"city")).put("tags",value(row,"tags"))
             .put("permission","Unknown").put("value",amount))
     }
@@ -111,7 +111,7 @@ fun LeadImportDialog(vm:CrmViewModel,onDismiss:()->Unit) {
             try{
                 val content=withContext(Dispatchers.IO){ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()}?:error("Could not read the CSV file.")}
                 val filename=withContext(Dispatchers.IO){ctx.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}}?:"csv-import"
-                preview=parseLeadCsv(content,data.leads,access.memberId,filename)
+                preview=parseLeadCsv(content,data.leads,access.memberId,filename,data.pipeline.first)
             }catch(e:Exception){error=e.message?:"Could not read this CSV file."}
         }
     }

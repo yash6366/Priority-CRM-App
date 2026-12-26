@@ -6,7 +6,7 @@
 // talk of paying are put to the customer or a person; neither is ever decided by a model.
 import { VOCABULARY } from "../../app/voice-vocabulary.mjs";
 import { LINES } from "../../app/voice-config.mjs";
-import { QUESTION, budgetNow, isNo, isYes, nameNow, phoneNow, remember, examine } from "./evidence.mjs";
+import { QUESTION, budgetNow, isNo, isYes, nameNow, phoneNow, remember, examine, servicesOf } from "./evidence.mjs";
 import { local } from "./time.mjs";
 import { plain } from "./facts.mjs";
 
@@ -80,7 +80,7 @@ export function check(s) {
 
   if (open) {
     if (isYes(said)) {
-      if (open.field === "term") remember(s, examine({ [open.kind === "place" ? "city" : "service"]: open.value }, s.turns).facts);
+      if (open.field === "term") remember(s, examine({ [open.kind === "place" ? "city" : "service"]: open.value }, s.turns, servicesOf(s)).facts);
       return { note: "The customer has just confirmed: " + { term: "they said " + open.value, budget: "their budget is " + open.value + " rupees", phone: "their phone number", name: "their name is " + open.value }[open.field] + ". Thank them in two or three words and ask the next thing you still need to know. Do not repeat it." };
     }
     if (isNo(said)) {

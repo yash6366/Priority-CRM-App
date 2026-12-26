@@ -15,57 +15,22 @@
 import { z } from "zod";
 import { check } from "./meta.mjs";
 import { MAIN_WORKSPACE, defaultVoiceFlags, normalizeVoiceFlags, workspaceOf } from "../app/voice-config.mjs";
+import { ACCESS_ACTIONS, ACCESS_MODULES, CALL_REVIEW_ACTIONS, memberAccess } from "../app/config-studio.mjs";
 
-export const modules = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
-export const actions = ["create", "read", "edit", "delete", "export"];
+export const modules = ACCESS_MODULES;
+export const actions = ACCESS_ACTIONS;
 export const scopes = ["own", "team", "all"];
 const flags = z.object(Object.fromEntries(actions.map((a) => [a, z.boolean()])));
-export const callReviewActions = ["listen", "transcript", "aiReview", "download"];
+export const callReviewActions = CALL_REVIEW_ACTIONS;
 const callFlags = flags.extend(Object.fromEntries(callReviewActions.map((a) => [a, z.boolean().default(false)])));
 export const accessSchema = z.object({
-  scope: z.enum(scopes).default("all"),
+  // Left out means "as the role has it", see memberAccess in app/config-studio.mjs.
+  scope: z.enum(scopes).optional(),
   team: z.string().trim().max(60).default(""),
   modules: z.object(Object.fromEntries(modules.map((m) => [m, (m === "calls" ? callFlags : flags).optional()]))).default({}),
   voice: z.record(z.string(), z.boolean()).optional(),
 });
 const full = (sensitive = false) => Object.fromEntries([...actions, ...(sensitive ? callReviewActions : [])].map((a) => [a, true]));
-const allow = (...allowed) => Object.fromEntries([...actions, ...callReviewActions].map((a) => [a, allowed.includes(a)]));
-
-/** Least-privilege defaults for members without an explicit access configuration. */
-export function defaultAccessForRole(role) {
-  if (["Manager", "Business Owner"].includes(role)) {
-    return { scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full(m === "calls")])) };
-  }
-  if (role === "Social media") {
-    return {
-      scope: "own",
-      team: "",
-      modules: {
-        leads: allow("read"),
-        tasks: allow("create", "read", "edit"),
-      calls: allow("read"),
-        inbox: allow("create", "read", "edit"),
-        social: allow("create", "read", "edit"),
-        workflows: allow("read"),
-      },
-    };
-  }
-  if (["Accounts", "Client"].includes(role)) {
-    return { scope: "own", team: "", modules: Object.fromEntries(modules.map((m) => [m, ["leads", "tasks"].includes(m) ? allow("read") : allow()])) };
-  }
-  return {
-    scope: "own",
-    team: "",
-    modules: {
-      leads: allow("create", "read", "edit"),
-      tasks: allow("create", "read", "edit"),
-      calls: allow("create", "read", "edit"),
-      inbox: allow("create", "read", "edit"),
-      social: allow("read"),
-      workflows: allow("create", "read", "edit"),
-    },
-  };
-}
 
 export const moduleOf = (kind) =>
   ({ lead: "leads", note: "leads", task: "tasks", call: "calls", msg: "inbox", snippet: "inbox", post: "social", workitem: "workflows", workflow: "workflows" })[kind] || null;
@@ -73,26 +38,14 @@ export const moduleOf = (kind) =>
 /** Resolved access for a signed-in principal. `memberId` is the value used in record `owner` fields. */
 export function resolve(owner, member, members = [], studioConfig = null) {
   if (owner) return { owner: true, memberId: "me", workspace: null, voice: defaultVoiceFlags("Owner"), scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full(m === "calls")])) };
-  const hasExplicit = !!member?.access;
   const workspace = workspaceOf(member);
   const studioRole = Array.isArray(studioConfig?.roles) ? studioConfig.roles.find((r) => r.name === member?.role && r.name !== "Owner") : null;
   const voice = normalizeVoiceFlags(member?.access?.voice ?? studioRole?.voice, member?.role === "Owner" ? "" : member?.role);
-  let cfg;
-  if (hasExplicit) {
-    cfg = accessSchema.parse(member.access);
-  } else {
-    const customRole = studioRole;
-    if (customRole) {
-      cfg = accessSchema.parse({ scope: customRole.scope, team: "", modules: customRole.modules || {} });
-    } else {
-      cfg = defaultAccessForRole(member?.role);
-    }
-  }
-  const mods = Object.fromEntries(modules.map((m) => [m, { ...full(m === "calls" && !hasExplicit), ...(cfg.modules[m] || {}) }]));
+  const cfg = memberAccess(member?.access ? { ...member, access: accessSchema.parse(member.access) } : member, studioConfig), mods = cfg.modules;
   // A client sign-in placed in the agency's own workspace must not see the agency's customers.
   if (member?.role === "Client" && workspace === MAIN_WORKSPACE) cfg.scope = "own";
   // Reading is required for any other action on a module.
-  for (const m of modules) if (!mods[m].read) for (const a of actions) mods[m][a] = false;
+  for (const m of modules) if (!mods[m].read) for (const a of Object.keys(mods[m])) mods[m][a] = false;
   const team = new Set([member.id]);
   if (cfg.scope === "team" && cfg.team)
     for (const p of members) if (p.enabled && workspaceOf(p) === workspace && (p.access?.team || "") === cfg.team) team.add(p.id);

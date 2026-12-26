@@ -11,7 +11,9 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 data class HistoryCall(val date:Long,val duration:Long,val direction:String,val outcome:String,val number:String="")
-data class DialerRecording(val uri:Uri,val name:String,val date:Long,val duration:Long,val size:Long)
+data class DialerRecording(val uri:Uri,val name:String,val date:Long,val duration:Long,val size:Long,val path:String="") {
+    val audio get()=CallAudio(name,path,date,duration)
+}
 object Phone {
     /** Opens the platform dialer. The employee reviews the number and presses Call there. */
     fun dial(ctx:Context,number:String) {
@@ -56,9 +58,9 @@ object Phone {
                 val name=c.getString(nameCol).orEmpty();val path=if(pathCol>=0)c.getString(pathCol).orEmpty() else ""
                 val ext=name.substringAfterLast('.',"").lowercase();val date=c.getLong(dateCol)*1000L;val duration=c.getLong(durationCol);val size=c.getLong(sizeCol)
                 if(ext !in setOf("m4a","mp3","wav","ogg","flac","webm","mp4")||size !in 32..Rules.MAX_AUDIO_BYTES||duration<=0)continue
-                if(!Regex("call|record",RegexOption.IGNORE_CASE).containsMatchIn(name+" "+path))continue
+                if(!RecordingMatch.isCallRecording(name,path))continue
                 val uri=android.content.ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,c.getLong(idCol))
-                found+=DialerRecording(uri,name,date,duration,size)
+                found+=DialerRecording(uri,name,date,duration,size,path)
             }
         }
         return found
