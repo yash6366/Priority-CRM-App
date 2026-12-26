@@ -112,6 +112,26 @@ class NavigationUiTest {
         compose.waitUntil(5_000){compose.onAllNodesWithText("AI Voice is not available").fetchSemanticsNodes().isNotEmpty()}
     }
 
+    @Test fun aiVoiceShowsServiceStatesFollowUpsAndQualifiedCustomers()=runBlocking<Unit>{
+        val scope=requireNotNull(Vault(ctx).scopeId());val dao=CrmDatabase.get(ctx).dao()
+        dao.upsert(listOf(Record(CrmData.STUDIO_CONFIG_ID,"studio_config","""{"id":"${CrmData.STUDIO_CONFIG_ID}","kind":"studio_config","config":{"modules":{"aivoice":{"enabled":true}}}}""")))
+        dao.putVoice(VoiceCache(AiVoice.CACHE_ID,scope,"""{"workspace":"Synthetic","permissions":{},"simulation":{},"live":{},"attention":{},"campaigns":[],"appointments":[],"followUps":2,
+            "voice":{"realCalls":false,"engine":{"state":"ready"},"providers":[{"kind":"stt","name":"Own recognition","enabled":true,"health":"failing"}]},
+            "calls":[{"id":"k1","leadName":"Keen Customer","mode":"simulation","status":"completed","outcome":"qualified","startedAt":1700000000000,"seconds":20},{"id":"k2","leadName":"Other Customer","mode":"simulation","status":"completed","outcome":"not_interested","startedAt":1700000000000,"seconds":9}]}""",System.currentTimeMillis()))
+        Profile.save(ctx,org.json.JSONObject("""{"owner":false,"name":"QA","memberId":"qa-user","access":{"scope":"all","modules":{},"voice":{"view":true}}}"""),org.json.JSONArray())
+        compose.waitUntil(20_000){compose.onAllNodesWithTag("tab-more").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("tab-more").performClick()
+        compose.waitUntil(10_000){compose.onAllNodesWithTag("more-ai-voice").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("more-ai-voice").performScrollTo().performClick()
+        compose.waitUntil(10_000){compose.onAllNodesWithTag("voice-list").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("2 open follow-up task(s) from AI calls").assertIsDisplayed()
+        compose.onNodeWithTag("voice-list").performScrollToNode(hasTestTag("voice-services"))
+        compose.onNodeWithText("Voice engine").assertExists();compose.onNodeWithText("Test failed").assertExists()
+        compose.onAllNodesWithText("Qualified").filterToOne(hasAnyAncestor(hasTestTag("voice-tabs"))).performClick()
+        compose.waitUntil(5_000){compose.onAllNodesWithTag("voice-call-k1").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("voice-call-k2").assertDoesNotExist()
+    }
+
     @Test fun aiVoiceNoticeOpensUnderMoreAndLeavesHomeReachable()=runBlocking<Unit>{
         compose.waitUntil(10_000){compose.onAllNodesWithTag("tab-home").fetchSemanticsNodes().isNotEmpty()}
         CrmDatabase.get(ctx).dao().upsert(listOf(Record(CrmData.STUDIO_CONFIG_ID,"studio_config","""{"id":"${CrmData.STUDIO_CONFIG_ID}","kind":"studio_config","config":{"modules":{"aivoice":{"enabled":true}}}}""")))

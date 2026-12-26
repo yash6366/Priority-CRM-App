@@ -1,4 +1,4 @@
-# Provider guide
+# Telephony guide
 
 Every calling provider is optional, Exotel included. With none connected, agents, campaigns, documents, reports and simulation still work.
 
@@ -26,11 +26,11 @@ Android does not give apps the audio of a mobile call, so an AI agent cannot tal
 ## Steps for any provider
 
 1. The administrator sets `CRM_EXTERNAL=enabled`, an HTTPS `CRM_ORIGIN` and `CHANNEL_KEY`, and runs the dedicated server.
-2. **AI Voice → Integrations → Calling → Add.** Enter the credentials and your cost per minute.
+2. **AI Voice → Provider Management → Calling → Add.** Enter the credentials and your cost per minute.
 3. **Test connection.** This reads account details and never places a call.
 4. **Approve** (owner), with a monthly spending limit. Changing the price or credentials later needs approval again. Then **Switch on**.
 5. **Phone Numbers → Add number.** Tick "authorised" only if the provider approved it for this business and use.
-6. Add speech recognition and speech output the same way. Test them and approve them.
+6. Add a speech and language service, or your own voice engine ([guide](VOICE-PROVIDER-CONFIGURATION.md)), and approve any paid one.
 7. **Settings → General:** choose the defaults. Fallbacks are used only if listed there and approved.
 8. **Settings → Languages:** have a fluent speaker test each language and record the result.
 9. **Settings → Real calls:** complete the checklist and approve.
@@ -41,14 +41,14 @@ An agent or a campaign can name its own provider and number. Otherwise the works
 
 ## Switching one off
 
-**Integrations → Switch off** stops new work at once. Waiting calls go on hold or move to approved fallbacks, as set on the connection. Active calls finish or are ended. History, recordings and leads stay. You can also delete the saved credentials. The Super Admin can block a provider in every workspace under **Settings → Provider access**.
+**Provider Management → Switch off** stops new work at once. Waiting calls go on hold or move to approved fallbacks, as set on the connection. Active calls finish or are ended. History, recordings and leads stay. You can also delete the saved credentials. The Super Admin can block a provider in every workspace under **Settings → Provider access**.
 
 **Settings → Real calls → Switch off all real calls now** is the emergency stop for a workspace.
 
 ## Exotel
 
 - Account SID, API key and token, and region (Mumbai or Singapore), from the Exotel dashboard.
-- In App Bazaar, make a flow with the Voicebot applet. Paste in the **Voicebot stream address** from Integrations. Enter the flow ID in the CRM.
+- In App Bazaar, make a flow with the Voicebot applet. Paste in the **Voicebot stream address** from Provider Management. Enter the flow ID in the CRM.
 - For incoming calls, assign that flow to your ExoPhone.
 - Keep recording off in the flow unless every caller has agreed. The flow controls it, not only the CRM.
 - Check on the first test: that `Calls/connect.json` returns JSON on your account, and that the stream is 16-bit PCM at 8 kHz. Exotel's pages disagree on the audio format.
@@ -76,7 +76,7 @@ uri = wss://crm.example.com/api/media/voice
 protocols = media
 ```
 
-`extensions.conf`. Replace the address with the **Status address** from Integrations:
+`extensions.conf`. Replace the address with the **Status address** from Provider Management:
 
 ```ini
 [globals]
@@ -119,19 +119,6 @@ Of all the options this needs the most work of your own. Prefer Asterisk for a s
 ## SIP trunk
 
 Choose the trunk name and the Asterisk or FreeSWITCH connection that carries it. A trunk alone has no call control.
-
-## Speech and language services
-
-| Kind | Options |
-|---|---|
-| Speech recognition | Whisper on the CRM server, or any service with an OpenAI-style `/audio/transcriptions` address |
-| Language model (optional) | Ollama on your server, or any OpenAI-style `/chat/completions` service |
-| Speech output | Any OpenAI-style `/audio/speech` service, or your own server returning 16-bit mono WAV |
-
-- With no language model, agents use the built-in dialogue rules. They ask the set questions and quote documents.
-- With one, it only rephrases passages that were found. Replies containing a figure that is not in the source are thrown away.
-- Whisper on a CPU is likely too slow for natural conversation. Measure it on your server; every call shows its reply times.
-- A cloud service receives customers' speech or words. Approving it is the owner's decision.
 
 ## Sources
 

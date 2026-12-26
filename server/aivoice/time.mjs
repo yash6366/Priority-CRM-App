@@ -62,13 +62,13 @@ const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ei
   ಒಂದು: 1, ಎರಡು: 2, ಮೂರು: 3, ನಾಲ್ಕು: 4, ನಾಲ್ಕಕ್ಕೆ: 4, ನಾಲ್ಕ್: 4, ಐದು: 5, ಆರು: 6, ಹತ್ತು: 10, ಹನ್ನೊಂದು: 11, ಹನ್ನೆರಡು: 12,
   एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, दस: 10, ग्यारह: 11, बारह: 12, నాలుగు: 4, நான்கு: 4, നാല്: 4 };
 const tomorrow = /tomorrow|ನಾಳೆ|कल|రేపు|நாளை|നാളെ|उद्या/i;
-const today = /today|ಇವತ್ತು|ಇಂದು|आज|ఈరోజు|இன்று|ഇന്ന്/i;
+const today = /today|ಇವತ್ತ|ಇಂದು|आज|ఈరోజు|இன்று|ഇന്ന്/i;
 const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 /** Reads simple spoken times such as "tomorrow at four". Returns null when unsure, so the agent asks. */
 export function spokenTime(text, now, zone = DEFAULT_ZONE) {
   const s = String(text).toLowerCase();
   let hour = null, minute = 0;
-  const digits = s.match(/(?:^|[^\d])(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m|p\.m)?/);
+  const digits = s.match(/(?:^|[^\d])(\d{1,2})(?![\d,]*\d)(?:[:.](\d{2}))?\s*(am|pm|a\.m|p\.m)?/);
   if (digits) {
     hour = +digits[1];
     minute = +(digits[2] || 0);
@@ -77,7 +77,7 @@ export function spokenTime(text, now, zone = DEFAULT_ZONE) {
   } else for (const token of s.split(/[^\p{L}\p{M}]+/u)) if (Object.hasOwn(words, token)) hour = words[token];
   if (hour === null || hour > 23 || minute > 59) return null;
   // People rarely mean 4 in the morning when they say "four".
-  if (hour >= 1 && hour <= 7 && !/\bam\b|morning|ಬೆಳಗ್ಗೆ|सुबह/.test(s)) hour += 12;
+  if (hour >= 1 && hour <= 7 && !/\bam\b|morning|ಬೆಳಗ್ಗೆ|ಬೆಳಿಗ್ಗೆ|सुबह/.test(s)) hour += 12;
   const base = startOfLocalDay(now, zone);
   let add = null;
   if (tomorrow.test(s)) add = 1;

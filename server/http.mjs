@@ -7,6 +7,7 @@ import { check } from "./meta.mjs";
 import { MAX } from "./agent.mjs";
 import { handleHook } from "./aivoice/hooks.mjs";
 import { handleMedia } from "./aivoice/media.mjs";
+import { handleSession } from "./aivoice/sessions.mjs";
 import { tick } from "./aivoice/calls.mjs";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 const staticDir = fileURLToPath(new URL("../dist/static/", import.meta.url));
@@ -15,6 +16,7 @@ const files = new Map(
     "/index.html": "text/html; charset=utf-8",
     "/ui.js": "text/javascript; charset=utf-8",
     "/ui.css": "text/css",
+    "/microphone.js": "text/javascript; charset=utf-8",
     "/manifest.webmanifest": "application/manifest+json",
     "/service-worker.js": "text/javascript; charset=utf-8",
     "/Inter.woff2": "font/woff2",
@@ -74,6 +76,7 @@ export function webServer({
   aiKey,
   aiGateway = null,
   localAI = null,
+  voiceEngine = null, // {url, token} of the private speech worker
   dedicated = false, // A long-running process: can hold live audio connections open.
 }) {
   const secure = origin.startsWith("https://");
@@ -114,6 +117,7 @@ export function webServer({
     NEON_AI_GATEWAY_TOKEN: gatewayAvailable ? aiGateway?.token : undefined,
     NEON_AI_GATEWAY_MODEL: process.env.NEON_AI_GATEWAY_MODEL,
     LOCAL_AI: localAI,
+    VOICE_ENGINE: dedicated ? voiceEngine : null,
     REALTIME_AVAILABLE: !!realtime,
     TRANSACTION: storage.transaction,
     RATE_LIMIT: storage.consumeRateLimit,
@@ -122,6 +126,12 @@ export function webServer({
     MEDIA_AVAILABLE: dedicated,
     JOB_SECRET: process.env.CRM_JOB_SECRET || "",
   });
+  const tokenOf = (req) =>
+    (req.headers.cookie || "")
+      .split(";")
+      .map((s) => s.trim())
+      .find((s) => s.startsWith(cookie + "="))
+      ?.slice(cookie.length + 1) || "";
   const sourceOf = (req) =>
     process.env.VERCEL === "1" || process.env.CRM_TRUST_PROXY_HEADERS === "enabled"
       ? req.headers["x-real-ip"] || req.headers["x-forwarded-for"]?.split(",").at(-1).trim() || req.socket?.remoteAddress || "unknown"
@@ -368,6 +378,12 @@ export function webServer({
       socket.on("error", () => socket.destroy());
       try {
         if (req.headers.host !== new URL(origin).host || !req.url.startsWith("/api/media/")) return socket.destroy();
+        if (req.url === "/api/media/session") {
+          // Browsers send cookies with any WebSocket, so the page's own address is checked as well.
+          const actor = req.headers.origin === origin ? await auth.principal(tokenOf(req)) : null;
+          if (!actor) return socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+          return await handleSession(await environment(), actor, req, socket, head);
+        }
         await handleMedia(await environment(), req, socket, head);
       } catch (e) {
         console.error("Media connection failed", { name: e.name, message: e.message });

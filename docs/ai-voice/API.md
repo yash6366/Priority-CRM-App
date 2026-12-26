@@ -21,18 +21,20 @@ Origin: <the CRM address>
 | Area | Actions | Permission |
 |---|---|---|
 | Overview | `options`, `overview`, `mobile`, `live`, `calls`, `call_get`, `agents`, `agent_get`, `campaigns`, `campaign_get`, `appointments`, `appointment_decide`, `handoff` | `view` |
-| Agents | `agent_save`, `agent_duplicate`, `agent_routing` | `agentsEdit` |
+| Playground | `playground`, `session_start`, `session_get`, `session_save`, `session_delete` | `agentsTest` |
+| Agents | `agent_versions` | `view` |
+| | `agent_save`, `agent_duplicate`, `agent_routing` | `agentsEdit` |
 | | `agent_test`, `agent_simulate` | `agentsTest` |
 | | `agent_publish`, `agent_restore`, `agent_archive` | `agentsPublish` |
 | Knowledge | `knowledge`, `knowledge_get`, `knowledge_save`, `knowledge_website`, `knowledge_file`, `knowledge_delete`, `knowledge_search` | `knowledge` |
 | Calls | `call_place`, `queue_cancel`, `call_hangup` | `callsPlace` |
-| Campaigns | `campaign_save`, `campaign_leads`, `campaign_add`, `campaign_demo`, `campaign_check`, `campaign_action`, `campaign_run`, `queue_resume`, `queue_resolve` | `campaigns` |
+| Campaigns | `campaign_save`, `campaign_leads`, `campaign_add`, `campaign_demo`, `campaign_check`, `campaign_action`, `campaign_run`, `campaigns_stop`, `queue_resume`, `queue_resolve` | `campaigns` |
 | Consent | `consents`, `consent_grant`, `consent_withdraw`, `suppression`, `suppression_add`, `suppression_remove` | `consent` |
 | Recordings | `recordings`, `recording_audio` | `recordings` |
 | | `recording_upload`, `recording_download`, `recording_delete`, `recording_transcribe` | `recordingsManage` |
-| Summaries | `summary_review` | `transcripts` |
+| Text | `summary_review`, `transcripts`, `transcript_translate`, `intelligence` | `transcripts` |
 | Reports | `analytics` | `reports` |
-| Billing | `billing` / `invoice_save`, `payment_add` | `billing` / `billingManage` |
+| Billing | `ai_usage`, `billing` / `invoice_save`, `payment_add` | `billing` / `billingManage` |
 | Settings | `numbers`, `number_*`, `inbound_test`, `integrations`, `provider_*`, `source_save`, `workspace_get`, `workspace_settings`, `language_check`, `live_approve`, `live_stop`, `audit`, `import_priority_voice` | `settings` |
 | Super Admin | `workspaces`, `workspace_create`, `workspace_limits`, `workspace_status`, `provider_policy` | owner |
 
@@ -44,7 +46,7 @@ Files go to `POST /api/aivoice?action=knowledge_file&name=prices.pdf` as `applic
 
 ## Sending leads in
 
-Create a source under **AI Voice → Integrations → Lead sources**. You get an address and a signing key once. Keep the key on your server, never in a web page.
+Create a source under **AI Voice → Provider Management → Lead sources**. You get an address and a signing key once. Keep the key on your server, never in a web page.
 
 ```js
 import { createHmac } from "node:crypto";
@@ -79,6 +81,7 @@ Meta and Google lead forms cannot sign like this, so they need a small connector
 | `/api/hooks/voice/<provider>/<key>/answer` | Incoming calls, and Plivo's answer step |
 | `/api/hooks/voice/<provider>/<key>/transfer` | Plivo transfer step |
 | `/api/media/voice/<call>/<token>` or `?call=&token=` | Live audio, one use |
+| `/api/media/session` | Playground audio. Needs the session cookie, the CRM origin and a one-use token |
 | `/api/media/hook/<provider>/<key>` | Exotel Voicebot applet |
 
 ## Scheduler

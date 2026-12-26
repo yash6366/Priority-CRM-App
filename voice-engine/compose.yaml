@@ -1,0 +1,20 @@
+# Example for a private server. Nothing here is started automatically.
+#   docker compose -f voice-engine/compose.yaml up -d
+# Join the CRM's container to the "voice" network and set CRM_VOICE_ENGINE_URL=http://voice-engine:8765
+services:
+  voice-engine:
+    build: .
+    restart: unless-stopped
+    environment:
+      ENGINE_TOKEN: ${CRM_VOICE_ENGINE_TOKEN:?Set the same secret as the CRM}
+      ENGINE_SESSIONS: ${ENGINE_SESSIONS:-2}
+      ENGINE_THREADS: ${ENGINE_THREADS:-4}
+    volumes:
+      - ./models:/models:ro
+    networks: [voice]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+networks:
+  voice:

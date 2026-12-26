@@ -10,6 +10,8 @@ import { aiAdapters } from "./ai.mjs";
 import * as engine from "./engine.mjs";
 import { DEFAULT_ZONE, LEGAL_HOURS, intersect, nextAllowed, nextOpen, period, startOfLocalDay } from "./time.mjs";
 import { digest, records, store, token, uid } from "./store.mjs";
+import { aiBlock } from "./usage.mjs";
+import { tidySessions } from "./sessions.mjs";
 
 const ACTIVE = activeStatuses.map((s) => `'${s}'`).join(",");
 const LEASE = 120000;
@@ -76,6 +78,39 @@ export async function aiProvider(ctx, kind, id, workspace) {
   if (adapter.paid && (!ctx.env.EXTERNAL || !p.approved_at)) return null;
   if (adapter.ready?.(ctx.env)) return null;
   return { env: ctx.env, row: p, adapter, config: p.config, secret: await ctx.secrets(p) };
+}
+export const KINDS = ["stt", "llm", "tts"];
+/** Finds approved connections for an agent. `choice` holds connection ids picked for this conversation. */
+export async function aiFor(ctx, w, agent, choice = {}) {
+  const setting = (await ctx.s.one("SELECT * FROM voice_agent_settings WHERE agent_id=?", agent.id)) || {}, out = {}, missing = [];
+  const find = async (kind) => {
+    const id = choice[kind] || setting[kind + "_provider_id"] || w.settings.providers[kind];
+    const p = await aiProvider(ctx, kind, id, w);
+    if (p?.adapter.live) return p;
+    // A second connection is used only when the owner named one for this purpose.
+    const spare = choice[kind] ? null : await aiProvider(ctx, kind, w.settings.aiFallbacks?.[kind], w);
+    return spare?.adapter.live ? { ...spare, fallback: true } : null;
+  };
+  for (const kind of KINDS) {
+    const p = await find(kind);
+    if (p) out[kind] = p;
+    else missing.push(kind);
+  }
+  return { ready: out, missing };
+}
+/** How a live call will be spoken: with the voice engine when it is set up for this agent, otherwise with the built-in one. */
+export async function speechFor(ctx, w, agent) {
+  if (ctx.env.VOICE_ENGINE) {
+    const { ready, missing } = await aiFor(ctx, w, agent);
+    if (!missing.length) return { engine: true, ready };
+  }
+  const setting = (await ctx.s.one("SELECT * FROM voice_agent_settings WHERE agent_id=?", agent.id)) || {}, ready = {};
+  for (const kind of ["stt", "tts"]) {
+    const p = await aiProvider(ctx, kind, setting[kind + "_provider_id"] || w.settings.providers[kind], w);
+    if (!p || !(p.adapter.transcribe || p.adapter.speak)) return { reason: (kind === "stt" ? "Speech recognition" : "Speech output") + " is not configured." };
+    ready[kind] = p;
+  }
+  return { ready };
 }
 export const leadPhone = (lead) => (lead.demo ? "demo:" + lead.id : normal(lead.phone));
 
@@ -292,13 +327,14 @@ async function runLive(ctx, item, now) {
     return { id: item.id, skipped: "demo" };
   }
   if (agent.status !== "published") return suspend(ctx, item, "The agent is not published.", now);
+  if (!agent.active) return suspend(ctx, item, "The agent is switched off.", now);
   if (!w.settings.callTypes.outbound) return suspend(ctx, item, "Outbound calls are switched off.", now);
   const language = agent.config.languages.includes(lead.language) ? lead.language : agent.config.defaultLanguage;
   if (!w.settings.languages[language]?.enabled || !w.settings.languages[language]?.tested) return suspend(ctx, item, language + " has not been tested for live calls.", now);
-  for (const kind of ["stt", "tts"]) {
-    const setting = await s.one(`SELECT ${kind}_provider_id AS p FROM voice_agent_settings WHERE agent_id=?`, agent.id);
-    if (!(await aiProvider(ctx, kind, setting?.p || w.settings.providers[kind], w))) return suspend(ctx, item, (kind === "stt" ? "Speech recognition" : "Speech output") + " is not configured.", now);
-  }
+  const speech = await speechFor(ctx, w, agent);
+  if (speech.reason) return suspend(ctx, item, speech.reason, now);
+  const costly = speech.engine && (await aiBlock(ctx, w, agent, speech.ready, agent.config.limits.minutes, now));
+  if (costly) return suspend(ctx, item, costly, now);
   const zone = campaign?.config.timezone || agent.config.timezone || DEFAULT_ZONE, hours = windowFor(w, agent, campaign, true);
   if (campaign?.config.endAt && now > campaign.config.endAt) {
     await closeQueue(ctx, item, "cancelled", "Campaign end date passed.", now);
@@ -599,6 +635,7 @@ export async function retention(env, now = Date.now()) {
   }
   await ctx.s.run("DELETE FROM voice_summaries WHERE call_id IN (SELECT call_id FROM voice_transcripts WHERE expires_at<?)", now);
   removed += await ctx.s.run("DELETE FROM voice_transcripts WHERE expires_at<?", now);
+  removed += await tidySessions(ctx, now);
   await ctx.s.run("DELETE FROM voice_lead_receipts WHERE at<?", now - 180 * 86400000);
   return removed;
 }

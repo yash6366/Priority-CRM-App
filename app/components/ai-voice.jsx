@@ -1,24 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BadgeIndianRupee, BookOpen, Bot, CalendarCheck2, ChartNoAxesCombined, FileAudio, Gauge, Hash, History, Megaphone, Plug, Radio, Settings } from "lucide-react";
+import { BadgeIndianRupee, BookOpen, Bot, CalendarCheck2, ChartNoAxesCombined, FileAudio, Gauge, FileText, Hash, History, Layers, Megaphone, Mic, Plug, Radio, ScanSearch, Settings } from "lucide-react";
 import { useCRM, Page, Select } from "./ui";
 import { Guard, Voice } from "./aivoice/kit";
-import { Overview, LiveCalls, CallHistory, Recordings, Appointments, Analytics } from "./aivoice/monitor";
-import { Agents, Knowledge, Campaigns } from "./aivoice/build";
-import { Numbers, Integrations, Billing, VoiceSettings } from "./aivoice/admin";
+import { Playground } from "./aivoice/playground";
+import { Overview, LiveCalls, CallHistory, Recordings, Transcripts, Intelligence, Appointments, Analytics } from "./aivoice/monitor";
+import { Agents, AgentVersions, Knowledge, Campaigns } from "./aivoice/build";
+import { Numbers, Integrations, Costs, VoiceSettings } from "./aivoice/admin";
 
 const SECTIONS = [
   ["Overview", Gauge, "view", Overview],
-  ["Voice Agents", Bot, "view", Agents],
+  ["Playground", Mic, "agentsTest", Playground],
+  ["Agent Builder", Bot, "view", Agents],
+  ["Agent Versions", Layers, "view", AgentVersions],
   ["Knowledge Base", BookOpen, "knowledge", Knowledge],
   ["Campaigns", Megaphone, "view", Campaigns],
   ["Live Calls", Radio, "view", LiveCalls],
   ["Call History", History, "view", CallHistory],
   ["Recordings", FileAudio, "recordings", Recordings],
+  ["Transcripts", FileText, "transcripts", Transcripts],
+  ["Call Intelligence", ScanSearch, "transcripts", Intelligence],
   ["Appointments", CalendarCheck2, "view", Appointments],
   ["Analytics", ChartNoAxesCombined, "reports", Analytics],
   ["Phone Numbers", Hash, "settings", Numbers],
-  ["Integrations", Plug, "settings", Integrations],
-  ["Usage & Billing", BadgeIndianRupee, "billing", Billing],
+  ["Provider Management", Plug, "settings", Integrations],
+  ["Usage and Costs", BadgeIndianRupee, "billing", Costs],
   ["Settings", Settings, "settings", VoiceSettings],
 ];
 export default function AiVoice() {

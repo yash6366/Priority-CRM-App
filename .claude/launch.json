@@ -17,6 +17,15 @@
         "tools/demo.mjs"
       ],
       "port": 4390
+    },
+    {
+      "name": "demo-voice",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=.dev-data/voice-demo.env",
+        "tools/demo.mjs"
+      ],
+      "port": 4390
     }
   ]
 }

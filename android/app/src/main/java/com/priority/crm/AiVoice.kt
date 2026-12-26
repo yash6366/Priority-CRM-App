@@ -28,9 +28,25 @@ data class VoiceCampaign(val id:String,val name:String,val live:Boolean,val stat
 data class VoiceAppointment(val id:String,val lead:String,val leadName:String,val startsAt:Long,val minutes:Int,val status:String,val live:Boolean)
 
 /** Parsed server payload of the `mobile` action. */
+/** Whether a service the agents depend on can be used. The server sends its name and state, never its address or credentials. */
+data class VoiceService(val name:String,val use:String,val state:String,val good:Boolean?) {
+    companion object {
+        private val USES=mapOf("telephony" to "Calling","stt" to "Speech recognition","llm" to "Language model","tts" to "Speech output","embedding" to "Knowledge search")
+        fun list(voice:JSONObject?):List<VoiceService>{
+            val engine=voice?.optJSONObject("engine")?:return emptyList()
+            val first=when(engine.text("state")){"ready"->VoiceService("Voice engine","Live conversations","Ready",true);"off"->VoiceService("Voice engine","Live conversations","Not set up",null);else->VoiceService("Voice engine","Live conversations","Not available",false)}
+            return listOf(first)+voice.optJSONArray("providers").rows{
+                val (state,good)=when{!it.optBoolean("enabled")->"Off" to null;it.text("health")=="ok"->"Test passed" to true;it.text("health")=="failing"->"Test failed" to false;else->"Not tested" to null}
+                VoiceService(it.text("name"),USES[it.text("kind")]?:it.text("kind"),state,good)
+            }
+        }
+    }
+}
 data class VoiceSnapshot(val fetched:Long,val workspace:String,val transcripts:Boolean,val recordings:Boolean,val simulation:VoiceCounts,val live:VoiceCounts,
-    val needsCheck:Int,val onHold:Int,val calls:List<VoiceCall>,val campaigns:List<VoiceCampaign>,val appointments:List<VoiceAppointment>) {
+    val needsCheck:Int,val onHold:Int,val calls:List<VoiceCall>,val campaigns:List<VoiceCampaign>,val appointments:List<VoiceAppointment>,
+    val followUps:Int=0,val services:List<VoiceService> =emptyList(),val realCalls:Boolean=false) {
     val requests get()=calls.filter{it.handoff=="requested"||it.handoff=="accepted"}
+    val qualified get()=calls.filter{it.outcome=="qualified"||it.outcome=="appointment"}
     val undecided get()=appointments.filter{it.status=="requested"}
     companion object {
         fun parse(json:String,fetched:Long):VoiceSnapshot? = try{
@@ -39,21 +55,22 @@ data class VoiceSnapshot(val fetched:Long,val workspace:String,val transcripts:B
                 todo?.optInt("check")?:0,todo?.optInt("suspended")?:0,
                 j.optJSONArray("calls").rows{VoiceCall.from(it)},
                 j.optJSONArray("campaigns").rows{VoiceCampaign(it.text("id"),it.text("name"),it.text("mode")=="live",it.text("status"),it.optInt("leads"),it.optInt("finished"),it.text("stopReason"))},
-                j.optJSONArray("appointments").rows{VoiceAppointment(it.text("id"),it.text("lead"),it.text("leadName"),it.time("startsAt"),it.optInt("minutes"),it.text("status"),it.text("mode")=="live")})
+                j.optJSONArray("appointments").rows{VoiceAppointment(it.text("id"),it.text("lead"),it.text("leadName"),it.time("startsAt"),it.optInt("minutes"),it.text("status"),it.text("mode")=="live")},
+                j.optInt("followUps"),VoiceService.list(j.optJSONObject("voice")),j.optJSONObject("voice")?.optBoolean("realCalls")==true)
         }catch(_:Exception){null}
     }
 }
 data class VoiceTurn(val agent:Boolean,val text:String,val source:String)
 /** One call opened online. Held in memory by the screen only. */
 data class VoiceCallDetail(val call:VoiceCall,val requirement:String,val answers:List<Pair<String,String>>,val objections:List<String>,val unanswered:List<String>,val madeBy:String,val reviewedAt:Long,
-    val turns:List<VoiceTurn>,val transcriptAllowed:Boolean,val recordingAllowed:Boolean) {
+    val turns:List<VoiceTurn>,val transcriptAllowed:Boolean,val recordingAllowed:Boolean,val nextStep:String="") {
     companion object {
         private fun JSONObject?.list(key:String):List<String>{val a=this?.optJSONArray(key)?:return emptyList();return (0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()}}
         fun from(j:JSONObject):VoiceCallDetail{
             val s=j.optJSONObject("summary")
             return VoiceCallDetail(VoiceCall.from(j.getJSONObject("call")),s?.text("requirement").orEmpty(),s?.optJSONArray("answers").rows{it.text("question") to it.text("answer")},s.list("objections"),s.list("unanswered"),
                 s?.text("generatedBy").orEmpty(),s?.time("reviewedAt")?:0,j.optJSONObject("transcript")?.optJSONArray("turns").rows{VoiceTurn(it.text("who")=="agent",it.text("text"),it.text("source"))},
-                j.optBoolean("transcriptAllowed"),j.optBoolean("recordingAllowed"))
+                j.optBoolean("transcriptAllowed"),j.optBoolean("recordingAllowed"),j.text("nextStep"))
         }
     }
 }

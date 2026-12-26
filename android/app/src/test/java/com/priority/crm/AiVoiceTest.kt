@@ -38,6 +38,15 @@ class AiVoiceTest {
         assertEquals("Human requested",s.calls[0].label);assertEquals("In progress",s.calls[1].label);assertEquals("",s.campaigns[0].stopReason)
         assertNull(VoiceSnapshot.parse("not json",1))
     }
+    @Test fun serviceStatesAreHonestAndOlderServersStillWork(){
+        val base=""""simulation":{},"live":{},"calls":[{"id":"q","outcome":"qualified"},{"id":"a","outcome":"appointment"},{"id":"n","outcome":"not_interested"}]"""
+        val old=VoiceSnapshot.parse("{$base}",1)!!
+        assertTrue(old.services.isEmpty());assertEquals(0,old.followUps);assertFalse(old.realCalls);assertEquals(listOf("q","a"),old.qualified.map{it.id})
+        val s=VoiceSnapshot.parse("""{$base,"followUps":3,"voice":{"realCalls":false,"engine":{"state":"down"},"providers":[{"kind":"stt","name":"A","enabled":true,"health":"ok"},{"kind":"llm","name":"B","enabled":true,"health":"failing"},{"kind":"tts","name":"C","enabled":true,"health":null},{"kind":"telephony","name":"D","enabled":false,"health":"ok"}]}}""",1)!!
+        assertEquals(3,s.followUps)
+        assertEquals(listOf("Not available","Test passed","Test failed","Not tested","Off"),s.services.map{it.state})
+        assertEquals(listOf(false,true,false,null,null),s.services.map{it.good})
+    }
     @Test fun callDetailWithoutPermissionHasNoTranscript(){
         val d=VoiceCallDetail.from(JSONObject("""{"call":{"id":"k","mode":"live","reviewed":false},"transcriptAllowed":false,"recordingAllowed":false}"""))
         assertTrue(d.turns.isEmpty());assertEquals("",d.requirement);assertFalse(d.transcriptAllowed)

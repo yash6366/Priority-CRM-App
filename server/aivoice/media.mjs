@@ -1,7 +1,9 @@
 // Live audio bridge: provider stream <-> speech recognition <-> dialogue engine <-> speech output.
 // Runs only on a dedicated host, because serverless functions cannot hold a call open.
 
-import { aiProvider, completeLate, connection, context, session } from "./calls.mjs";
+import { completeLate, connection, context, session, speechFor } from "./calls.mjs";
+import { converse } from "./live.mjs";
+import { aiBlock, recordAi } from "./usage.mjs";
 import { hookProvider, inbound, transferTarget } from "./hooks.mjs";
 import * as engine from "./engine.mjs";
 import { LANGUAGE_CODES } from "../../app/voice-config.mjs";
@@ -185,21 +187,121 @@ export async function handleMedia(env, req, socket, head) {
   refuse(404);
 }
 
+const saveTurns = (ctx, w, call, talk) => ctx.s.run("INSERT INTO voice_transcripts(call_id,workspace_id,turns,language,source,expires_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(call_id) DO UPDATE SET turns=excluded.turns,updated_at=excluded.updated_at", call.id, call.workspace_id, JSON.stringify(talk.turns), talk.lang, "speech recognition", Date.now() + w.settings.recording.transcriptDays * 86400000, Date.now());
+/** Stores the result of a finished conversation, then transfers or hangs up. */
+async function settle(ctx, ws, call, { talk, result, metrics, save, wait }) {
+  const { s } = ctx;
+  try {
+    await save();
+    await s.run("UPDATE voice_calls SET metrics=?,updated_at=? WHERE id=?", JSON.stringify(metrics), Date.now(), call.id);
+    await completeLate(ctx, call.id, result);
+    if (ws.open && talk.ended) await new Promise((ok) => setTimeout(ok, wait));
+    const c = await connection(ctx, call);
+    const control = { ...c, id: (await s.one("SELECT provider_call_id FROM voice_calls WHERE id=?", call.id)).provider_call_id };
+    const target = talk.outcome === "handoff" && c.adapter.transfer && (await transferTarget(ctx, call));
+    if (target && control.id) {
+      await c.adapter.transfer({ ...control, to: target.phone, from: target.from, transferUrl: ctx.env.PUBLIC_ORIGIN + "/api/hooks/voice/" + c.row.id + "/" + c.secret.hook + "/transfer?call=" + call.id });
+      await s.run("UPDATE voice_calls SET handoff_status='transferred',updated_at=? WHERE id=?", Date.now(), call.id);
+      await ctx.event(call, "transferred", "transferred");
+    } else if (c.adapter.hangup && control.id && ws.open) await c.adapter.hangup(control);
+  } catch (e) {
+    // The provider's own time limit still ends the call; reconciliation closes the record.
+    await ctx.event(call, "control_error", "control_error", { message: e.message }).catch(() => {});
+  } finally {
+    ws.close();
+  }
+}
+const FRAME = 4800; // 100 ms at 24 kHz, which reduces evenly to a phone's 8 kHz
+/** A phone call spoken by the voice engine. Everything about the call record is the same as in `bridge`. */
+async function engineBridge(ctx, ws, format, call, { w, agent, lead, ready, queue }) {
+  const { s } = ctx, now = () => Date.now();
+  let stream = null, held = Buffer.alloc(0), tail = null, talk = null;
+  const push = (pcm) => ws.open && ws.send(format.play(stream, resample(pcm, 24000, format.rate)));
+  const flush = () => {
+    if (held.length) push(Buffer.concat([held, Buffer.alloc(FRAME - held.length)]));
+    held = Buffer.alloc(0);
+  };
+  await s.run("UPDATE voice_calls SET status='in_progress',answered_at=coalesce(answered_at,?),updated_at=? WHERE id=? AND status IN ('placing','ringing','unknown','in_progress')", now(), now(), call.id);
+  live.set(call.id, { end: (why) => talk?.stop(why) });
+  const handle = (m) => {
+    let x;
+    try {
+      x = format.read(m);
+    } catch {
+      return;
+    }
+    if (x.start) stream = x.start.stream || stream;
+    if (x.audio) talk.audio(resample(x.audio, format.rate, 16000));
+    if (x.stop) talk.stop("Caller disconnected");
+  };
+  const early = [];
+  ws.onmessage = (m) => early.push(m);
+  try {
+    // The greeting must carry the provider's stream name, so it is read before the engine starts speaking.
+    for (const m of queue) try { stream = format.read(m).start?.stream || stream; } catch { /* handled below */ }
+    talk = await converse(ctx, {
+      w, agent, lead, call, conversation: call.id, phone: call.phone, language: call.language, ready,
+      emit: (e) => { if (e.type === "transcript" && e.final) void saveTurns(ctx, w, call, talk.talk).catch(() => {}); },
+      play: (pcm) => {
+        clearTimeout(tail);
+        held = Buffer.concat([held, pcm]);
+        while (held.length >= FRAME) {
+          push(held.subarray(0, FRAME));
+          held = held.subarray(FRAME);
+        }
+        tail = setTimeout(flush, 150);
+      },
+      clear: () => {
+        held = Buffer.alloc(0);
+        const stop = format.clear(stream);
+        if (stop && ws.open) ws.send(stop);
+      },
+    });
+    ws.onmessage = handle;
+    ws.onclose = () => talk.stop("Connection closed");
+    for (const m of [...queue, ...early]) handle(m);
+    if (!ws.open) talk.stop("Connection closed");
+    const end = await talk.done, { turns, ...rest } = end.result, { latency, usage, ...metrics } = end.metrics;
+    void turns;
+    void latency;
+    await recordAi(ctx, { w, agent, conversation: call.id, mode: "live", ready, usage, now: now() });
+    if (!end.talk.ended) await ctx.event(call, "stopped", "stopped", { reason: end.reason });
+    live.delete(call.id);
+    await settle(ctx, ws, call, { talk: end.talk, result: end.result, metrics: { ...metrics, speechErrors: metrics.errors, engine: true, result: rest }, save: () => saveTurns(ctx, w, call, end.talk), wait: 500 });
+  } catch (e) {
+    console.error("Engine call failed", { call: call.id, message: e.message });
+    talk?.stop("failed");
+    ws.close();
+  } finally {
+    clearTimeout(tail);
+    live.delete(call.id);
+  }
+}
+
 export async function bridge(ctx, ws, format, call, early = []) {
   const { s } = ctx, now = () => Date.now();
   const queue = [...early];
   ws.onmessage = (m) => queue.push(m);
   const w = await ctx.workspace(call.workspace_id), agent = await ctx.agent(call.agent_id, w.id, call.agent_version), lead = await ctx.crm.find(call.lead_id);
-  const setting = (await s.one("SELECT * FROM voice_agent_settings WHERE agent_id=?", agent.id)) || {};
-  const speech = Object.fromEntries(await Promise.all(["stt", "tts"].map(async (k) => [k, await aiProvider(ctx, k, setting[k + "_provider_id"] || w.settings.providers[k], w)])));
-  if (!speech.stt || !speech.tts || live.has(call.id)) return ws.close();
+  const how = await speechFor(ctx, w, agent), speech = how.ready;
+  if (how.reason || live.has(call.id)) return ws.close();
+  // A provider that needs whole replies cannot be interrupted, so it stays with the built-in conversation.
+  if (how.engine) {
+    const blocked = await aiBlock(ctx, w, agent, speech, agent.config.limits.minutes, now());
+    if (blocked) {
+      await ctx.event(call, "control_error", "limit", { message: blocked });
+      return ws.close();
+    }
+    if (!format.whole) return engineBridge(ctx, ws, format, call, { w, agent, lead, ready: speech, queue });
+  }
+  if (!speech.stt?.adapter.transcribe || !speech.tts?.adapter.speak) return ws.close();
   const llm = await ctx.model(agent, w), passages = await ctx.passages(agent.id);
   const talk = await session(ctx, agent, lead, call.language);
   const code = LANGUAGE_CODES[talk.lang], stats = { turns: [], interruptions: 0, errors: 0 };
   let stream = null, playing = 0, turn = 0, busy = Promise.resolve(), ended = false, last = now();
   await s.run("UPDATE voice_calls SET status='in_progress',answered_at=coalesce(answered_at,?),updated_at=? WHERE id=? AND status IN ('placing','ringing','unknown','in_progress')", now(), now(), call.id);
 
-  const save = () => s.run("INSERT INTO voice_transcripts(call_id,workspace_id,turns,language,source,expires_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(call_id) DO UPDATE SET turns=excluded.turns,updated_at=excluded.updated_at", call.id, call.workspace_id, JSON.stringify(talk.turns), talk.lang, "speech recognition", now() + w.settings.recording.transcriptDays * 86400000, now());
+  const save = () => saveTurns(ctx, w, call, talk);
   async function speak(text) {
     const mine = ++turn;
     let audio;
@@ -236,26 +338,7 @@ export async function bridge(ctx, ws, format, call, early = []) {
     const r = engine.result(talk), { turns, ...rest } = r;
     const ms = stats.turns.map((x) => x.total).sort((a, b) => a - b);
     const metrics = { interruptions: stats.interruptions, speechErrors: stats.errors, turns: ms.length, medianReplyMs: ms[ms.length >> 1] || 0, slowestReplyMs: ms.at(-1) || 0, result: rest };
-    try {
-      await save();
-      await s.run("UPDATE voice_calls SET metrics=?,updated_at=? WHERE id=?", JSON.stringify(metrics), now(), call.id);
-      await completeLate(ctx, call.id, r);
-      const wait = Math.max(0, Math.min(15000, playing - now())) + 300;
-      if (ws.open && talk.ended) await new Promise((ok) => setTimeout(ok, wait));
-      const c = await connection(ctx, call);
-      const control = { ...c, id: (await s.one("SELECT provider_call_id FROM voice_calls WHERE id=?", call.id)).provider_call_id };
-      const target = talk.outcome === "handoff" && c.adapter.transfer && (await transferTarget(ctx, call));
-      if (target && control.id) {
-        await c.adapter.transfer({ ...control, to: target.phone, from: target.from, transferUrl: ctx.env.PUBLIC_ORIGIN + "/api/hooks/voice/" + c.row.id + "/" + c.secret.hook + "/transfer?call=" + call.id });
-        await s.run("UPDATE voice_calls SET handoff_status='transferred',updated_at=? WHERE id=?", now(), call.id);
-        await ctx.event(call, "transferred", "transferred");
-      } else if (c.adapter.hangup && control.id && ws.open) await c.adapter.hangup(control);
-    } catch (e) {
-      // The provider's own time limit still ends the call; reconciliation closes the record.
-      await ctx.event(call, "control_error", "control_error", { message: e.message }).catch(() => {});
-    } finally {
-      ws.close();
-    }
+    await settle(ctx, ws, call, { talk, result: r, metrics, save, wait: Math.max(0, Math.min(15000, playing - now())) + 300 });
   }
   const timer = setInterval(() => {
     if (now() - call.started_at > agent.config.limits.minutes * 60000 + 30000) return void finish("Maximum duration reached");

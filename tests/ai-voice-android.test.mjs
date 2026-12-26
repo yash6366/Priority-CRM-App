@@ -33,7 +33,10 @@ test("the Android overview has the fields the app reads, with simulation kept ap
   ok(await owner.voice("campaign_action", { id, do: "start", rev: campaign.rev }));
   for (let i = 0; i < 3; i++) await runQueue(await env());
   const m = ok(await owner.voice("mobile"));
-  for (const k of ["workspace", "permissions", "simulation", "live", "attention", "campaigns", "calls", "appointments"]) assert.ok(k in m, k);
+  for (const k of ["workspace", "permissions", "simulation", "live", "attention", "campaigns", "calls", "appointments", "followUps", "voice"]) assert.ok(k in m, k);
+  assert.equal(typeof m.voice.engine.state, "string");
+  for (const p of m.voice.providers) assert.deepEqual(Object.keys(p).sort(), ["enabled", "health", "kind", "name"], "names and states only");
+  assert.ok(!/secret|key|token|url/i.test(Object.keys(m.voice).join()));
   assert.equal(m.live.calls, 0);
   assert.ok(m.simulation.calls > 0);
   assert.equal(m.campaigns[0].mode, "simulation");

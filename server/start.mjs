@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { openStorage } from "./storage.mjs";
 import { accounts } from "./accounts.mjs";
 import { webServer } from "./http.mjs";
+import { engineConfig } from "./aivoice/net.mjs";
 process.umask(0o077);
 const base = fileURLToPath(new URL("../", import.meta.url));
 const cmd = process.argv[2] || "start";
@@ -44,6 +45,7 @@ if (cmd === "recover") {
       token: process.env.NEON_AI_GATEWAY_TOKEN,
     },
     localAI: localConfig(),
+    voiceEngine: engineConfig(),
     dedicated: true,
   });
   // Queued calls, reconciliation and retention. One pass at a time; other processes are kept apart by row locks.

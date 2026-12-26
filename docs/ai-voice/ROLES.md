@@ -28,4 +28,4 @@ Rules that a permission cannot change:
 - **Only the Super Admin** creates client workspaces, sets plans and limits, and blocks a provider everywhere.
 - **Only the Super Admin or a Business Owner** approves a provider's spending or real calling, sees private webhook addresses, or imports a Priority Voice backup.
 - **One workspace per person.** It comes from their account. A workspace sent by the browser is ignored unless the sender is the Super Admin.
-- The AI agent is not a user. It can only request appointments and callbacks, hand over, and fill in empty lead fields that the agent's settings allow.
+- The AI agent is not a user. What it may do is listed in [CRM-TOOL-AUTHORIZATION.md](../CRM-TOOL-AUTHORIZATION.md).

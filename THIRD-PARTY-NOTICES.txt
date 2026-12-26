@@ -550,3 +550,7 @@ SOFTWARE.
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+
+--- Voice engine (optional, separate process) ---
+Not part of this bundle. Its packages, speech models and credits are listed in voice-engine/THIRD-PARTY.md.

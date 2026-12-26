@@ -83,3 +83,10 @@ button.vrow:hover b, .vplain:hover b { color: var(--green); }
 [data-theme="dark"] .vpill.sim { background: #1c2c49; color: #a5c1fb; }
 [data-theme="dark"] .vsay input, [data-theme="dark"] .vsay select, [data-theme="dark"] .aivoice .field textarea, [data-theme="dark"] .vrow > input[type="datetime-local"] { background: #0f151c; border-color: var(--line); }
 @media (max-width: 640px) { .vturn { max-width: 94%; } .vfacts > div { grid-template-columns: 1fr; gap: 2px; } }
+.vtalk { margin-top: 14px; align-items: center; flex-wrap: wrap; }
+.vtalk meter { width: 110px; height: 12px; }
+.vswitch { display: flex; align-items: center; gap: 12px; padding: 11px 2px; border-bottom: 1px solid var(--line); }
+.vswitch:last-child { border-bottom: 0; }
+.vswitch .grow small { display: block; color: var(--sub); }
+.aivoice .field { color: var(--sub); }
+.aivoice .between .inline { flex-wrap: wrap; }

@@ -90,3 +90,14 @@ export async function call(url, { timeout = 15000, max = 1000000, ...options } =
     }
   } };
 }
+
+/** Where the speech worker runs. It must be on this computer or on a private network reached over HTTPS. */
+export function engineConfig(env = process.env) {
+  const address = env.CRM_VOICE_ENGINE_URL, token = env.CRM_VOICE_ENGINE_TOKEN || "";
+  if (!address) return null;
+  const u = new URL(address);
+  if (u.href !== u.origin + "/" || !(u.protocol === "https:" || (u.protocol === "http:" && ["127.0.0.1", "localhost", "voice-engine"].includes(u.hostname))))
+    throw Error("CRM_VOICE_ENGINE_URL must be a local address such as http://127.0.0.1:8765, or an HTTPS address.");
+  if (token.length < 32) throw Error("CRM_VOICE_ENGINE_TOKEN must have at least 32 characters and match the voice engine.");
+  return { url: u.origin, token };
+}

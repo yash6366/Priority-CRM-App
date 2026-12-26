@@ -55,7 +55,7 @@ fun AiVoiceScreen(vm:CrmViewModel,nav:NavHostController){
         }
         Column(Modifier.padding(horizontal=16.dp,vertical=8.dp)){
             Text((if(online)"Updated " else "Offline. Saved copy from ")+when_(v.fetched),style=MaterialTheme.typography.bodySmall,color=if(online)Brand.Sub else Brand.Warn,modifier=Modifier.testTag("voice-updated"))
-            FilterRow(listOf("overview" to "Overview","calls" to "Calls","campaigns" to "Campaigns","appointments" to "Appointments"),tab,{tab=it},Modifier.testTag("voice-tabs"))
+            FilterRow(listOf("overview" to "Overview","calls" to "Calls","qualified" to "Qualified","campaigns" to "Campaigns","appointments" to "Appointments"),tab,{tab=it},Modifier.testTag("voice-tabs"))
             if(tab!="overview")FilterRow(listOf("all" to "Real and simulated","live" to "Real","simulation" to "Simulation"),mode,{mode=it})
         }
         fun shown(live:Boolean)=mode=="all"||live==(mode=="live")
@@ -81,14 +81,23 @@ fun AiVoiceScreen(vm:CrmViewModel,nav:NavHostController){
                         items(notices,key={"n"+it.optString("id")}){n->ListRow(n.optString("title"),n.optString("body"),meta=when_(n.optLong("created")),leading={Icon(Icons.Filled.Notifications,null,tint=Brand.Green)},
                             onClick=n.optString("linkId").takeIf{n.optString("linkKind")=="lead"&&data.byId.containsKey(it)}?.let{id->{nav.navigate(Routes.lead(id))}})}
                     }
+                    if(v.followUps>0)item{ListRow("${v.followUps} open follow-up task(s) from AI calls","Open Tasks",leading={Icon(Icons.Filled.TaskAlt,null,tint=Brand.Green)},onClick={nav.navigate(Routes.TASKS)})}
                     item{SectionTitle("Last 30 days")}
                     item{CountsCard(true,v.live)}
                     item{CountsCard(false,v.simulation)}
+                    if(v.services.isNotEmpty())item{CrmCard(Modifier.testTag("voice-services")){
+                        Text("Services",style=MaterialTheme.typography.titleMedium)
+                        Text((if(v.realCalls)"Real calls are approved." else "Real calls are off.")+" State at the last update.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                        v.services.forEach{s->Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){Text(s.name);Text(s.use,style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}
+                            when(s.good){true->Brand.stage("Won").let{(fg,bg)->Pill(s.state,fg,bg)};false->Pill(s.state,Brand.Danger,Brand.DangerBg);null->Pill(s.state,Brand.Slate,Brand.Chip)}
+                        }}
+                    }}
                     item{CrmCard(Modifier.testTag("voice-sim-note")){Text(AiVoice.SIM_NOTE,style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}}
                 }
-                "calls"->{
-                    val calls=v.calls.filter{shown(it.live)}
-                    if(calls.isEmpty())item{EmptyState(Icons.Filled.Call,"No AI calls","Calls with your customers appear here after they finish.")}
+                "calls","qualified"->{
+                    val calls=(if(tab=="qualified")v.qualified else v.calls).filter{shown(it.live)}
+                    if(calls.isEmpty())item{if(tab=="qualified")EmptyState(Icons.Filled.Star,"No qualified customers","Customers who said they are interested appear here.") else EmptyState(Icons.Filled.Call,"No AI calls","Calls with your customers appear here after they finish.")}
                     items(calls,key={it.id}){c->CallCard(c){nav.navigate(Routes.aiVoiceCall(c.id))}}
                 }
                 "campaigns"->{
@@ -198,11 +207,12 @@ fun AiVoiceCallScreen(vm:CrmViewModel,nav:NavHostController,id:String){
                 if(data.byId.containsKey(call.lead))TextButton(onClick={nav.navigate(Routes.lead(call.lead))}){Text("Open customer")}
             }
             val requirement=d?.requirement?:call.summary
-            if(requirement.isNotBlank()||d?.answers?.isNotEmpty()==true)CrmCard{
+            if(requirement.isNotBlank()||d?.answers?.isNotEmpty()==true||!d?.nextStep.isNullOrBlank())CrmCard{
                 Text("Summary",style=MaterialTheme.typography.titleMedium)
                 Text("Written automatically"+(d?.madeBy?.takeIf{it.isNotBlank()}?.let{" by $it"}.orEmpty())+". "+(if((d?.reviewedAt?:0L)>0||call.reviewed)"Checked by your team." else "Not checked: it records what was said, not verified facts."),style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                 if(requirement.isNotBlank())Text(requirement,modifier=Modifier.padding(top=8.dp))
                 d?.answers?.forEach{(q,a)->Text(q,style=MaterialTheme.typography.labelSmall,color=Brand.Sub,modifier=Modifier.padding(top=8.dp));Text(a)}
+                if(!d?.nextStep.isNullOrBlank())KeyValue("Suggested next step",d!!.nextStep)
                 if(d?.objections?.isNotEmpty()==true)KeyValue("Objections",d.objections.joinToString("; "))
                 if(d?.unanswered?.isNotEmpty()==true)KeyValue("Unanswered",d.unanswered.joinToString("; "))
             }

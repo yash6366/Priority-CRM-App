@@ -14,6 +14,7 @@ flowchart TB
     Q --> E[Dialogue engine]
     Q --> T[Telephony gateway]
     M[Audio bridge] --> E
+    L[Playground sessions] --> E
     E --> K[Knowledge search]
     E --> P[STT, LLM, TTS adapters]
     V --> R
@@ -23,6 +24,10 @@ flowchart TB
   T --> X[Exotel, Twilio, Plivo, Asterisk, FreeSWITCH, SIP]
   X -->|status webhooks| HK[Webhook checks] --> Q
   X <-->|live audio| M
+  W <-->|microphone| L
+  L <-->|private connection| VE[Voice engine worker: Pipecat]
+  M <--> VE
+  VE <-->|speech and language| SV[Local models or approved services]
   S[Website, ads connector] -->|signed lead| HK
   CRM --> D[(PostgreSQL)]
   CRM --> B[(Private file storage)]
@@ -41,8 +46,25 @@ flowchart TB
 | Calling providers | `server/aivoice/telephony.mjs` |
 | Speech and language services | `server/aivoice/ai.mjs` |
 | Webhooks and lead sources | `server/aivoice/hooks.mjs` |
-| Live audio | `server/aivoice/media.mjs`, `websocket.mjs` |
+| Phone audio | `server/aivoice/media.mjs`, `websocket.mjs` |
+| Playground conversations | `server/aivoice/sessions.mjs`, `app/microphone.mjs`, `public/microphone.js` |
+| Conversation with the voice engine | `server/aivoice/live.mjs` |
+| Actions an agent may take | `server/aivoice/tools.mjs` |
+| Usage and cost | `server/aivoice/usage.mjs` |
+| Search by meaning | `server/aivoice/vectors.mjs` |
+| Voice engine | `voice-engine/` (Python, separate process) |
 | Encrypted credentials | `server/vault.mjs` |
+
+## Path of a spoken sentence
+
+1. The microphone or phone sends 16-bit audio to the CRM, which passes it to the voice engine.
+2. The engine recognises speech and decides that the caller has finished.
+3. It asks the CRM what to do (`turn`). Opt-outs, requests for a person, callbacks and appointments are decided there, by fixed rules. Otherwise the CRM returns matching knowledge passages.
+4. The language model writes a reply. Any action it wants goes to the CRM (`tool`).
+5. Each sentence goes to the CRM (`check`) before it is spoken. Unknown amounts and promises that nothing was recorded for are replaced.
+6. Speech is sent back. If the caller speaks, playback stops and the unspoken rest is dropped from the record.
+
+If the engine cannot be reached, a phone call falls back to the simpler built-in dialogue when batch speech services are configured; the Playground says it is not set up.
 
 ## Path of a call
 
@@ -57,7 +79,7 @@ Simulations use the same queue and dialogue, but can only use the `simulation` p
 
 ## Database
 
-Migration `drizzle/0008_ai_voice.sql` only adds tables, functions and triggers. It changes no existing record.
+Migrations `0008_ai_voice.sql` and `0009_voice_engine.sql` only add tables, columns, functions and triggers. They change no existing record. `0009` adds `voice_sessions` (Playground), `voice_tool_calls` (every action asked for, allowed or not), `voice_ai_usage`, `voice_knowledge_versions`, and columns for prices, vectors and translations.
 
 ```mermaid
 erDiagram

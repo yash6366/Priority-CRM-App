@@ -10,7 +10,7 @@
 //   lookup        authoritative call state from the provider, when it has an API for it
 //   hangup / transfer / answer
 //
-// Provider facts come from the official documentation listed in docs/ai-voice/PROVIDERS.md.
+// Provider facts come from the official documentation listed in docs/VOICE-TELEPHONY-GUIDE.md.
 // The Exotel adapter grew out of the CRM's earlier server/telephony.mjs.
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { check } from "../meta.mjs";
@@ -213,7 +213,7 @@ const plivo = {
 };
 
 /* ---------------------------------------------- Self-hosted: Asterisk, FreeSWITCH */
-const pbxNote = "Needs the dial plan from docs/ai-voice/PROVIDERS.md and an authorised trunk from a licensed operator.";
+const pbxNote = "Needs the dial plan from docs/VOICE-TELEPHONY-GUIDE.md and an authorised trunk from a licensed operator.";
 const asteriskRequest = async (c, s, path, options = {}) => {
   const base = (await safeUrl(c.url)).href.replace(/\/+$/, "");
   return http(base + "/ari/" + path, { ...options, headers: { Authorization: basic(c.user, s.password), ...(options.body ? { "Content-Type": "application/json" } : {}) } });

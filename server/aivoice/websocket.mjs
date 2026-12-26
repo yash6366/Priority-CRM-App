@@ -71,6 +71,8 @@ export function accept(req, socket, head = Buffer.alloc(0)) {
     read();
   });
   socket.on("error", () => socket.destroy());
+  // HTTP sockets stay half open, so a caller that vanishes would otherwise go unnoticed until the timeout.
+  socket.on("end", () => socket.destroy());
   socket.on("close", closed);
   // Let the caller attach handlers before any buffered frame is delivered.
   queueMicrotask(read);

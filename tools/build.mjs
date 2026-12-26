@@ -41,6 +41,7 @@ for (const f of [
   "Inter.woff2",
   "Inter-OFL.txt",
   "whatsapp-receiver.mjs",
+  "microphone.js",
 ])
   await copyFile("public/" + f, "dist/static/" + f);
 await copyFile("app/index.html", "dist/static/index.html");
@@ -71,4 +72,6 @@ for (const lib of [
   if (!txt) throw Error("Missing licence for " + lib);
   licenses += "\n\n--- " + lib + " ---\n" + txt;
 }
+licenses +=
+  "\n\n--- Voice engine (optional, separate process) ---\nNot part of this bundle. Its packages, speech models and credits are listed in voice-engine/THIRD-PARTY.md.\n";
 await writeFile("THIRD-PARTY-NOTICES.txt", licenses);

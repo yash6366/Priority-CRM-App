@@ -210,6 +210,12 @@ export const AGENT_TOOLS = [
   ["schedule_callback", "Schedule a callback"],
   ["transfer_human", "Hand over to a person"],
   ["update_lead", "Fill in permitted lead fields"],
+  ["read_lead", "Read this customer’s name, service, city and stage"],
+  ["read_history", "Read notes from earlier AI calls"],
+  ["save_requirements", "Save what the customer needs"],
+  ["qualify", "Mark a customer as qualified"],
+  ["update_status", "Mark as contacted or not interested"],
+  ["create_task", "Create follow-up tasks"],
 ];
 
 export function defaultAgentConfig(business = "Your business") {
@@ -222,6 +228,7 @@ export function defaultAgentConfig(business = "Your business") {
     languages: ["English", "Kannada", "Kannada-English"],
     defaultLanguage: "Kannada-English",
     voice: { name: "", speed: 1, tone: "Warm" },
+    speech: { terms: "", expressions: "" },
     rules: ["Say you are an AI assistant if asked.", "Never promise a discount, price or date that is not in the knowledge base."],
     questions: [
       { key: "need", text: "", field: "service", required: true },
@@ -240,13 +247,63 @@ export function defaultAgentConfig(business = "Your business") {
   };
 }
 
+/** Ready-made agents. A template never contains prices: those come from the owner's knowledge base. */
+export const AGENT_TEMPLATES = [["", "Blank agent"], ["kavya", "Kavya, lead qualification in Kannada and English"]];
+export function kavyaAgent() {
+  const base = defaultAgentConfig("Priority Ads Agency");
+  return {
+    name: "Kavya",
+    purpose: "Priority Ads Agency AI Lead Qualification Agent",
+    config: {
+      ...base,
+      role: "AI lead qualification assistant",
+      business: { ...base.business, about: "Priority Ads Agency is a marketing agency." },
+      instructions: [
+        "Understand what the customer's business does and what marketing help they want, then save it.",
+        "Ask short follow-up questions only for what is still missing: the service, their city, their budget and when they want to start.",
+        "When they are clearly interested and you have saved what they need, qualify them and offer a follow-up from the team.",
+        "If you do not know something, say the team will confirm it. Never guess.",
+      ].join(" "),
+      opening: {
+        Kannada: "ನಮಸ್ಕಾರ, ನಾನು ಕಾವ್ಯ, Priority Ads Agency ಇಂದ AI ಸಹಾಯಕಿ. ನಿಮ್ಮ ವಿಚಾರಣೆ ಬಗ್ಗೆ ಒಂದು ನಿಮಿಷ ಮಾತಾಡಬಹುದಾ?",
+        "Kannada-English": "ನಮಸ್ಕಾರ, ನಾನು ಕಾವ್ಯ, Priority Ads Agency ಇಂದ AI assistant. ನಿಮ್ಮ enquiry ಬಗ್ಗೆ ಒಂದ್ ನಿಮಿಷ ಮಾತಾಡಬಹುದಾ?",
+        English: "Hi, I’m Kavya, the AI assistant at Priority Ads Agency. Is now a good time to talk about your enquiry?",
+      },
+      languages: ["Kannada", "Kannada-English", "English"],
+      defaultLanguage: "Kannada-English",
+      voice: { name: "", speed: 1, tone: "Friendly, professional and concise" },
+      speech: { terms: "Priority Ads Agency, Bengaluru, Instagram, Facebook, Google Ads, leads, website, budget, follow-up", expressions: "ಹೌದು, ಸರಿ, ಖಂಡಿತ, ಅರ್ಥ ಆಯ್ತು" },
+      rules: [
+        "Say you are an AI assistant if asked.",
+        "Never state a price, offer or timeline that is not in the knowledge base.",
+        "Never guarantee leads, sales or other results.",
+        "Never say an appointment is confirmed. The team confirms it.",
+      ],
+      questions: [
+        { key: "need", text: "", field: "service", required: true },
+        { key: "city", text: "ನಿಮ್ಮ business ಯಾವ area ಅಲ್ಲಿದೆ?", field: "city", required: false },
+        { key: "budget", text: "ತಿಂಗಳಿಗೆ ಎಷ್ಟು budget ಇಟ್ಟಿದ್ದೀರಾ?", field: "", required: false },
+        { key: "timing", text: "ಯಾವಾಗ start ಮಾಡಬೇಕು ಅಂದ್ಕೊಂಡಿದ್ದೀರಾ?", field: "", required: false },
+      ],
+      objections: [{ when: "too expensive", reply: "ಅರ್ಥ ಆಯ್ತು. ನಿಮ್ಮ budget ಗೆ ಸರಿಯಾದ options ಬಗ್ಗೆ ನಮ್ಮ team ಮಾತಾಡ್ತಾರೆ." }],
+      tools: ["book_appointment", "schedule_callback", "transfer_human", "update_lead", "read_lead", "read_history", "save_requirements", "qualify", "update_status", "create_task"],
+      fields: ["service", "company", "city"],
+    },
+  };
+}
+export const SESSION_STATES = { off: "Not configured", connecting: "Connecting", listening: "Listening", processing: "Processing", speaking: "Speaking", interrupted: "Interrupted", reconnecting: "Reconnecting", failed: "Failed", ended: "Ended" };
+export const AI_KINDS = { stt: "Speech recognition", llm: "Language model", tts: "Speech output", embedding: "Knowledge search" };
+
 export const defaultWorkspaceSettings = () => ({
   enabled: true,
   branding: { name: "", accent: "" },
-  limits: { agents: 10, dailyCalls: 200, concurrentCalls: 2, monthlySpendMinor: 0 },
+  limits: { agents: 10, dailyCalls: 200, concurrentCalls: 2, monthlySpendMinor: 0, aiDailyMinor: 0, aiMonthlyMinor: 0 },
   callTypes: { outbound: true, inbound: true },
   languages: Object.fromEntries(LANGUAGES.map((l) => [l, { enabled: true, tested: false, evidence: "", by: "", at: null }])),
-  providers: { telephony: "", stt: "", llm: "", tts: "" },
+  providers: { telephony: "", stt: "", llm: "", tts: "", embedding: "" },
+  // Used only when the first choice cannot run, and only connections the owner picked here.
+  aiFallbacks: { stt: "", llm: "", tts: "" },
+  ai: { external: true, playground: true },
   fallbacks: [],
   allowedTypes: null,
   live: { enabled: false, approvedBy: "", approvedAt: null, compliance: { registration: false, callerId: false, consent: false, hours: false }, note: "" },

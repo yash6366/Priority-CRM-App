@@ -172,14 +172,20 @@ export function chunks(text, size = 600) {
   return out;
 }
 const stop = new Set("a an and are as at be by can could do does for from have how i in is it me my of on or our please should tell that the their there this to want was we what when where which who why will with would you your about any".split(" "));
+// Speech recognition writes English words in Kannada script. The start of the word is compared, so endings such as -ಗೆ do not matter.
+const loan = [["instagram", "ಇನ್ಸ್ಟಾಗ್ರಾ"], ["instagram", "ಇನ್‌ಸ್ಟಾಗ್ರಾ"], ["instagram", "ಸ್ಟಾಗ್ರಾ"], ["facebook", "ಫೇಸ್ಬುಕ್"], ["facebook", "ಫೇಸ್‌ಬುಕ್"], ["google", "ಗೂಗಲ್"], ["whatsapp", "ವಾಟ್ಸಾಪ್"], ["whatsapp", "ವಾಟ್ಸಪ್"], ["website", "ವೆಬ್ಸೈಟ್"], ["website", "ವೆಬ್‌ಸೈಟ್"], ["ad", "ಆಡ್ಸ್"], ["ad", "ಆ್ಯಡ್"], ["ad", "ಅಡ್ಸ್"], ["ad", "ಅಟ್ಸ್"], ["marketing", "ಮಾರ್ಕೆಟಿಂಗ್"], ["design", "ಡಿಸೈನ್"], ["branding", "ಬ್ರ್ಯಾಂಡಿಂಗ್"], ["video", "ವಿಡಿಯೋ"], ["video", "ವೀಡಿಯೊ"], ["service", "ಸರ್ವಿಸ್"], ["price", "ಪ್ರೈಸ್"], ["rate", "ರೇಟ್"], ["cost", "ಕಾಸ್ಟ್"], ["package", "ಪ್ಯಾಕೇಜ್"], ["budget", "ಬಜೆಟ್"], ["office", "ಆಫೀಸ್"], ["delivery", "ಡೆಲಿವರಿ"], ["price", "ಬೆಲೆ"], ["price", "ದರ"], ["service", "ಸೇವೆ"]].map(([w, k]) => [w, k.normalize("NFC")]);
+const spelling = (w) => loan.find(([, k]) => w.startsWith(k))?.[0] || w;
 export const terms = (s) =>
-  (String(s).toLowerCase().normalize("NFC").match(/[\p{L}\p{M}\p{N}]+/gu) || []).filter((w) => w.length > 1 && !stop.has(w)).map((w) => (/^[a-z]{4,}s$/.test(w) ? w.slice(0, -1) : w));
+  (String(s).toLowerCase().normalize("NFC").match(/[\p{L}\p{M}\p{N}\u200c\u200d]+/gu) || []).filter((w) => w.length > 1 && !stop.has(w)).map((w) => (/^[a-z]{4,}s$/.test(w) || w === "ads" ? w.slice(0, -1) : spelling(w)));
 
 /** Ranks passages by shared, uncommon words. Returns nothing when the match is weak, so the agent escalates. */
 export function search(query, passages, limit = 3) {
-  const q = [...new Set(terms(query))];
-  if (!q.length || !passages.length) return [];
+  const all = [...new Set(terms(query))];
+  if (!all.length || !passages.length) return [];
   const docs = passages.map((p) => ({ p, words: new Set(terms((p.title || "") + " " + p.body)) }));
+  // In a mixed question such as "website design ಎಷ್ಟು ದಿನ?", words in a script the documents never use say nothing about the match.
+  const latin = (w) => /[a-z0-9]/.test(w), used = new Set(docs.flatMap((d) => [...d.words].map(latin))), same = all.filter((w) => used.has(latin(w)));
+  const q = same.length ? same : all;
   const weight = Object.fromEntries(q.map((w) => [w, Math.log(1 + docs.length / (1 + docs.filter((d) => d.words.has(w)).length)) + 0.3]));
   const total = q.reduce((s, w) => s + weight[w], 0);
   return docs

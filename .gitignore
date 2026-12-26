@@ -16,3 +16,8 @@ android/local.properties
 *.jks
 *.keystore
 .neon
+
+voice-engine/models/
+voice-engine/.venv/
+__pycache__/
+.pytest_cache/

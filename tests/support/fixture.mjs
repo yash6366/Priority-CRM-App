@@ -8,7 +8,7 @@ import { openStorage } from "../../server/storage.mjs";
 import { accounts } from "../../server/accounts.mjs";
 import { webServer } from "../../server/http.mjs";
 
-export async function backend(t, { external = false, dedicated = false } = {}) {
+export async function backend(t, { external = false, dedicated = false, voiceEngine = null } = {}) {
   const pg = new PGlite();
   await pg.waitReady;
   const query = async (input, params = []) => {
@@ -21,7 +21,7 @@ export async function backend(t, { external = false, dedicated = false } = {}) {
   storage.CHANNEL_KEY = randomBytes(32).toString("base64");
   const auth = accounts(storage, { business: "QA business", workflows: [] });
   const origin = "https://crm.test";
-  const server = webServer({ storage, auth, origin, external, dedicated });
+  const server = webServer({ storage, auth, origin, external, dedicated, voiceEngine });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => { server.closeAllConnections(); await new Promise((r) => server.close(r)); await storage.close(); });

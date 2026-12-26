@@ -1,14 +1,19 @@
 // A throwaway CRM for trying AI Voice: in-memory database and files, fictional data, no external services.
 //   node tools/demo.mjs            -> http://localhost:4390
+// With CRM_VOICE_ENGINE_URL and CRM_VOICE_ENGINE_TOKEN set, the Playground talks to that local voice engine,
+// using the language model at DEMO_MODEL_URL (default http://127.0.0.1:8080/v1) and the key in DEMO_MODEL_KEY.
 import { randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { openStorage } from "../server/storage.mjs";
 import { accounts } from "../server/accounts.mjs";
 import { webServer } from "../server/http.mjs";
 import { STUDIO_CONFIG_ID, normalizeStudioConfig } from "../app/config-studio.mjs";
+import { engineConfig } from "../server/aivoice/net.mjs";
 import { defaultAgentConfig } from "../app/voice-config.mjs";
 
 const port = Number(process.env.DEMO_PORT || 4390), origin = "http://localhost:" + port;
+const voiceEngine = engineConfig(), model = process.env.DEMO_MODEL_URL || "http://127.0.0.1:8080/v1";
+if (voiceEngine) process.env.CRM_VOICE_PRIVATE_HOSTS ||= new URL(model).host;
 const pg = new PGlite();
 const query = async (input, params = []) => {
   const { text, values } = typeof input === "string" ? { text: input, values: params } : input;
@@ -24,7 +29,7 @@ const files = new Map();
 storage.BUCKET = { put: async (k, v) => files.set(k, Buffer.from(v)), get: async (k) => (files.has(k) ? { body: files.get(k) } : null), delete: async (k) => files.delete(k) };
 storage.CHANNEL_KEY = randomBytes(32).toString("base64");
 const auth = accounts(storage, { business: "Demo Interiors", workflows: [] });
-const server = webServer({ storage, auth, origin, dedicated: true });
+const server = webServer({ storage, auth, origin, dedicated: true, voiceEngine });
 await new Promise((ok) => server.listen(port, "127.0.0.1", ok));
 
 let cookie = "";
@@ -51,5 +56,14 @@ if (process.env.DEMO_EMPTY !== "1") {
   await voice("knowledge_save", { data: { title: "Price list", kind: "pricing", content: "A modular kitchen starts at 180000 rupees.\n\nFull home interiors for a two bedroom flat start at 650000 rupees.", agents: [id] } });
   for (const [n, name] of ["Ravi Kumar", "Lakshmi N", "Farhan Ali"].entries()) await post("/api/crm", { op: "save", data: { kind: "lead", id: "demo-lead-" + n, name, phone: "+9198000000" + (10 + n), service: "Modular kitchen", channel: "Other", stage: "New", owner: "me", value: 0, permission: "Unknown" } });
   await voice("consent_grant", { lead: "demo-lead-0", data: { kinds: ["call", "recording"], source: "Website form", evidence: "Fictional consent for this demo" } });
+  await pg.query("UPDATE records SET data=(data::jsonb || '{\"demo\":true}'::jsonb)::text WHERE kind='lead'"); // All three are fictional.
+  if (voiceEngine) {
+    const add = async (kind, type, settings, name) => { const { id } = await voice("provider_save", { data: { kind, type, name, settings } }); await voice("provider_enable", { id }); return id; };
+    const providers = { telephony: "", embedding: "", stt: await add("stt", "engine_kannada", {}, "Kannada recognition (own server)"), llm: await add("llm", "own_model", { url: model, model: "local", key: process.env.DEMO_MODEL_KEY || "" }, "Own language model"), tts: await add("tts", "engine_kannada", { voice: "male" }, "Kannada voice (own server)") };
+    await add("stt", "engine_whisper", {}, "Whisper, English (own server)");
+    await voice("workspace_settings", { rev: (await voice("workspace_get")).rev, data: { providers } });
+    const kavya = (await voice("agent_template", { template: "kavya" })).id;
+    await voice("knowledge_save", { data: { title: "Services (fictional)", kind: "service", content: "Priority Ads Agency manages Instagram ads, Facebook ads and Google Ads for local businesses.\n\nWebsite design takes 3 weeks after the content is ready.\n\nThe team works Monday to Saturday, 10 am to 7 pm.", agents: [kavya] } });
+  }
 }
 console.log(`Demo ready at ${origin}\nSign in with ${email} / ${password}. Everything is deleted when this stops.`);

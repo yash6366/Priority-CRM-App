@@ -131,7 +131,7 @@ export async function route(ctx, w, { number, phone, at }) {
   for (const [id, why] of options) {
     if (!id) continue;
     const agent = await ctx.agent(id, w.id);
-    if (agent?.status !== "published") continue;
+    if (agent?.status !== "published" || !agent.active) continue;
     return isOpen(at, windowFor(w, agent, null, false), agent.config.timezone || DEFAULT_ZONE) ? { agent, why } : { agent, why, closed: true };
   }
   return { why: "No published agent is set to answer." };

@@ -1,16 +1,41 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CalendarCheck2, Download, FileAudio, History, PhoneCall, PhoneOff, Radio, Trash2, UserRoundCheck, UsersRound } from "lucide-react";
+import { AlertTriangle, CalendarCheck2, Download, FileAudio, FileText, History, PhoneCall, PhoneOff, Radio, Trash2, UserRoundCheck, UsersRound } from "lucide-react";
 import { useCRM, Empty, Modal, Select } from "../ui";
 import { OUTCOMES } from "../../voice-config.mjs";
+import { ACTIONS } from "./playground";
 import { Area, Loaded, Mode, Pick, Pill, Save, Table, Text, Tick, Turns, date, fromLocal, length, money, plural, saveCsv, submit, toLocal, useDo, useLoad, useVoice, when } from "./kit";
 
+const AI_KIND = { telephony: "Calling", stt: "Speech recognition", llm: "Language model", tts: "Speech output", embedding: "Knowledge search" };
+/** One operational switch. Switching off asks first when it ends something. */
+function Switch({ name, note, on, off, turn, disabled, warn }) {
+  const [ask, setAsk] = useState(false);
+  return <div className="vswitch"><span className="grow"><b>{name}</b><small>{on ? note : off || note}</small></span><Pill tone={on ? "good" : "off"}>{on ? "On" : "Off"}</Pill><button className="btn" disabled={disabled} aria-label={(on ? "Switch off " : "Switch on ") + name} onClick={() => (on && warn ? setAsk(true) : turn(!on))}>{on ? "Switch off" : "Switch on"}</button>{ask && <Modal title={"Switch off " + name + "?"} close={() => setAsk(false)}><p>{warn}</p><div className="footer"><button className="btn" onClick={() => setAsk(false)}>Cancel</button><button className="btn danger" onClick={() => { setAsk(false); turn(false); }}>Switch off</button></div></Modal>}</div>;
+}
+function Controls({ v, agents, reload }) {
+  const { allowed, options, go, refresh } = useVoice(), run = useDo(), [stopping, setStopping] = useState(false), done = () => { reload(); refresh(); };
+  const flip = (what, name) => (on) => run("ai_switch", { data: { what, on } }, { say: (r) => name + (on ? " is on" : " is off") + (r.ended ? ". " + plural(r.ended, "conversation") + " ended" : ""), then: done });
+  const exotel = v.providers.find((p) => p.type === "exotel");
+  if (!allowed("settings") && !allowed("campaigns") && !allowed("agentsPublish")) return null;
+  return <section className="panel pad"><h2>Controls</h2>
+    {allowed("settings") && <>
+      <Switch name="AI Voice" on={v.enabled} note="Conversations and simulations can run." off="Nothing starts in this workspace." warn="Every conversation in progress ends now and nothing new starts. Records stay." turn={flip("all", "AI Voice")} />
+      <Switch name="Outside AI services" on={v.outsideAi} disabled={!options.external} note="Approved speech and language services may be used." off={options.external ? "Only your own servers are used." : "Switched off for this installation by its administrator."} warn="Conversations that use an outside service end now. Your own voice engine keeps working." turn={flip("external", "Outside AI")} />
+      <Switch name="Playground" on={v.playground} note="Permitted staff can talk to agents by microphone." warn="Test conversations in progress end now." turn={flip("playground", "Playground")} />
+      <Switch name="Real calls" on={v.realCalls} note="Approved. Limits and consent still apply." off="Off. Approval is under Settings." warn="No new real call is placed. Waiting calls go on hold and calls in progress end now." turn={(on) => (on ? go("Settings") : run("live_stop", { endActive: true }, { say: "Real calls are off", then: done }))} />
+      <Switch name="Exotel" on={!!exotel?.enabled} note="This calling connection may be used." off={exotel ? "The connection is off. Its settings are kept." : "Not set up. Optional."} warn="New calls through Exotel stop now. Other providers are not affected." turn={(on) => (exotel ? run(on ? "provider_enable" : "provider_disable", { id: exotel.id }, { say: "Exotel is " + (on ? "on" : "off"), then: done }) : go("Provider Management"))} />
+    </>}
+    {allowed("agentsPublish") && agents.filter((a) => a.status === "published").map((a) => <Switch key={a.id} name={a.name} on={a.active} note={plural(a.calls, "call") + " in 30 days"} off="This agent does not start or answer calls." turn={(active) => run("agent_active", { id: a.id, active, rev: a.rev }, { say: a.name + " is " + (active ? "on" : "off"), then: done })} />)}
+    {allowed("campaigns") && <div className="buttons"><button className="btn danger" onClick={() => setStopping(true)}>Stop all campaigns</button></div>}
+    {stopping && <Modal title="Stop all campaigns?" close={() => setStopping(false)}><p>Every running campaign is paused now. Calls already connected continue. Each campaign has to be resumed by a person.</p><div className="footer"><button className="btn" onClick={() => setStopping(false)}>Cancel</button><button className="btn danger" onClick={() => { setStopping(false); run("campaigns_stop", {}, { say: (r) => (r.stopped ? plural(r.stopped, "campaign") + " paused" : "No campaign was running"), then: done }); }}>Stop all</button></div></Modal>}
+  </section>;
+}
 const Figures = ({ title, mode, data }) => (
   <section className="panel pad">
     <div className="between"><h2>{title}</h2><Mode mode={mode} /></div>
     <dl className="vfigures">
-      {[["Calls", data.month.calls], ["Answered", data.month.connected], ["Qualified", data.month.qualified], ["Appointments", data.month.appointments]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+      {[["Calls", data.month.calls], ["Answered", data.month.connected], ["Qualified", data.month.qualified], ["Appointments", data.month.appointments], ["Failed", data.month.failed]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
     </dl>
-    <small className="muted">Last 30 days. {plural(data.today.calls, "call")} today.</small>
+    <small className="muted">Last 30 days. Today: {plural(data.today.calls, "call")}, {data.today.completed} completed.</small>
   </section>
 );
 export function Overview() {
@@ -22,11 +47,16 @@ export function Overview() {
         return (
           <div className="stack">
             {todo.length > 0 && <section className="panel pad"><h2>Needs attention</h2><div className="vlist">{todo.map(([n, one, many, to]) => <button key={one} className="vrow" onClick={() => go(to)}><AlertTriangle size={17} /><span className="grow">{n} {n === 1 ? one : many}</span><span className="link">Open</span></button>)}</div></section>}
+            <dl className="vfigures panel pad">{[["Conversations now", d.voice.talking + d.voice.activeCalls], ["Real calls now", d.voice.activeCalls], ["Open follow-ups", d.followUps], ["Median reply, 7 days", d.voice.medianReplyMs ? (d.voice.medianReplyMs / 1000).toFixed(1) + " s" : "Not measured"], ...(d.spent ? [["AI services this month", money(d.spent.ai.month) + (d.spent.limits.monthly ? " of " + money(d.spent.limits.monthly) : "")], ["Calling this month", money(d.spent.calls.month) + (d.spent.limits.calls ? " of " + money(d.spent.limits.calls) : "")]] : [])].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            <div className="vtwo">
+              <Controls v={d.voice} agents={d.agents} reload={from.reload} />
+              <section className="panel pad"><h2>Service health</h2><div className="vlist"><div className="vrow"><span className="grow">Voice engine{d.voice.engine.message && <small>{d.voice.engine.message}</small>}</span><Pill tone={{ ready: "good", off: "off" }[d.voice.engine.state] || "bad"}>{{ ready: "Ready", off: "Not set up" }[d.voice.engine.state] || "Not answering"}</Pill></div>{d.voice.providers.map((p) => <div key={p.id} className="vrow"><span className="grow">{p.name}<small>{AI_KIND[p.kind]}</small></span><Pill value={p.enabled ? p.health : "off"}>{!p.enabled ? "Off" : { ok: "Test passed", failing: "Not working", untested: "Not tested" }[p.health]}</Pill></div>)}</div>{!d.voice.providers.length && <p className="muted">No connections yet. Simulation works without any.</p>}</section>
+            </div>
             <div className="vtwo"><Figures title="Simulated calls" mode="simulation" data={d.simulation} /><Figures title="Real calls" mode="live" data={d.live} /></div>
             <div className="vtwo">
               <section className="panel pad">
                 <div className="between"><h2>Recent calls</h2><button className="link" onClick={() => go("Call History")}>All calls</button></div>
-                {d.recent.length ? <div className="vlist">{d.recent.map((c) => <button key={c.id} className="vrow" onClick={() => go("Call History", { id: c.id })}><span className="grow"><b>{c.leadName}</b><small>{c.agentName} · {when(c.startedAt)}</small></span><Mode mode={c.mode} /><Pill value={c.outcome || c.status} /></button>)}</div> : <Empty Icon={PhoneCall} title="No calls yet" sub={options.agents.length ? !allowed("campaigns") ? "Calls to your customers appear here." : "Try a simulated campaign with fictional leads." : "Create an agent, then try a simulated campaign."} action={options.agents.length ? allowed("campaigns") && <button className="primary" onClick={() => go("Campaigns")}>Open campaigns</button> : allowed("agentsEdit") && <button className="primary" onClick={() => go("Voice Agents")}>Create an agent</button>} />}
+                {d.recent.length ? <div className="vlist">{d.recent.map((c) => <button key={c.id} className="vrow" onClick={() => go("Call History", { id: c.id })}><span className="grow"><b>{c.leadName}</b><small>{c.agentName} · {when(c.startedAt)}</small></span><Mode mode={c.mode} /><Pill value={c.outcome || c.status} /></button>)}</div> : <Empty Icon={PhoneCall} title="No calls yet" sub={options.agents.length ? !allowed("campaigns") ? "Calls to your customers appear here." : "Try a simulated campaign with fictional leads." : "Create an agent, then try a simulated campaign."} action={options.agents.length ? allowed("campaigns") && <button className="primary" onClick={() => go("Campaigns")}>Open campaigns</button> : allowed("agentsEdit") && <button className="primary" onClick={() => go("Agent Builder")}>Create an agent</button>} />}
               </section>
               <section className="panel pad">
                 <h2>{d.blocks.length && !d.campaigns.length ? "Before real calls" : "Active campaigns"}</h2>
@@ -105,7 +135,7 @@ export function PlaceCall({ close, done, lead }) {
         <Pick name="Agent" value={f.agent} set={(v) => set({ ...f, agent: v })} options={agents.map((a) => [a.id, a.name])} />
         <Pick name="Call type" value={f.mode} set={(v) => set({ ...f, mode: v })} options={[["simulation", "Simulation, nothing is dialled"], ...(options.live ? [["live", "Real call"]] : [])]} />
         {info.data && chosen && !info.data.call && <div className="notice span"><span>{info.data.suppressed ? "This number is on the do-not-call list." : "There is no recorded consent to call this customer."}</span>{!info.data.suppressed && <button type="button" className="btn" onClick={() => setConsenting(true)}>Record consent</button>}</div>}
-        {f.mode === "simulation" ? <small className="span muted">A fictional conversation is generated. The customer’s record is not changed; you will see what the agent would have done.</small> : <Tick checked={sure} set={setSure}>I understand this calls {chosen?.name || "the customer"} on their real phone and may cost money.</Tick>}
+        {f.mode === "simulation" ? <small className="span muted">A fictional conversation is generated. {chosen?.demo ? "This is a fictional customer, so the record is updated as after a real call." : "The customer’s record is not changed; you will see what the agent would have done."}</small> : <Tick checked={sure} set={setSure}>I understand this calls {chosen?.name || "the customer"} on their real phone and may cost money.</Tick>}
         <Save label={f.mode === "live" ? "Place real call" : "Run simulation"} close={close} disabled={!f.lead || (f.mode === "live" && !sure) || (info.data && !info.data.call)} />
       </form>
       {consenting && <ConsentForm lead={chosen} close={() => { setConsenting(false); info.reload(); }} />}
@@ -142,6 +172,7 @@ function CallDetail({ id, close }) {
               {c.error && <div className="warning">{c.error}</div>}
               {s ? <section className="vbox"><div className="between"><h4>Summary</h4>{s.reviewedAt ? <Pill tone="good">Reviewed by {s.reviewedBy}</Pill> : <Pill tone="warm">AI-generated, not reviewed</Pill>}</div>
                 {edit === null ? <p>{s.requirement || "No requirement was stated."}</p> : <Area name="Requirement" value={edit} set={setEdit} max={500} />}
+                {d.nextStep && <p><b>Suggested next step:</b> {d.nextStep}</p>}
                 {s.answers?.length > 0 && <dl className="vfacts">{s.answers.map((a) => <div key={a.question}><dt>{a.question}</dt><dd>{a.answer}</dd></div>)}</dl>}
                 {s.objections?.length > 0 && <p><b>Objections:</b> {s.objections.join("; ")}</p>}
                 {s.unanswered?.length > 0 && <p><b>Questions to answer:</b> {s.unanswered.join("; ")}</p>}
@@ -149,7 +180,9 @@ function CallDetail({ id, close }) {
               </section> : !d.transcriptAllowed && <p className="muted">Your role does not include transcripts and summaries.</p>}
               {d.proposed && (Object.keys(d.proposed.changes || {}).length > 0 || d.proposed.followUp) && <section className="vbox"><h4>{d.proposed.applied ? "Updated in the CRM" : "Suggested changes, not applied"}</h4><dl className="vfacts">{Object.entries(d.proposed.changes || {}).map(([k, v]) => <div key={k}><dt>{FIELDS[k] || k}</dt><dd>{k === "owner" ? owners[v] || v : String(v)}</dd></div>)}{d.proposed.followUp && <div><dt>Follow-up</dt><dd>{d.proposed.followUp.title}, {when(d.proposed.followUp.due)}</dd></div>}</dl></section>}
               {c.recorded && allowed("recordings") && <Player id={id} reload={from.reload} transcript={d.transcript} />}
-              {d.transcript ? <section className="vbox"><h4>Transcript</h4><small className="muted">{d.transcript.source === "simulation" ? "Generated by the simulation." : "Produced by " + d.transcript.source + ". It can contain mistakes."}</small><Turns turns={d.transcript.turns} /></section> : d.transcriptAllowed && <p className="muted">No transcript for this call.</p>}
+              {d.transcript ? <section className="vbox"><h4>Transcript</h4><small className="muted">{d.transcript.source === "simulation" ? "Generated by the simulation." : "Produced by " + d.transcript.source + ". It can contain mistakes."}</small><Turns turns={d.transcript.turns} /><Translation id={id} d={d} reload={from.reload} /></section> : d.transcriptAllowed && <p className="muted">No transcript for this call.</p>}
+              {d.actions?.length > 0 && <section className="vbox"><h4>CRM actions during the call</h4>{d.actions.map((a, i) => <div key={i} className="between"><span>{ACTIONS[a.name] || a.name}</span><Pill tone={a.ok ? "good" : "warm"}>{a.ok ? "Done" : "Refused"}</Pill></div>)}</section>}
+              {d.usage?.length > 0 && <section className="vbox"><h4>AI usage</h4>{d.usage.map((u) => <div key={u.kind + u.name} className="between"><span>{u.name}</span><span>{u.source === "estimate" ? "about " + money(u.costMinor) : "no provider charge"}</span></div>)}</section>}
               <section className="vbox"><h4>Consent used</h4>{d.consent ? <p>{d.consent.source}: {d.consent.evidence}<br /><small className="muted">Recorded {when(d.consent.at)} by {d.consent.by}</small></p> : <p className="muted">{c.direction === "inbound" ? "The customer called in." : "None on file."}</p>}</section>
               {d.metrics?.turns > 0 && <small className="muted">Median reply time {(d.metrics.medianReplyMs / 1000).toFixed(1)} s, slowest {(d.metrics.slowestReplyMs / 1000).toFixed(1)} s, {plural(d.metrics.interruptions, "interruption")}.</small>}
               <div className="buttons">
@@ -163,6 +196,30 @@ function CallDetail({ id, close }) {
       </Loaded>
     </Modal>
   );
+}
+function Translation({ id, d, reload }) {
+  const run = useDo(), t = d.translation, send = (to) => run("transcript_translate", { id, to }, { say: "Translation added", then: reload });
+  return <>{t && <details><summary>{t.language} translation, AI-generated</summary><small className="muted">By {t.by}, {when(t.at)}. The original above is unchanged.</small><Turns turns={d.transcript.turns.map((v, i) => ({ ...v, text: t.lines[i], source: "" }))} /></details>}<div className="buttons">{["English", "Kannada"].filter((l) => l !== t?.language).map((l) => <button key={l} className="btn" onClick={() => send(l)}>Translate to {l}</button>)}</div></>;
+}
+export function Transcripts() {
+  const { options } = useVoice(), [filter, setFilter] = useState({ mode: "", agent: "", q: "" }), [typed, setTyped] = useState(""), [open, setOpen] = useState(null), from = useLoad("transcripts", { filter });
+  return <div className="stack">
+    <div className="filters"><Select label="Call type" value={filter.mode} onChange={(mode) => setFilter({ ...filter, mode })} options={[{ value: "", label: "Real and simulated" }, { value: "live", label: "Real calls" }, { value: "simulation", label: "Simulations" }]} /><Select label="Agent" value={filter.agent} onChange={(agent) => setFilter({ ...filter, agent })} options={[{ value: "", label: "Any agent" }, ...options.agents.map((a) => ({ value: a.id, label: a.name }))]} />
+      <form className="vsay" onSubmit={submit(() => setFilter({ ...filter, q: typed.trim() }))}><input type="search" aria-label="Search the words spoken" value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} placeholder="Words spoken or customer name" /><button className="btn">Search</button></form></div>
+    <Loaded from={from} empty={{ when: (d) => !d.transcripts.length, title: "No transcripts", sub: filter.q || filter.mode || filter.agent ? "Nothing matches these filters." : "Conversations with their text appear here.", Icon: FileText }}>{(d) => <Table head={["Customer", "What was said", "Agent", "When", "Type", ""]}>{d.transcripts.map((t) => <tr key={t.call} className="click" onClick={() => setOpen(t.call)}><td><button className="vplain"><b>{t.leadName}</b><small>{t.language}</small></button></td><td className="vnote">{t.extract || "The customer did not speak."}</td><td>{t.agentName}</td><td>{when(t.at)}</td><td><Mode mode={t.mode} /></td><td>{t.translated && <Pill>Translated</Pill>}</td></tr>)}</Table>}</Loaded>
+    {open && <CallDetail id={open} close={() => { setOpen(null); from.reload(); }} />}
+  </div>;
+}
+export function Intelligence() {
+  const { options } = useVoice(), [filter, setFilter] = useState({ mode: "simulation", days: 30, agent: "" }), [open, setOpen] = useState(null), from = useLoad("intelligence", { filter });
+  const Said = ({ title, rows, none }) => <section className="panel pad"><h2>{title}</h2>{rows.length ? <div className="vlist vtall">{rows.map((r, i) => <button key={i} className="vrow" onClick={() => setOpen(r.call)}><span className="grow">{r.text}<small>{r.leadName} · {when(r.at)}</small></span></button>)}</div> : <p className="muted">{none}</p>}</section>;
+  return <div className="stack">
+    <div className="filters"><Select label="Call type" value={filter.mode} onChange={(mode) => setFilter({ ...filter, mode })} options={[{ value: "simulation", label: "Simulations" }, { value: "live", label: "Real calls" }]} /><Select label="Period" value={filter.days} onChange={(v) => setFilter({ ...filter, days: +v })} options={[7, 30, 90, 365].map((v) => ({ value: v, label: "Last " + v + " days" }))} /><Select label="Agent" value={filter.agent} onChange={(agent) => setFilter({ ...filter, agent })} options={[{ value: "", label: "Any agent" }, ...options.agents.map((a) => ({ value: a.id, label: a.name }))]} /></div>
+    <Loaded from={from}>{(d) => <><div className="notice"><span>These points were picked out by software from {plural(d.total, "conversation")}. {plural(d.unreviewed, "summary has", "summaries have")} not been reviewed by a person. Check the transcript before acting on them.</span></div>
+      <div className="vtwo"><Said title="Questions the agent could not answer" rows={d.questions} none="None in this period." /><Said title="Objections" rows={d.objections} none="None matched the objections listed for the agents." /></div>
+      <section><h2>Customers and next steps</h2>{d.calls.length ? <Table head={["Customer", "What they need", "Outcome", "Suggested next step", "Review"]}>{d.calls.map((r) => <tr key={r.call} className="click" onClick={() => setOpen(r.call)}><td><button className="vplain"><b>{r.leadName}</b><small>{r.agentName} · {when(r.at)}</small></button></td><td className="vnote">{r.requirement || "Not stated"}</td><td><Pill value={r.outcome} /></td><td className="vnote">{r.nextStep || "None"}</td><td><Pill tone={r.reviewed ? "good" : "warm"}>{r.reviewed ? "Reviewed" : "Not reviewed"}</Pill></td></tr>)}</Table> : <p className="muted">No conversations in this period.</p>}</section></>}</Loaded>
+    {open && <CallDetail id={open} close={() => { setOpen(null); from.reload(); }} />}
+  </div>;
 }
 async function audio(action, id, workspace) {
   const r = await fetch("/api/crm", { method: "POST", headers: { "Content-Type": "application/json", "X-Priority": "1" }, body: JSON.stringify({ op: "aivoice", action, id, workspace }) });

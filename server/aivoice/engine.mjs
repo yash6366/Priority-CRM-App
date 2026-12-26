@@ -31,7 +31,7 @@ export function start({ config, name, language, memory = [], lead = {} }) {
   const lang = LANGUAGES.includes(language) && config.languages.includes(language) ? language : config.defaultLanguage;
   return { config, name, lang, memory, lead, step: -1, pending: null, answers: {}, turns: [], outcome: "", ended: false, unanswered: [], sources: [], slot: null, keen: false, misses: 0, engine: "rules", fallbacks: 0 };
 }
-const line = (s, key) => (key === "greeting" && s.config.opening[s.lang]) || (key === "closing" && s.config.closing[s.lang]) || LINES[s.lang][key];
+export const line = (s, key) => (key === "greeting" && s.config.opening[s.lang]) || (key === "closing" && s.config.closing[s.lang]) || LINES[s.lang][key];
 export const say = (s, text, at, extra = {}) => {
   const spoken = fill(text, s.name, s.config).slice(0, 700);
   s.turns.push({ who: "agent", text: spoken, at, ...extra });
@@ -119,6 +119,41 @@ export async function hear(s, text, now, { passages = [], llm = null } = {}) {
   return advance(s, now);
 }
 
+/**
+ * The rules that apply before a language model in the voice engine may answer. Records what was said and
+ * returns {} to let the model reply, or fixed wording with an optional action. The caller speaks the wording.
+ */
+export function decide(s, text, now) {
+  const said = String(text || "").trim().slice(0, 1500);
+  s.misses = 0;
+  s.engine = "model";
+  s.turns.push({ who: "customer", text: said, at: now });
+  const last = (outcome, key, act, args = {}) => {
+    s.outcome = outcome;
+    s.ended = true;
+    return { act, args, say: fill(line(s, key) + (outcome === "opted_out" ? "" : " " + line(s, "closing")), s.name, s.config), end: true };
+  };
+  if (intents.stop.test(said)) return last("opted_out", "stop", "register_opt_out");
+  if (intents.human.test(said)) return tool(s, "transfer_human") ? last("handoff", "human", "request_human_transfer", { reason: said.slice(0, 200) }) : last("callback", "human", "create_followup_task", { about: "Customer asked for a person" });
+  if (s.turns.filter((t) => t.who === "customer").length > s.config.limits.turns) return last(s.outcome || "incomplete", "passOn");
+  if (intents.keen.test(said)) s.keen = true;
+  // A time the customer asked for is recorded here. A model may say "I'll call you at 11" without arranging anything.
+  const kind = tool(s, "book_appointment") && intents.book.test(said) ? "book" : (tool(s, "schedule_callback") || tool(s, "create_task")) && (intents.callback.test(said) || callMe.test(said)) ? "callback" : s.pending?.kind;
+  if (kind) {
+    const words = s.pending ? s.pending.said + " " + said : said, at = spokenTime(said, now, s.config.timezone) || spokenTime(words, now, s.config.timezone);
+    s.pending = at || (s.pending && !intents.book.test(said) && !intents.callback.test(said)) ? null : { kind, said };
+    if (at) return kind === "book" ? { act: "request_appointment", args: { when: words.slice(-120) }, say: line(s, "book") } : { act: "create_followup_task", args: { about: "Call back " + (s.lead.name || "customer"), when: words.slice(-120) }, say: line(s, "callbackOk") };
+  }
+  return {};
+}
+const callMe = /\bcall me\b|(ಕರೆ|ಕಾಲ್|call|ಫೋನ್|phone) ಮಾಡಿ|(कॉल|फोन) कर/i;
+const claims = /\b(i|we)('ll| will| have|'ve)\b.{0,30}\b(call|book|saved|scheduled|arrange|send|sent)|\b(booked|scheduled|arranged)\b|(ಕರೆ|ಕಾಲ್|call|ಫೋನ್|phone|ಬುಕ್|book|ಶೆಡ್ಯೂಲ್|schedule|create|save|ಸೇವ್) (ಮಾಡ್ತೀನಿ|ಮಾಡುತ್ತೇನೆ|ಮಾಡ್ತೇನೆ|ಮಾಡಿದ್ದೇನೆ|ಮಾಡಿದೀನಿ|ಮಾಡ್ತೀವಿ|ಮಾಡುತ್ತೇವೆ|ಮಾಡ್ತಾರೆ|ಮಾಡುತ್ತಾರೆ|ಆಗಿದೆ)|(ಕಳಿಸ್ತೀನಿ|ಕಳುಹಿಸುತ್ತೇನೆ|ಕಳಿಸ್ತೀವಿ)/i;
+const saves = /\b(sav(e|ed|ing)|note[ds]?|noting)\b|(ಸೇವ್|ನೋಟ್) ಮಾಡ/i;
+/** Whether a sentence only says that details are being written down. */
+export const claimsSaving = (text) => saves.test(text) && !/\b(call|book|send|meet)|ಕರೆ|ಕಾಲ್|ಕಳಿಸ|ಕಳುಹಿ|ಭೇಟಿ/i.test(text);
+/** Whether a sentence says something was or will be arranged. True only if the CRM has recorded it. */
+export const claimsAction = (text) => claims.test(String(text).normalize("NFC"));
+
 /** Lets a language model rephrase sourced facts. Anything not supported by the sources is discarded. */
 async function phrase(s, said, found, all, llm) {
   const system = [
@@ -148,15 +183,26 @@ async function phrase(s, said, found, all, llm) {
   s.fallbacks++;
   return null;
 }
+// Amounts written in words, so "five thousand rupees" is checked like 5000.
+const spelled = /(one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|fifty|half|ಒಂದು|ಎರಡು|ಮೂರು|ನಾಲ್ಕು|ಐದು|ಆರು|ಏಳು|ಎಂಟು|ಒಂಬತ್ತು|ಹತ್ತು|ಹದಿನೈದು|ಇಪ್ಪತ್ತು|ಮೂವತ್ತು|ನಲವತ್ತು|ಐವತ್ತು|ಅರ್ಧ)[\s-]+(hundred|thousand|lakhs?|crores?|percent|rupees|ನೂರು|ಸಾವಿರ|ಲಕ್ಷ|ಕೋಟಿ|ರೂಪಾಯಿ|ಪರ್ಸೆಂಟ್|ಶೇಕಡಾ)/giu;
+const amountsIn = (s) => (String(s).normalize("NFC").toLowerCase().match(spelled) || []).map((x) => x.replace(/[\s-]+/g, " "));
 export function supported(reply, found, said = "") {
   const allowed = new Set(found.flatMap((f) => digitsIn(f.body)).concat(digitsIn(said)));
   if (digitsIn(reply).some((n) => !allowed.has(n))) return false;
+  const words = new Set(found.flatMap((f) => amountsIn(f.body)).concat(amountsIn(said)));
+  if (amountsIn(reply).some((x) => !words.has(x))) return false;
   const text = found.map((f) => f.body.toLowerCase()).join(" ");
   return !["guarantee", "confirmed", "free of cost", "discount", "refund", "ಗ್ಯಾರಂಟಿ", "गारंटी"].some((w) => reply.toLowerCase().includes(w) && !text.includes(w));
 }
 
 /** Everything the CRM may use after a call. Statements are what was said, not verified facts. */
 export function result(s) {
+  // What the language model saved during the conversation answers the agent's own questions.
+  const saved = s.requirements || {};
+  for (const q of s.config.questions) {
+    const v = saved[q.field] || { timing: saved.timeline, budget: saved.budget }[q.key];
+    if (v && !s.answers[q.key]) s.answers[q.key] = v;
+  }
   const answers = s.config.questions.filter((q) => s.answers[q.key]).map((q) => ({ question: questionText(s, q), answer: s.answers[q.key], field: q.field || "" }));
   const outcome = s.outcome || (s.turns.some((t) => t.who === "customer") ? "incomplete" : "no_answer");
   const fields = {};
@@ -164,7 +210,8 @@ export function result(s) {
   return {
     outcome, language: s.lang, turns: s.turns, score: score(s), fields, slot: s.slot,
     summary: {
-      requirement: answers[0]?.answer || "",
+      requirement: answers[0]?.answer || saved.notes || "",
+      ...(s.requirements ? { requirements: saved } : {}),
       answers,
       objections: s.turns.filter((t) => t.who === "customer" && s.config.objections.some((o) => o.when && terms(o.when).every((w) => terms(t.text).includes(w)))).map((t) => t.text).slice(0, 5),
       unanswered: s.unanswered,
