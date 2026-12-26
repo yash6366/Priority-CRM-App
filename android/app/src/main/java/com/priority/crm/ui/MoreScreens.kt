@@ -56,7 +56,7 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
             CrmCard(onClick={nav.navigate(Routes.PROFILE)}){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     Avatar(name,size=52)
-                    Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(session?.email.orEmpty(),color=Brand.Sub,style=MaterialTheme.typography.bodySmall);if(profile!=null)Row(Modifier.padding(top=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){Pill(access.roleLabel(profile?.optString("role").orEmpty()),Color.White,Brand.GreenDark,Modifier.testTag("my-role"));Pill(access.scopeLabel,Brand.GreenDark,Brand.Pale)}}
+                    Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(session?.email.orEmpty(),color=Brand.Sub,style=MaterialTheme.typography.bodySmall);if(profile!=null)Row(Modifier.padding(top=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){Pill(access.roleLabel(profile?.optString("role").orEmpty()),Color.White,Brand.GreenDark,Modifier.testTag("my-role"));Pill(when(access.scope){"own"->"Own records";"team"->"Team records";else->"All records"},Brand.GreenDark,Brand.Pale)}}
                     Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)
                 }
             }

@@ -102,7 +102,7 @@ fun BusinessesScreen(vm:CrmViewModel,nav:NavHostController){
                         RadioButton(open,null,modifier=Modifier.padding(12.dp),enabled=b.active)
                         Column(Modifier.weight(1f)){
                             Text(b.name,style=MaterialTheme.typography.titleSmall)
-                            Text(listOf(b.role,if(b.active)"" else "Deactivated",if(waiting>0)"$waiting unsent change(s)" else "").filter{it.isNotBlank()}.joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=if(waiting>0)Brand.Warn else Brand.Sub)
+                            Text(listOf(access.roleLabel(b.role),if(b.active)"" else "Deactivated",if(waiting>0)"$waiting unsent change(s)" else "").filter{it.isNotBlank()}.joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=if(waiting>0)Brand.Warn else Brand.Sub)
                         }
                         if(open)Pill("Open",Brand.GreenDark,Brand.Pale)
                     }
