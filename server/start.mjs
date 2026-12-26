@@ -7,13 +7,16 @@ import { openStorage } from "./storage.mjs";
 import { accounts } from "./accounts.mjs";
 import { webServer } from "./http.mjs";
 import { engineConfig } from "./aivoice/net.mjs";
+import { backup, backupVersion, restore } from "./backup.mjs";
 process.umask(0o077);
 const base = fileURLToPath(new URL("../", import.meta.url));
 const cmd = process.argv[2] || "start";
 const settings = starterSettings(
   JSON.parse(readFileSync(join(base, "client.json"), "utf8")),
 );
-const storage = await openStorage(),
+// A backup leaves the tables alone, so it can be made before an update. A restore first builds the tables of the version
+// that made the file; the next normal start then updates them.
+const storage = await openStorage({ upgrade: cmd === "backup" ? false : cmd === "restore" && process.argv[3] ? await backupVersion(process.argv[3], process.env.BACKUP_PASSWORD || "").catch((e) => { console.error(e.message); process.exit(1); }) : true }),
   auth = accounts(storage, settings);
 if (cmd === "recover") {
   console.log("Single-use owner recovery code (30 min) " + await auth.recover());
@@ -80,4 +83,34 @@ if (cmd === "recover") {
         process.exit(0);
       });
     });
-} else throw Error("Choose start or recover.");
+} else if (cmd === "work") {
+  // The background worker on its own: jobs, simulations, reminders and retention. It answers no requests and holds no
+  // telephone conversation; those stay with the server that is connected to the voice engine.
+  const uri = new URL(process.env.CRM_ORIGIN || "http://127.0.0.1:4310");
+  const worker = webServer({ storage, auth, origin: uri.origin, external: process.env.CRM_EXTERNAL === "enabled", dedicated: false });
+  let stopping = false, wake;
+  for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => { stopping = true; wake?.(); });
+  console.log("Priority CRM background worker");
+  while (!stopping) {
+    try {
+      await worker.runVoiceJobs();
+    } catch (error) {
+      console.error("Background round failed", { code: error.code || "", name: error.name, message: error.message });
+    }
+    if (!stopping) await new Promise((r) => { wake = r; setTimeout(r, 5000); });
+  }
+  // The round in progress was finished first. Anything unfinished keeps its lease and is taken up again.
+  await storage.close();
+  process.exit(0);
+} else if (cmd === "backup" || cmd === "restore") {
+  const file = process.argv[3], password = process.env.BACKUP_PASSWORD || "";
+  try {
+    if (!file) throw Error(`Name the file: npm run ${cmd} -- file.pcb`);
+    const done = cmd === "backup" ? await backup(storage, file, password) : await restore(storage, file, password);
+    console.log((cmd === "backup" ? "Saved " : "Restored ") + done.rows + " rows from " + done.tables + " tables." + (done.outside ? ` ${done.outside} recordings are kept in the separate file storage and are not in this file.` : ""));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+  await storage.close();
+} else throw Error("Choose start, work, backup, restore or recover.");

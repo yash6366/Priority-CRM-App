@@ -285,6 +285,16 @@ export const priceUnknown = (text, found) => {
   const vague = /ಎಷ್ಟು (ಆಗ|ಚಾರ್ಜ್)/.test(said) && !/ದಿನ|ಸಮಯ|ಟೈಮ್|ಗಂಟೆ|ವಾರ/.test(said);
   return !/how much (time|longer)|how many/i.test(said) && ((asks && money.test(said)) || vague) && !found.some((f) => amount.test(f.body));
 };
+// About the call, the agent or the customer themselves. A model may answer these without a document.
+const aboutUs = /\b(i|me|my|we|our|again|repeat|hear)\b|\bhow are you\b|\b(who|what) are you\b|\byour name\b|\b(ai|robot|human|real)\b|\b(why|who|where).{0,20}\bcall|\bthis (is|call)\b|ನನ್ನ|ನನಗೆ|ನಂಗೆ|ನಾನು|ನಮ್ಮ|ನಮಗೆ|ನಾವು|ಹೇಗಿದ್ದೀ|ಯಾರು|ಹೆಸರು|ಎಐ|ರೋಬೋಟ್|ಮನುಷ್ಯ|ಕೇಳಿಸ|ಕೇಳ್ತಾ|ಇನ್ನೊಮ್ಮೆ|ಮತ್ತೆ|(ಯಾಕೆ|ಎಲ್ಲಿಂದ).{0,20}(ಕರೆ|ಕಾಲ್|call|ಫೋನ್)|मेर|मुझ|मैं|हम|कैसे हैं|कौन|नाम|रोबोट|सुनाई|दोबारा|फिर से/i;
+/** A question about the business that no document answers. It gets fixed, honest wording instead of a model's attempt. */
+export const unknownQuestion = (text) => {
+  const said = plain(text);
+  return QUESTION.test(said) && intents.question.test(said) && !aboutUs.test(said) && !/ಬೇಡ|ಬೇಕಿಲ್ಲ|\b(nothing|no need|don'?t (want|need))\b|नहीं चाहिए/i.test(said) && !intents.refuse.test(said) && !intents.keen.test(said) && terms(said).length > 1;
+};
+const colleagues = /\b(team|colleagues?|someone|staff)\b|ತಂಡ|ಟೀಮ್|ಟೀಂ|टीम|सहकर्मी/i, willDo = /\b(will|'ll|let|pass|ask|check|confirm|get back|contact|inform|share)\b|ಕನ್ಫರ್ಮ್|confirm|ಖಚಿತ|ತಿಳಿಸ|ಹೇಳ್ತ|ಹೇಳುತ್ತ|ಸಂಪರ್ಕ|ಕೇಳ್ತ|ಕೇಳಿ|बता|कन्फर्म|संपर्क|पूछ/i;
+/** "Our team will tell you": a promise somebody has to keep, so it must reach a person. */
+export const defersToTeam = (text) => colleagues.test(plain(text)) && willDo.test(plain(text));
 /* ---- discounts, guarantees and things for free ---- */
 const concessions = [/discount|ಡಿಸ್ಕೌಂಟ್|ಡಿಸ್ಕೌಂಟ|ರಿಯಾಯಿತಿ|डिस्काउंट|छूट|\b\d+ ?(%|percent) off\b/i, /guarantee|ಗ್ಯಾರಂಟಿ|ಗ್ಯಾರೆಂಟಿ|ಖಾತರಿ|गारंटी/i, /refund|money back|ರಿಫಂಡ್|रिफंड/i, /\bfree (of cost|of charge|website|trial|ads?|month|service|demo)|\bfor free\b|ಫ್ರೀ ?(ಆಗಿ|ಯಾಗಿ|ಕೊಡ|ಮಾಡಿ)|ಉಚಿತ|मुफ्त|फ्री में/i, /\b(any|special|an|some|best) offers?\b|ಆಫರ್|ऑफर/i];
 const lessMoney = /\b(reduce|lower|less)\b|ಕಡಿಮೆ ಮಾಡ|ಕಮ್ಮಿ ಮಾಡ|कम कर/i;

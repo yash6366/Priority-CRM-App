@@ -485,7 +485,7 @@ const handlers = {
   },
   async knowledge_file(c) {
     check(c.x.bytes?.length, "Choose a file.");
-    const f = kb.fileText(c.x.name, c.x.bytes);
+    const f = await kb.fileText(c.x.name, c.x.bytes);
     check(f.text.length <= kb.MAX_TEXT, "Split this document into smaller files (200,000 characters each).");
     return handlers.knowledge_save({ ...c, x: { data: { title: text(150, 1).parse(String(c.x.title || c.x.name).slice(0, 150)), kind: f.kind, source: String(c.x.name).slice(0, 200), content: f.text } } });
   },

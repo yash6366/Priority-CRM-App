@@ -32,6 +32,15 @@ await build({
   external: ["pg", "@aws-sdk/client-s3", "@neon/realtime/*"],
   outfile: "dist/server.mjs",
 });
+// Read by dist/server.mjs next to itself, in a thread of its own.
+await build({
+  ...flags,
+  entryPoints: ["server/aivoice/documents-worker.mjs"],
+  platform: "node",
+  format: "esm",
+  target: "node24",
+  outfile: "dist/documents-worker.mjs",
+});
 for (const f of [
   "app-192.png",
   "app-512.png",

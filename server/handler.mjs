@@ -240,10 +240,12 @@ export async function handle(env, user, x) {
   }
   if (x.op === "backup") {
     check(owner, "Only the owner can create a workspace backup.");
-    const records = (await all("SELECT * FROM records ORDER BY id LIMIT 20000")).map(unpack);
-    const aiVoice = await exportVoice(all);
+    // One file in memory. A larger CRM is saved with the complete backup on the server, never cut short without a word.
+    const most = 20000, records = (await all("SELECT * FROM records ORDER BY id LIMIT ?", most + 1)).map(unpack);
+    check(records.length <= most, "This CRM is too large for one download. Use the complete backup on the server: npm run backup.");
+    const aiVoice = await exportVoice(all, most);
     await audit("Created workspace backup").run();
-    return { format: "priority-crm-backup-v1", exportedAt: now, records, aiVoice };
+    return { format: "priority-crm-backup-v1", exportedAt: now, records, aiVoice, reviews: (await all("SELECT call_id,data,updated FROM call_reviews ORDER BY call_id LIMIT 20000")).map((r) => ({ call: r.call_id, updated: r.updated, ...JSON.parse(r.data) })) };
   }
   const linkedChannels = () => all("SELECT name,account,label,verified FROM channels WHERE business_id=? ORDER BY name", home);
   if (x.op === "aivoice")

@@ -59,6 +59,7 @@ export async function openStorage({
   max = Number(process.env.PG_POOL_MAX || 8),
   poolOverride, // Optional injected pool for offline database tests.
   migrations = schema, // Another folder only when testing an upgrade.
+  upgrade = true, // false leaves the tables as they are; a list of files applies only those (backup and restore).
 } = {}) {
   const connectionString = direct
     ? process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL
@@ -126,8 +127,8 @@ export async function openStorage({
       client.release();
     }
   };
-  await query("CREATE TABLE IF NOT EXISTS migrations (file text PRIMARY KEY)");
-  for (const file of (await readdir(migrations)).filter((name) => /^\d+.*\.sql$/.test(name)).sort()) {
+  if (upgrade) await query("CREATE TABLE IF NOT EXISTS migrations (file text PRIMARY KEY)");
+  for (const file of upgrade ? (await readdir(migrations)).filter((name) => /^\d+.*\.sql$/.test(name) && (upgrade === true || upgrade.includes(name))).sort() : []) {
     if ((await db.prepare("SELECT 1 FROM migrations WHERE file=?").bind(file).first())) continue;
     await transaction(async () => {
       // Vercel may start several function instances against a fresh database.

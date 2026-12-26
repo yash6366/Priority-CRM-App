@@ -170,6 +170,12 @@ export function webServer({
       };
       const fail = (code, error, reason) => send(code, { error, ...(reason ? { code: reason } : {}) });
       try {
+        // For supervisors, which ask by address and not by name. Says only whether the CRM can work.
+        if (req.method === "GET" && ["/api/health/live", "/api/health/ready"].includes(req.url)) {
+          if (req.url.endsWith("live")) return send(200, { ok: true });
+          const ready = await Promise.race([storage.DB.prepare("SELECT 1 AS ok").first().then(() => true, () => false), new Promise((r) => setTimeout(r, 3000, false).unref())]);
+          return send(ready ? 200 : 503, { ok: ready });
+        }
         if (req.headers.host !== new URL(origin).host)
           return fail(403, "Use the configured CRM address.");
         const { pathname, searchParams: q } = new URL(req.url, origin);

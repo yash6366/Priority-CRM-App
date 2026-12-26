@@ -171,6 +171,14 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
   const guard = setTimeout(() => finish("time limit"), setup.limits.seconds * 1000 + 15000);
   const opening = setTimeout(() => socket.readyState === 0 && finish("engine unavailable"), 15000);
 
+  /** A question for the team, once. After the call it becomes a task. */
+  const forTeam = (text) => { const q = String(text || "").slice(0, 300); if (q && !talk.unanswered.includes(q)) talk.unanswered.push(q); };
+  const dontKnow = (text) => {
+    const say = engine.line(talk, "unsure") + " " + engine.line(talk, "more");
+    forTeam(text);
+    facts.push(say);
+    return { say };
+  };
   const answers = {
     /** Decides what happens after the customer has spoken. */
     async turn({ text, likely }) {
@@ -202,11 +210,10 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
       // A discount, a guarantee or something free is never agreed to by a model, only passed to the team.
       const demand = engine.offerDemand(text, found, talk);
       if (demand || engine.priceUnknown(text, found)) {
-        const say = engine.line(talk, "unsure") + " " + engine.line(talk, "more");
-        talk.unanswered.push(text.slice(0, 300));
-        facts.push(say);
-        return { say };
+        return dontKnow(text);
       }
+      // Without a document, a small model talks around the question instead of saying that it does not know.
+      if (choose && !picked.length && engine.unknownQuestion(text)) return dontKnow(text);
       facts.push(...found.map((f) => f.body));
       talk.sources.push(...found.map((f) => ({ id: f.id, title: f.title })));
       const reference = picked.map((f) => f.title + ": " + f.body).join("\n\n").slice(0, 4000);
@@ -233,9 +240,13 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
         emit({ type: "guard", text });
         return { ok: false, say: engine.line(talk, talk.outcome === "appointment" ? "book" : "unsure") };
       }
-      if (engine.supported(text, facts.map((body) => ({ body })), spoken + " " + setup.prompt)) return { ok: true };
+      if (engine.supported(text, facts.map((body) => ({ body })), spoken + " " + setup.prompt)) {
+        // A promise in the model's own words is kept like the fixed one.
+        if (!talk.followed && !["appointment", "callback", "handoff"].includes(talk.outcome) && engine.defersToTeam(text)) forTeam(talk.turns.findLast((t) => t.who === "customer")?.text);
+        return { ok: true };
+      }
       talk.fallbacks++;
-      talk.unanswered.push(talk.turns.findLast((t) => t.who === "customer")?.text || text);
+      forTeam(talk.turns.findLast((t) => t.who === "customer")?.text || text);
       emit({ type: "guard", text });
       return { ok: false, say: engine.line(talk, "unsure") };
     },

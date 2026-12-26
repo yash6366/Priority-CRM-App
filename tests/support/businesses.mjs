@@ -8,8 +8,8 @@ export function inBusiness(c, business) {
   const crm = (x) => c.request("/api/crm", { business, ...x });
   return { ...c, business, crm, voice: (action, x = {}) => crm({ op: "aivoice", action, ...x }), leads: (action, x = {}) => crm({ op: "leads", action, ...x }) };
 }
-export async function twoBusinesses(t) {
-  const b = await backend(t), { owner } = b;
+export async function twoBusinesses(t, options) {
+  const b = await backend(t, options), { owner } = b;
   await enableVoice(owner);
   const make = async (name, services) => ok(await owner.crm({ op: "businesses", action: "create", data: { name, services, copyFrom: "main" } })).id;
   const academy = await make("Test Academy", ["Digital marketing course", "Design course"]), bakery = await make("Test Bakery", ["Wedding cakes"]);

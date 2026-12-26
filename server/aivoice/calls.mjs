@@ -596,7 +596,9 @@ async function applyToCrm(ctx, { call, w, kept }, now) {
     callback: ["Call back " + lead.name, slotAt || now + cfg.followUpMinutes * 60000],
     handoff: ["Speak with " + lead.name + " now", now + 15 * 60000],
     qualified: ["Follow up with " + lead.name, now + cfg.followUpMinutes * 60000],
-  }[call.outcome] || (kept.summary.unanswered.length ? ["Answer " + lead.name + "’s question", now + cfg.followUpMinutes * 60000] : null);
+  }[call.outcome] || (kept.summary.unanswered.length && call.outcome !== "opted_out" ? ["Answer " + lead.name + "’s question", now + cfg.followUpMinutes * 60000] : null);
+  // "Our team will tell you" was said: whoever follows up must know that a question is open.
+  if (kept.summary.unanswered.length && ["appointment", "callback", "handoff", "qualified"].includes(call.outcome)) follow[0] += " and answer their question";
   await s.run("UPDATE voice_calls SET proposed=?,handoff_status=?,updated_at=? WHERE id=?", JSON.stringify({ changes: change, followUp: follow && { title: follow[0], due: follow[1] }, applied: write }), call.outcome === "handoff" && write && !call.handoff_status ? "requested" : call.handoff_status, now, call.id);
   if (!write) return;
 

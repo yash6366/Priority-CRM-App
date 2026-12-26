@@ -9,6 +9,9 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs",
     "build": "node tools/build.mjs",
+    "worker": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs work",
+    "backup": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs backup",
+    "restore": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs restore",
     "recover": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs recover",
     "dev": "node --env-file-if-exists=.env --env-file-if-exists=.env.local tools/dev.mjs",
     "client": "node tools/client.mjs",
