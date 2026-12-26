@@ -17,7 +17,7 @@ The repository has one React application, one Kotlin Android application, one No
 
 Automatic calling remains off by default. Real calling remains gated by provider, number, consent, allowed hours, limits, and explicit owner approval. No paid provider or production service was activated.
 
-The Asterisk line proof establishes real local SIP/RTP transport and audio handling. It does not yet prove a single lead moving through the real queue, Asterisk and the live local AI engine. LiveKit SIP has source-level evaluation but no isolated runtime test. Those are separate open items; details are in [remaining live blockers](../audit/REMAINING-LIVE-BLOCKERS.md).
+The Asterisk line proof establishes real local SIP/RTP transport and audio handling. It does not yet prove a single lead moving through the real queue, Asterisk and the live local AI engine. LiveKit Server, LiveKit SIP and Redis started and reported ready under the official Compose file, but the Windows host could not reach the host-network endpoint and no SIP call was completed. Those are separate open items; details are in [remaining live blockers](../audit/REMAINING-LIVE-BLOCKERS.md).
 
 ## Next architecture-dependent work
 

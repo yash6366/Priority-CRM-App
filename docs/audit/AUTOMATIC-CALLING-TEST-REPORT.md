@@ -11,6 +11,7 @@
 | Android `testStandardDebugUnitTest` and `testInternalDebugUnitTest` | **126 passed, 0 failed** | Both Android variants' unit tests |
 | Android `assembleStandardDebug` and `assembleInternalDebug` | **Passed** | Both debug APKs compile and package |
 | `node tools/sip-lab-line.mjs` | **14 of 14 passed in 27 seconds** | Isolated local Asterisk SIP/RTP, status, interruption, transfer, bidirectional audio and eight simultaneous calls |
+| LiveKit SIP Compose startup | **Services started and reported ready** | LiveKit Server 1.14.1, LiveKit SIP v1.30.0 and Redis; no SIP call was completed because Docker Desktop host networking did not expose port 7880 to Windows |
 
 The standard test command now serializes test files because the voice acceptance cases use one local model service. The earlier parallel run had two local voice timeouts; both passed in isolation and the complete serialized run passed.
 

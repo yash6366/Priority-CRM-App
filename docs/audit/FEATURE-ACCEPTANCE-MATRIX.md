@@ -15,7 +15,7 @@
 | Human handover and follow-up | `lead-journey.test.mjs`, `voice-automation.test.mjs` | Isolated database fixtures | Passed; exactly-once task and assignment behavior covered by tests |
 | Android sync and storage | `ai-voice-android.test.mjs`, `main-android.test.mjs`, Android unit tests | Standard and internal debug builds | Passed; no physical-device acceptance in this run |
 | Web and server build | Full Node tests and `npm run build` | Local build | Passed; authenticated browser CRUD was not driven in this run |
-| LiveKit SIP | Source review and architecture notes | Not run | Not proven in this continuation |
+| LiveKit SIP | Source review and architecture notes | Official Compose stack started and services reported ready; Windows host could not reach host-network port 7880, so no SIP call or audio check ran | Startup only; transport not proven |
 | External telephone service and customer call | None | Not run | Requires an authorised provider, number, compliance review and owner-approved test |
 
 ## Score

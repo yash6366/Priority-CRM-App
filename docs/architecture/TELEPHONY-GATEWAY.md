@@ -6,7 +6,7 @@
 
 **Asterisk is the primary self-hosted SIP candidate.** The isolated Asterisk 23 lab passed a real local SIP/RTP test on this computer. The test used two Asterisk exchanges and synthetic audio probes, not customer speech or a public telephone network. It did not call the CRM's lead queue or local speech engine.
 
-The LiveKit SIP source and self-hosting model were evaluated separately. It requires LiveKit Server, Redis, and a SIP service; its documented internet deployment also needs SIP signaling and a large RTP port range reachable from outside. It was not run in this lab. The CRM keeps Pipecat as its conversation engine and Asterisk as the better evidenced local SIP path. There is no second telephony orchestration engine in the product.
+The LiveKit SIP source and self-hosting model were evaluated separately. Its official Compose stack was started locally: LiveKit Server 1.14.1 and LiveKit SIP v1.30.0 connected to Redis and logged ready. A SIP call was not completed. The official Compose uses host networking, and its `7880` endpoint was not reachable from the Windows host through Docker Desktop, so this startup check does not establish LiveKit audio transport. LiveKit's setup guide also calls for SIP port 5060 and RTP ports 10000–20000 to be reachable from outside for internet-connected telephone endpoints ([setup](https://docs.livekit.io/transport/self-hosting/sip-server/), [official Compose](https://github.com/livekit/sip/blob/main/docker-compose.yaml)). The CRM keeps Pipecat as its conversation engine and Asterisk as the better evidenced local SIP path. There is no second telephony orchestration engine in the product.
 
 ## Asterisk proof of concept
 
@@ -59,4 +59,5 @@ The provider does not receive a customer list. PostgreSQL remains the source of 
 - Connect a synthetic lead to automatic assignment, the persistent queue, this Asterisk lab and the local speech engine in one run.
 - Reconcile a worker crash after an actual Asterisk originate and prove exactly-once handover.
 - Run a separate LiveKit SIP local comparison if its additional Redis and room infrastructure becomes justified.
+- Complete a LiveKit SIP call test with a reachable host-network path; container startup alone is not an audio proof.
 - Verify with an authorised real SIP provider and a phone owned by the business. No such call was made.
