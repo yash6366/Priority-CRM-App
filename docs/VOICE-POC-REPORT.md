@@ -60,7 +60,7 @@ These are one laptop's figures with one conversation at a time. They say nothing
 3. English words come back in Kannada script ("ಇನ್ ಸ್ಟಾಗ್ರಾಂ ಅಟ್ಸ್" for "Instagram ads"). Knowledge search maps the common ones; names and rarer words will be missed.
 4. The model once claimed a service without a source. The CRM checks amounts and promises, but it cannot catch every invented statement.
 5. The first request after a cold start took up to 46 s, so models are warmed up at start.
-6. The local voice is male only; the model's documentation does not show consent for its female voice. **Kavya therefore needs another voice service, approved by the owner, for a female voice.**
+6. The local voice is male only; the model's documentation does not show consent for its female voice. **Kavya therefore needs another voice service, approved by the owner, for a female voice.** *Update, 26 December 2026: IISc's terms were found, and the female voice is now an option. See [the two Kannada voices](../voice-engine/THIRD-PARTY.md#the-two-kannada-voices).*
 
 ## Provider switching
 

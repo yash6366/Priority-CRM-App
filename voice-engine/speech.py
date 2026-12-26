@@ -61,6 +61,18 @@ def whisper_ears():
     return WhisperModel(str(folder("whisper-small", "model.bin")), device="cpu", compute_type="int8", cpu_threads=THREADS)
 
 
+# The recordings behind the female voice are quieter and slower: loudness and pace that match the male one.
+KANNADA_VOICES = {"male": (1.0, 1.0), "female": (2.7, 1.25)}
+
+
+def kannada_speech(model, text: str, voice: str = "male", speed: float = 1.0) -> bytes:
+    if voice not in KANNADA_VOICES:
+        raise NotReady("The Kannada voice must be male or female.")
+    gain, pace = KANNADA_VOICES[voice]
+    wave = model.synthesize(text, voice=voice, speed=speed * pace, seed=1)
+    return (np.clip(wave * gain, -1, 1) * 32767).astype(np.int16).tobytes()
+
+
 def kannada_voice():
     path = folder("tts-kn", "onnx/vocoder.onnx")
     if str(path) not in sys.path:
@@ -228,8 +240,7 @@ async def make_tts(p: dict, setup: dict):
         model = await asyncio.to_thread(shared, "tts-kn", kannada_voice)
 
         async def speak(text):
-            wave = await asyncio.to_thread(model.synthesize, text, voice=c.get("voice") or "male", speed=speed, seed=1)
-            return (np.clip(wave, -1, 1) * 32767).astype(np.int16).tobytes(), model.sample_rate
+            return await asyncio.to_thread(kannada_speech, model, text, c.get("voice") or "male", speed), model.sample_rate
 
         return SampleTTS(speak, "indic-tiny-tts-kannada", c.get("voice") or "male")
     if kind == "wav_server":

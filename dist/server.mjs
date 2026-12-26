@@ -22965,7 +22965,7 @@ var aiAdapters = {
       live: true,
       languages: ["kn"],
       ready: engineReady,
-      fields: [pick2("voice", "Voice", ["male"], { help: "The model also has a female voice, but its source does not document the speaker's consent, so it is not offered." })],
+      fields: [pick2("voice", "Voice", ["male", "female"], { help: "Both are free and may be used in business with credit. The female recordings belong to IISc Bangalore. IISc publishes no signed consent of the speaker, so ask it before calling customers." })],
       note: "Runs on your own server. English words are spoken with a Kannada accent."
     },
     sarvam: {

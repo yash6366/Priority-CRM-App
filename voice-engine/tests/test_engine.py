@@ -118,6 +118,22 @@ def wav(rate=16000, bits=16, channels=1):
     return b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, channels, rate, rate * 2, 2, bits) + b"data" + struct.pack("<I", len(data)) + data
 
 
+def test_the_quiet_slow_female_voice_is_matched_to_the_male_one():
+    asked = []
+
+    class Model:
+        def synthesize(self, text, voice, speed, seed):
+            asked.append((voice, speed))
+            return np.full(4, 0.1, dtype=np.float32)
+
+    male = np.frombuffer(speech.kannada_speech(Model(), "x"), np.int16)
+    female = np.frombuffer(speech.kannada_speech(Model(), "x", "female", 1.2), np.int16)
+    assert asked == [("male", 1.0), ("female", 1.5)]
+    assert male[0] == 3276 and female[0] == 8847
+    with pytest.raises(speech.NotReady):
+        speech.kannada_speech(Model(), "x", "someone")
+
+
 def test_only_plain_wav_is_accepted():
     assert speech.wav_audio(wav()) == (b"\x01\x02" * 10, 16000)
     for bad in (b"", b"RIFFxxxxWAVE", wav(channels=2), wav(bits=8), b"<html>"):

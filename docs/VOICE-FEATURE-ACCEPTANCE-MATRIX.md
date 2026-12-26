@@ -15,7 +15,7 @@
 |---|---|---|---|---|---|---|---|---|---|---|
 | Voice engine | Speech in, speech out, turn-taking | Server | `voice-engine/`, `live.mjs` · `/session` (private) | Pipecat 1.19.0 | Shared secret | Nothing | Engine tests; `voice-engine.test` | Real local models, synthetic caller | Docker image not built. One conversation at a time measured | IMPLEMENTED — AWAITING LIVE VERIFICATION |
 | Playground | Talk to an agent by microphone | Web | `playground.jsx`, `sessions.mjs` · `session_start`, `/api/media/session` | Engine and three services | Test agents | `voice_sessions`; no audio | Token, origin, reconnect, failure | Spoken test in the browser with a synthetic voice in place of the microphone; interruption and reconnect tried | **A person must test it with a real microphone** | IMPLEMENTED — AWAITING LIVE VERIFICATION |
-| Kavya | First lead qualification agent | Web, phone | `voice-config.mjs` · `agent_template` | As above | Edit agents | `voice_agents` | Full conversation with fake services | Acceptance scenario passed twice with a synthetic caller | Enter real services and prices. Local voice is male. Human test pending | IMPLEMENTED — AWAITING LIVE VERIFICATION |
+| Kavya | First lead qualification agent | Web, phone | `voice-config.mjs` · `agent_template` | As above | Edit agents | `voice_agents` | Full conversation with fake services | Acceptance scenario passed twice with a synthetic caller | Enter real services and prices. Free local voice, male or female. Human test pending | IMPLEMENTED — AWAITING LIVE VERIFICATION |
 | Interruption | Customer can speak over the agent | Web, phone | `conversation.py`, `media.mjs` | Engine | — | Unspoken text dropped | Yes | 322 to 436 ms, synthetic | FreeSWITCH cannot stop a reply | IMPLEMENTED — AWAITING LIVE VERIFICATION |
 | Kannada and mixed speech | Understand and speak it | Web, phone | `speech.py`, `evaluation/` | Local Kannada models | — | — | 20-sentence check, synthetic | Yes, synthetic | English words arrive in Kannada letters. Weak when others talk nearby. Real accents untested | IMPLEMENTED — AWAITING LIVE VERIFICATION |
 | English speech | Understand and speak it | Web, phone | `speech.py` | Whisper; no local English voice | — | — | Fake services | Whisper heard English in the proof of concept; Kannada recognition also caught one English question | Speaking English well needs another voice service | PARTIALLY IMPLEMENTED |
@@ -75,7 +75,7 @@
 | Check | Result |
 |---|---|
 | Server and web, full suite | 110 of 110 passed |
-| Voice engine | 10 of 10 passed before automatic calling was added; its code has not changed since |
+| Voice engine | 11 of 11 passed |
 | Web and server build | Passed |
 | Android unit tests, both variants | 34 of 34 passed each, also before; no Android code changed |
 | Android device tests, emulator, Android 16 | 24 of 24 passed |
@@ -114,7 +114,7 @@ Run once in the browser Playground, and twice by a script that connects to the C
 ## Before the first real call
 
 1. A Kannada speaker completes [Kavya's test](VOICE-PLAYGROUND-GUIDE.md#kavyas-first-test).
-2. Your real services and prices, and a voice service you approve if Kavya should sound female.
+2. Your real services and prices. If Kavya uses the free female voice, a reply from IISc about the speaker's consent.
 3. A server that stays on, with HTTPS and the voice engine.
 4. A provider account with approved numbers. For Exotel, also AgentStream.
 5. The [compliance checklist](VOICE-COMPLIANCE-CHECKLIST.md), confirmed by the operator or a lawyer.

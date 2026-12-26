@@ -62,7 +62,7 @@ if (process.env.DEMO_EMPTY !== "1") {
   await pg.query("UPDATE records SET data=(data::jsonb || '{\"demo\":true}'::jsonb)::text WHERE kind='lead'"); // All three are fictional.
   if (voiceEngine) {
     const add = async (kind, type, settings, name) => { const { id } = await voice("provider_save", { data: { kind, type, name, settings } }); await voice("provider_enable", { id }); return id; };
-    const providers = { telephony: "", embedding: "", stt: await add("stt", "engine_kannada", {}, "Kannada recognition (own server)"), llm: await add("llm", "own_model", { url: model, model: "local", key: process.env.DEMO_MODEL_KEY || "" }, "Own language model"), tts: await add("tts", "engine_kannada", { voice: "male" }, "Kannada voice (own server)") };
+    const providers = { telephony: "", embedding: "", stt: await add("stt", "engine_kannada", {}, "Kannada recognition (own server)"), llm: await add("llm", "own_model", { url: model, model: "local", key: process.env.DEMO_MODEL_KEY || "" }, "Own language model"), tts: await add("tts", "engine_kannada", { voice: "female" }, "Kannada voice (own server)") };
     await add("stt", "engine_whisper", {}, "Whisper, English (own server)");
     await voice("workspace_settings", { rev: (await voice("workspace_get")).rev, data: { providers } });
     const kavya = (await voice("agent_template", { template: "kavya" })).id;

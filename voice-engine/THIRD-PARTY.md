@@ -22,6 +22,13 @@ The `av` and `soundfile` packages contain compiled FFmpeg and libsndfile librari
 | `whisper-small` | Systran/faster-whisper-small | MIT |
 | `llm` | unsloth/gemma-4-E2B-it-qat-GGUF | Apache-2.0 |
 
-Only the male Kannada voice is offered. The model's documentation does not show that the female speaker consented to this use.
+### The two Kannada voices
+
+| Voice | Recordings | What is documented |
+|---|---|---|
+| male (default) | AI4Bharat Rasa | CC BY 4.0. The Rasa paper (arxiv.org/abs/2407.14056) says its artists were paid and signed consent for research and commercial use, including AI voices |
+| female | SYSPIN / LIMMITS, IISc Bangalore, SPIRE Lab | CC BY 4.0. The SYSPIN terms (2 December 2022) say IISc owns and licenses the recordings. IISc describes professional voice artists. **We found no published statement about the speaker's signed consent.** Ask contact.syspin@iisc.ac.in before using it with customers |
+
+Credit for both: indic-tiny-tts-kannada by sulabhkatiyar; AI4Bharat Rasa; SYSPIN corpus, Indian Institute of Science, Bangalore. The engine makes the female voice louder and faster than the original.
 
 llama.cpp (MIT) runs the language model and is installed separately.
