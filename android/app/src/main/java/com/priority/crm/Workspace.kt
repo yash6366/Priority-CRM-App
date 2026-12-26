@@ -37,6 +37,14 @@ class Pipeline(private val stages:List<Pair<String,String>>) {
  */
 object MemberRights {
     val REVIEW=listOf("listen","transcript","aiReview","download")
+    /** The roles every installation has and whose records they see, as SYSTEM_ROLES in app/config-studio.mjs. */
+    val ROLES=linkedMapOf("Business Admin" to "all","Business Owner" to "all","Manager" to "all","Team Leader" to "team","Sales" to "own","Sales Executive" to "own","Telecaller" to "own","Social media" to "own","Accounts" to "all","Client" to "all")
+    val ADMINS=setOf("Business Admin","Business Owner")
+    /** Roles this person may give somebody. Only the Super Admin makes another admin. */
+    fun choices(config:JSONObject?,owner:Boolean,now:String):List<String>{
+        val saved=config?.optJSONArray("roles")?.let{a->(0 until a.length()).mapNotNull{a.optJSONObject(it)?.optString("name")}}?.filter{it.isNotBlank()}.orEmpty()
+        return (ROLES.keys+saved).distinct().filter{it!="Owner"&&it!="Business Owner"&&(owner||it !in ADMINS)}.let{if(now.isBlank()||now in it)it else it+now}
+    }
     private fun flags(module:String,allowed:Set<String>)=JSONObject().also{j->(Access.ACTIONS+if(module=="calls")REVIEW else emptyList()).forEach{a->j.put(a,a in allowed)}}
     private fun complete(module:String,given:JSONObject)=flags(module,given.keys().asSequence().filter{given.optBoolean(it)}.toSet())
     private fun builtIn(role:String,module:String):Set<String>{
@@ -60,7 +68,7 @@ object MemberRights {
             if(m=="calls"&&own!=null&&given==null)REVIEW.forEach{base.put(it,false)}
             modules.put(m,if(given!=null)complete(m,given) else base)
         }
-        val scope=own?.optString("scope")?.takeIf{it.isNotBlank()}?:set?.optString("scope")?.takeIf{it.isNotBlank()}?:if(role in setOf("Manager","Business Owner","Business Admin"))"all" else "own"
+        val scope=own?.optString("scope")?.takeIf{it.isNotBlank()}?:set?.optString("scope")?.takeIf{it.isNotBlank()}?:ROLES[role]?:"own"
         return JSONObject().put("scope",scope).put("team",own?.optString("team").orEmpty()).put("modules",modules)
     }
 }

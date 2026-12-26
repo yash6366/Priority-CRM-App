@@ -122,7 +122,7 @@ function Edit({ kind, row, extra }) {
     },
     note: { body: "" },
     snippet: { title: "", body: "" },
-    member: { name: "", email: "", role: "Sales", enabled: false },
+    member: { name: "", email: "", role: "Sales", enabled: true },
     post: { body: "", due: null, image: "", channel: "Facebook" },
   };
   const [r, set] = useState(() => ({

@@ -155,6 +155,18 @@ fun QuickAction(icon:ImageVector,label:String,modifier:Modifier=Modifier,main:Bo
     }
 }
 
+/** A one-time code is long, so it is copied or shared, not typed. */
+@Composable
+fun ShareCode(code:String,name:String){
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    OutlinedTextField(code,{},readOnly=true,label={Text("One-time code")},modifier=Modifier.fillMaxWidth().testTag("admin-code"))
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        FilledTonalButton(onClick={ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Sign-in code",code).apply{if(android.os.Build.VERSION.SDK_INT>=33)description.extras=android.os.PersistableBundle().apply{putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true)}})}){Icon(Icons.Filled.ContentCopy,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Copy")}
+        OutlinedButton(onClick={ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,code),"Send the code to $name"))}){Icon(Icons.Filled.Share,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Share")}
+    }
+    Text("It works once and for 30 minutes. Treat it like a password.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+}
+
 data class MenuItem(val icon:ImageVector,val title:String,val sub:String,val tag:String,val tint:Color=Brand.Green,val count:Int=0,val onClick:()->Unit)
 /** Entries that belong together, in one card. */
 @Composable

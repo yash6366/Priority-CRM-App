@@ -70,11 +70,33 @@ test("a business admin manages only the own team and cannot make admins or take 
   refused(await other.crm({ op: "save", data: { ...JSON.parse(rep.data), rev: rep.rev, role: "Manager" } }));
   refused(await other.crm({ op: "remove", id: "ac-rep", rev: rep.rev }));
   refused(await other.auth({ action: "issue", id: "ac-rep" }), /invite/);
-  // Adding somebody else's e-mail gives a membership, never a way to set that person's password.
-  ok(await other.crm({ op: "save", data: member("trap", { email: "ac-rep@example.invalid" }) }));
+  // Somebody of another business cannot be added by a Business Admin, also not under another spelling or by an edit.
+  for (const email of ["ac-rep@example.invalid", "AC-Rep@Example.invalid"]) refused(await other.crm({ op: "save", data: member("trap", { email, enabled: false }) }), /ask the Super Admin/);
+  const own = ok(await other.crm({ op: "save", data: member("bk-new") })).saved[0];
+  refused(await other.crm({ op: "save", data: { ...own, email: "ac-rep@example.invalid" } }), /ask the Super Admin/);
+  // The Super Admin may. Even then the Business Admin has no way to set that person's password, but can still edit the entry.
+  const shared = ok(await inBusiness(s.owner, s.bakery).crm({ op: "save", data: member("trap", { email: "ac-rep@example.invalid" }) })).saved[0];
+  ok(await other.crm({ op: "save", data: { ...shared, role: "Telecaller" } }));
   refused(await other.auth({ action: "issue", id: "trap" }), /already signs in/);
   // The same trick against the account of the Super Admin.
   refused(await other.crm({ op: "save", data: member("trap2", { email: "owner@example.invalid" }) }), /owner already/);
+});
+
+test("the Super Admin appoints an admin, who builds the own team; everyone sets their own password", async (t) => {
+  const s = await twoBusinesses(t);
+  // Appointing works for any business without opening it first.
+  const row = { id: "new-admin", kind: "member", name: "Asha", email: "asha@example.invalid", role: "Business Admin", enabled: true };
+  ok(await s.owner.crm({ op: "save", business: s.bakery, data: row }));
+  assert.deepEqual(ok(await s.owner.crm({ op: "businesses", action: "list" })).businesses.map((b) => [b.id, b.admins.map((a) => a.email)]).find(([id]) => id === s.bakery), [s.bakery, ["asha@example.invalid"]]);
+  const admin = await s.join(s.bakery, "bk-boss", "Business Admin"), seller = await s.join(s.bakery, "bk-rep", "Sales", {}, admin);
+  // The admin decides what the employee may use, and it applies at once.
+  const rep = (await s.sql("SELECT data,rev FROM records WHERE id='bk-rep'"))[0], flags = (on) => ({ create: on, read: on, edit: on, delete: false, export: false });
+  ok(await admin.crm({ op: "save", data: { ...JSON.parse(rep.data), rev: rep.rev, access: { scope: "own", team: "", modules: { leads: flags(true), tasks: flags(false), calls: flags(false), inbox: flags(false), workflows: flags(false) } } } }));
+  const seen = ok(await seller.crm({ op: "load" })).user.access.modules;
+  assert.deepEqual([seen.leads.read, seen.tasks.read, seen.calls.read], [true, false, false]);
+  assert.ok(ok(await admin.auth({ action: "issue", id: "bk-rep" })).code, "the admin resets the employee");
+  refused(await admin.auth({ action: "issue", id: "new-admin" }), /owner can invite/);
+  refused(await admin.crm({ op: "businesses", action: "list" }), /Super Admin/);
 });
 
 test("records of one business cannot be read, changed or linked from the other", async (t) => {

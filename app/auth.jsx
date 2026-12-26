@@ -126,7 +126,7 @@ export function Login({ ready, done, business, count }) {
           {field("email", "Email", "email", { autoComplete: "username" })}
           {field(
             "password",
-            normal ? "Password" : "Choose a password · 6+ characters",
+            normal ? "Password" : "Choose a password · 10+ characters",
             "password",
             {
               maxLength: 160,
@@ -265,7 +265,7 @@ export function AccessTools({ action, member }) {
             required
           />
         </Field>
-        <Field name="New password · 6+ characters">
+        <Field name="New password · 10+ characters">
           <input
             name="password"
             minLength={10}

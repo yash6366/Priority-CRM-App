@@ -160,6 +160,6 @@ http.createServer(async (req, res) => {
     if (req.url === "/actions") return send(200, (await owner.crm({ op: "load" })).body.actions);
     send(404, {});
   } catch (e) { send(500, { error: e.message }); }
-}).listen(8444, "127.0.0.1");
-console.log(`QA backend ready at ${origin} (control http://127.0.0.1:8444). Synthetic accounts: owner@qa.invalid, riya@qa.invalid (own scope), arjun@qa.invalid (all).`);
+}).listen(Number(process.env.PRIORITY_QA_CONTROL || 8444), "127.0.0.1");
+console.log(`QA backend ready at ${origin} (control http://127.0.0.1:${process.env.PRIORITY_QA_CONTROL || 8444}). Synthetic accounts: owner@qa.invalid, riya@qa.invalid (own scope), arjun@qa.invalid (all).`);
 writeFileSync(join(dir, "accounts.json"), JSON.stringify({ origin, owner: ["owner@qa.invalid", PASS.owner], riya: ["riya@qa.invalid", PASS.own], arjun: ["arjun@qa.invalid", PASS.all] }, null, 2));

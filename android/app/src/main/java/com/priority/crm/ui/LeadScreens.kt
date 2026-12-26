@@ -157,7 +157,7 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
         if(granted)vm.run{history=withContext(Dispatchers.IO){Phone.history(ctx,l.optString("phone"))};if(history.isEmpty())vm.say("No calls with this number in the last 30 days")} else vm.say("Call history unavailable; log calls manually.")
     }
     val archived=l.optBoolean("archived");val hasPhone=l.optString("phone").isNotBlank()
-    val canCall=hasPhone&&data.isModuleEnabled("calls")
+    val canCall=hasPhone&&data.isModuleEnabled("calls")&&access.can("calls","create")
     val tasks=data.tasks.filter{it.optString("lead")==id}.sortedWith(compareBy({it.optBoolean("done")},{it.optLong("due")}))
     val events=remember(l,data){timeline(l,data)}
     var part by rememberSaveable(id){mutableStateOf("overview")}

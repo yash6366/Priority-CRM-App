@@ -104,7 +104,7 @@ export async function businesses({ x, owner, stmt, one, all, find, transaction, 
     return {
       businesses: rows.map((r) => {
         const team = people.filter((p) => p.business === r.id);
-        return { id: r.id, name: r.name, status: r.status, rev: r.rev, createdAt: Number(r.created_at), leads: Number(r.leads), waiting: Number(r.waiting), agents: Number(r.agents), people: team.filter((p) => p.enabled).length, admins: team.filter((p) => p.enabled && isBusinessAdmin(p.role)).map((p) => ({ id: p.id, name: p.name })) };
+        return { id: r.id, name: r.name, status: r.status, rev: r.rev, createdAt: Number(r.created_at), leads: Number(r.leads), waiting: Number(r.waiting), agents: Number(r.agents), people: team.filter((p) => p.enabled).length, admins: team.filter((p) => p.enabled && isBusinessAdmin(p.role)).map((p) => ({ id: p.id, name: p.name, email: p.email })) };
       }),
     };
   }

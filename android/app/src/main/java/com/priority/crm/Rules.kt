@@ -1,6 +1,9 @@
 package com.priority.crm
 import java.net.URI
 object Rules {
+    /** The server asks for the same. */
+    const val PASSWORD_MIN=10
+    fun newPassword(first:String,again:String):String?=when{first.trim().length<PASSWORD_MIN->"Use at least $PASSWORD_MIN characters";first.length>160->"Use at most 160 characters";again.isNotEmpty()&&first!=again->"The two passwords are not the same";else->null}
     const val MAX_AUDIO_BYTES = 20_000_000L
     /** Vercel and the CRM accept at most 4 MB in one request; larger recordings go in parts. */
     const val PART_BYTES = 3_500_000

@@ -78,4 +78,14 @@ class BusinessTest {
         val d=HandoverDetail.from(JSONObject("""{"handover":{"id":"h","lead":"l","status":"assigned","rev":1},"lead":{"name":"Asha","phone":"9"},"facts":[],"summary":{"requirement":"Kitchen","answers":[{"question":"When?","answer":"June"}]},"transcript":null}"""))
         assertNull("no access to the conversation",d.turns);assertEquals(listOf("Wants" to "Kitchen","When?" to "June"),d.summary);assertEquals("accepted",d.handover.next.first().first)
     }
+
+    @Test fun rolesAreThoseOfTheServer(){
+        val source=generateSequence(java.io.File("").absoluteFile){it.parentFile}.map{java.io.File(it,"app/config-studio.mjs")}.first{it.isFile}.readText().substringAfter("const SYSTEM_ROLES = [").substringBefore("];")
+        assertEquals(Regex("\\[\"\\w+\", \"([^\"]+)\", \"(\\w+)\"\\]").findAll(source).map{it.groupValues[1] to it.groupValues[2]}.filter{it.first!="Owner"}.toMap(),MemberRights.ROLES.toMap())
+        assertFalse("only the Super Admin makes admins","Business Admin" in MemberRights.choices(null,false,""));assertTrue("Business Admin" in MemberRights.choices(null,true,""))
+        assertTrue("an older name stays","Business Owner" in MemberRights.choices(null,true,"Business Owner"))
+    }
+    @Test fun aNewPasswordIsCheckedBeforeTheCodeIsUsed(){
+        assertNotNull(Rules.newPassword("short",""));assertNotNull(Rules.newPassword("long enough","long enougg"));assertNull(Rules.newPassword("long enough","long enough"))
+    }
 }

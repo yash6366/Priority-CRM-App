@@ -173,7 +173,9 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
 @Composable
 private fun Graph(vm:CrmViewModel,nav:NavHostController){
     val opt={name:String->navArgument(name){type=NavType.StringType;nullable=true;defaultValue=null}}
-    NavHost(nav,startDestination=Tab.Home.route){
+    // The standard change takes 0.7 seconds, which feels slow between two tabs.
+    val quick=androidx.compose.animation.core.tween<Float>(160)
+    NavHost(nav,startDestination=Tab.Home.route,enterTransition={androidx.compose.animation.fadeIn(quick)},exitTransition={androidx.compose.animation.fadeOut(quick)}){
         composable(Tab.Home.route){HomeScreen(vm,nav)}
         composable(Tab.Leads.route){LeadsScreen(vm,nav)}
         composable(Tab.Inbox.route){InboxScreen(vm,nav)}

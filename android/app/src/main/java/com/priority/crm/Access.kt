@@ -31,6 +31,8 @@ data class Access(
     fun canVoice(action:String)=action in voice
     fun module(name:String)=modules[name]?:ModuleAccess.FULL
     fun can(module:String,action:String):Boolean { val m=module(module); return when(action){"create"->m.create;"read"->m.read;"edit"->m.edit;"delete"->m.delete;"export"->m.export;else->false} }
+    /** What the app calls a role. The web uses the same words. */
+    fun roleLabel(role:String)=if(owner||role=="Owner")"Super Admin" else role.ifBlank{"Employee"}
     val scopeLabel get()=when(scope){"own"->"Own records";"team"->if(team.isBlank())"Team records" else "Team records · $team";else->"All business records"}
     companion object {
         val MODULES=listOf("leads","tasks","calls","inbox","workflows")

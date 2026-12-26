@@ -446,6 +446,12 @@ export async function handle(env, user, x) {
             )),
             "That team email is already listed.",
           );
+        // One person in two businesses is the Super Admin's decision. A Business Admin never reaches into another business.
+        if (data.email && !owner && data.email.toLowerCase() !== old?.email?.toLowerCase())
+          check(
+            !(await one("SELECT id FROM records WHERE kind='member' AND lower(json_extract(data,'$.email'))=? AND business_id<>?", data.email.toLowerCase(), workspace)),
+            "This email cannot be used here. Use another one, or ask the Super Admin.",
+          );
       }
       if (kind === "lead") {
         if (data.phone)

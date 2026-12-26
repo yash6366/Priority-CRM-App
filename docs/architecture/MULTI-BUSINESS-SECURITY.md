@@ -24,6 +24,16 @@
 
 ## Roles
 
+**Who creates whom**
+
+| Person | Creates | Resets the password of | Reaches |
+|---|---|---|---|
+| Super Admin | Businesses, Business Admins, everybody else | Everybody | All businesses |
+| Business Admin | Employees of the own business and what each may use | Employees of the own business | Only the own business |
+| Everybody | – | Themselves, on the web and in the phone app | What role and admin allow |
+
+A Business Admin cannot appoint admins, and cannot add an e-mail that belongs to another business. Only the Super Admin can let one person work in two. A reset is a one-time code, valid for 30 minutes; the person sets the password alone, on the web or on the phone.
+
 C create, R read, E edit, D delete, X export. Printed from the code; every right can be changed per role and person.
 
 | Role | Sees | Leads | Tasks | Calls | Inbox | Workflows |

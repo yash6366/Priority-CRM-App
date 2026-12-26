@@ -35,8 +35,13 @@ class Api(private val origin:String,private val cookie:String="",private val bus
             return Response(data,c.getHeaderField("Set-Cookie")?.substringBefore(';'))
         } finally { c.disconnect() }
     }
-    fun login(email:String,password:String):Session {
-        val res=request("/api/auth",JSONObject().put("action","login").put("email",email).put("password",password))
+    fun login(email:String,password:String)=signIn(JSONObject().put("action","login").put("email",email).put("password",password))
+    /** First sign-in of a new person, or a forgotten password: the one-time code from an admin sets the password. */
+    fun activate(email:String,code:String,password:String)=signIn(JSONObject().put("action","activate").put("email",email).put("code",code).put("password",password))
+    /** Ends every other sign-in of this person. This phone goes on with the session it gets back. */
+    fun changePassword(current:String,password:String)=signIn(JSONObject().put("action","password").put("current",current).put("password",password))
+    private fun signIn(x:JSONObject):Session {
+        val res=request("/api/auth",x)
         val token=res.cookie?.takeIf{it.startsWith("__Host-crm=")}?:throw IOException("HTTPS session missing")
         val who=Api(origin,token).auth("status").getJSONObject("user")
         return Session(origin,token,who.getString("email"),who.getString("userId"),System.currentTimeMillis()+12*3600000)

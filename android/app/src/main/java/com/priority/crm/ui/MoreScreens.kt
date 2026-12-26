@@ -56,13 +56,13 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
             CrmCard(onClick={nav.navigate(Routes.PROFILE)}){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     Avatar(name,size=52)
-                    Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(listOfNotNull(profile?.optString("role"),session?.email).joinToString(" · "),color=Brand.Sub,style=MaterialTheme.typography.bodySmall);Text(access.scopeLabel,style=MaterialTheme.typography.labelSmall,color=Brand.Green)}
+                    Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.titleMedium);Text(session?.email.orEmpty(),color=Brand.Sub,style=MaterialTheme.typography.bodySmall);if(profile!=null)Row(Modifier.padding(top=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){Pill(access.roleLabel(profile?.optString("role").orEmpty()),Color.White,Brand.GreenDark,Modifier.testTag("my-role"));Pill(access.scopeLabel,Brand.GreenDark,Brand.Pale)}}
                     Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)
                 }
             }
             MenuGroup("",buildList{
                 fun item(icon:ImageVector,title:String,sub:String,tag:String,onClick:()->Unit)=add(MenuItem(icon,title,sub,tag,TINT[tag]?:Brand.Green,if(tag=="more-notices")data.notifications.count{!it.optBoolean("read")} else 0,onClick))
-                if(businesses.size>1)item(Icons.Filled.Business,"Business",businesses.firstOrNull{it.id==session?.business}?.name.orEmpty()+" · ${businesses.size} available"+(if(elsewhere.isNotEmpty())" · ${elsewhere.size} unsent elsewhere" else ""),"more-businesses"){nav.navigate(Routes.BUSINESSES)}
+                if(businesses.size>1||access.owner)item(Icons.Filled.Business,if(access.owner)"Businesses and admins" else "Business",businesses.firstOrNull{it.id==session?.business}?.name.orEmpty()+" · ${businesses.size} available"+(if(elsewhere.isNotEmpty())" · ${elsewhere.size} unsent elsewhere" else ""),"more-businesses"){nav.navigate(Routes.BUSINESSES)}
             })
             MenuGroup("Work",buildList{
                 fun item(icon:ImageVector,title:String,sub:String,tag:String,onClick:()->Unit)=add(MenuItem(icon,title,sub,tag,TINT[tag]?:Brand.Green,if(tag=="more-notices")data.notifications.count{!it.optBoolean("read")} else 0,onClick))
@@ -103,6 +103,8 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
     val elsewhere by vm.elsewhere.collectAsStateWithLifecycle()
     var language by remember{mutableStateOf(AppLanguage.current(ctx))}
     var languageMenu by remember{mutableStateOf(false)}
+    var change by remember{mutableStateOf(false)}
+    val online by vm.online.collectAsStateWithLifecycle()
     var reminders by remember{mutableStateOf(vm.remindersEnabled())}
     var callerId by remember{mutableStateOf(vm.callerIdEnabled())}
     var autoCallLog by remember{mutableStateOf(AutoCallCapture.logEnabled(ctx)&&ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)==android.content.pm.PackageManager.PERMISSION_GRANTED)}
@@ -148,7 +150,7 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
             }
             CrmCard{
                 Text("Employee",style=MaterialTheme.typography.titleMedium)
-                KeyValue("Name",profile?.optString("name").orEmpty());KeyValue("Email",session?.email.orEmpty());KeyValue("Role",profile?.optString("role").orEmpty())
+                KeyValue("Name",profile?.optString("name").orEmpty());KeyValue("Email",session?.email.orEmpty());KeyValue("Role",access.roleLabel(profile?.optString("role").orEmpty()))
                 KeyValue("Record access",access.scopeLabel);KeyValue("Session ends",session?.expiry?.let{stamp(it)}.orEmpty())
                 Text("Name, role and access are managed by the business admin on the Team page.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             }
@@ -226,12 +228,26 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
                 Text("Privacy",style=MaterialTheme.typography.titleMedium)
                 Text("Cached records, queued edits and recordings are encrypted on this phone with a key held by Android Keystore. Screenshots of the app are blocked by default.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             }
+            OutlinedButton(onClick={change=true},enabled=online,modifier=Modifier.fillMaxWidth().height(48.dp).testTag("change-password")){Icon(Icons.Filled.Key,null);Spacer(Modifier.width(8.dp));Text("Change my password")}
             Button(onClick={confirmOut=true},colors=ButtonDefaults.buttonColors(containerColor=Brand.Danger),modifier=Modifier.fillMaxWidth().testTag("sign-out")){Icon(Icons.AutoMirrored.Filled.Logout,null);Spacer(Modifier.width(6.dp));Text("Sign out & clear local data")}
         }
     }
+    if(change)PasswordDialog(vm){change=false}
     if(confirmOut)ConfirmDialog("Sign out & clear local data?",
         if(pending.isEmpty()&&elsewhere.isEmpty())"Cached CRM data is removed from this phone. Server records are not affected." else "${pending.size+elsewhere.size} change(s) have not synced yet and will be lost. Sync first if possible.",
         "Sign out",true,{vm.signOut()},{confirmOut=false})
+}
+
+@Composable
+private fun PasswordDialog(vm:CrmViewModel,close:()->Unit){
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    var old by remember{mutableStateOf("")};var first by remember{mutableStateOf("")};var again by remember{mutableStateOf("")}
+    val problem=if(first.isEmpty())null else Rules.newPassword(first,again)
+    @Composable fun secret(value:String,label:String,tag:String,help:String?=null,set:(String)->Unit)=OutlinedTextField(value,set,label={Text(label)},singleLine=true,modifier=Modifier.fillMaxWidth().testTag(tag),supportingText=help?.let{{Text(it)}},
+        visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Password))
+    AlertDialog(onDismissRequest=close,title={Text("Change my password")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+        secret(old,"Current password","password-old"){old=it};secret(first,"New password","password-new"){first=it};secret(again,"Repeat new password","password-again",problem?:"At least ${Rules.PASSWORD_MIN} characters"){again=it}
+    }},confirmButton={Button(enabled=!busy&&old.isNotEmpty()&&first.isNotEmpty()&&again.isNotEmpty()&&problem==null,onClick={vm.changePassword(old,first,close)},modifier=Modifier.testTag("password-save")){Text("Change")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 
 @Composable
