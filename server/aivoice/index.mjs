@@ -1,4 +1,4 @@
-// AI Voice service: every signed-in request for agents, campaigns, calls, providers and billing.
+// AI Voice service: every signed-in request for agents, campaigns, calls, providers and costs.
 //
 // Access rules applied to each action, in this order:
 //   1. the module is switched on and the role has the permission named in `actions`
@@ -8,13 +8,12 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { check, phone as normal } from "../meta.mjs";
-import { MAX } from "../agent.mjs";
 import { AGENT_FIELDS, AGENT_TEMPLATES, AGENT_TOOLS, AI_KINDS, LANGUAGES, LINES, MAIN_WORKSPACE, PERSONAS, activeStatuses, defaultAgentConfig, defaultWorkspaceSettings, kavyaAgent, workspaceOf } from "../../app/voice-config.mjs";
 import { adapters, catalogue, splitSettings } from "./telephony.mjs";
 import { aiAdapters, aiCatalogue } from "./ai.mjs";
 import * as engine from "./engine.mjs";
 import * as kb from "./knowledge.mjs";
-import { addToCampaign, aiFor, aiProvider, candidates, cancelWaiting, complete, connection, context, enqueue, factsOf, enrolNewLeads, leadPhone, personBlock, readyProvider, runQueue, saveRecording, speechFor, spending, suppress, windowFor, workspaceBlocks } from "./calls.mjs";
+import { addToCampaign, aiFor, aiProvider, candidates, cancelWaiting, complete, connection, context, enqueue, factsOf, leadPhone, personBlock, readyProvider, runQueue, saveRecording, speechFor, spending, suppress, windowFor, workspaceBlocks } from "./calls.mjs";
 import { route } from "./hooks.mjs";
 import { DEFAULT_ZONE, LEGAL_HOURS, nextOpen, period, startOfLocalDay, validZone } from "./time.mjs";
 import { digest, token, uid } from "./store.mjs";
@@ -27,11 +26,9 @@ import { engineStatus, sessionHandlers, stopTalks, talking, usageOf } from "./se
 import { chooser, finder } from "./tools.mjs";
 import { embedQuery, embedder, index } from "./vectors.mjs";
 import { RATES, aiBlock, aiSpent, recordOne } from "./usage.mjs";
-export { enrolNewLeads };
 import { consentArrived, ruleFor } from "./auto.mjs";
 import { AUTO_TRIGGERS } from "../../app/voice-config.mjs";
 import { ASSIGN_MODES } from "../../app/lead-lifecycle.mjs";
-import { createBusiness } from "../businesses.mjs";
 import { isBusinessAdmin } from "../../app/config-studio.mjs";
 
 const text = (max, min = 0) => z.string().trim().min(min).max(max);
@@ -96,10 +93,9 @@ const settingsSchema = z.object({
 }).partial();
 const autoRule = z.object({ enabled: z.boolean(), agent: optionalId, mode: z.enum(["simulation", "live"]), delayMinutes: z.number().int().min(0).max(1440), retries: z.number().int().min(0).max(5), gapMinutes: z.number().int().min(5).max(10080), dailyLimit: z.number().int().min(1).max(5000), everyTask: z.boolean().optional(), leadMinutes: z.number().int().min(30).max(10080).optional() });
 const autoSchema = z.object({ enabled: z.boolean(), restHours: z.number().int().min(0).max(720), triggers: z.object(Object.fromEntries(Object.keys(AUTO_TRIGGERS).map((k) => [k, k === "campaign" ? z.object({ enabled: z.boolean() }) : autoRule]))) });
-/** Commercial limits: only the Super Admin sets these for a business. */
+/** Limits: only the Super Admin sets these for a business. */
 const limitSchema = z.object({
   limits: z.object({ agents: z.number().int().min(1).max(500), dailyCalls: z.number().int().min(1).max(20000), concurrentCalls: z.number().int().min(1).max(100), monthlySpendMinor: rupees, aiDailyMinor: rupees.default(0), aiMonthlyMinor: rupees.default(0) }),
-  billing: z.object({ plan: text(60, 1), license: z.enum(["internal", "subscription", "one-time"]), monthlyMinor: rupees, includedMinutes: z.number().int().min(0).max(10000000), overageMinor: rupees }),
   allowedTypes: z.array(z.string().max(40)).max(30).nullable(),
 }).partial();
 
@@ -118,11 +114,11 @@ const actions = {
   numbers: "settings", number_save: "settings", number_delete: "settings", inbound_test: "settings",
   integrations: "settings", provider_save: "settings", provider_test: "settings", provider_approve: "settings", provider_enable: "settings", provider_disable: "settings", campaigns_stop: "campaigns", source_save: "settings",
   workspace_get: "settings", workspace_settings: "settings", language_check: "settings", live_approve: "settings", live_stop: "settings", auto_get: "settings", auto_save: "settings", auto_cancel: "settings", auto_pause: "settings", auto_limits: "settings", queue_retry: "campaigns", ai_switch: "settings", audit: "settings",
-  ai_usage: "billing", billing: "billing", invoice_save: "billingManage", payment_add: "billingManage",
-  workspaces: "settings", workspace_create: "settings", workspace_limits: "settings", workspace_status: "settings", provider_policy: "settings", import_priority_voice: "settings",
+  ai_usage: "billing", billing: "billing",
+  workspaces: "settings", workspace_limits: "settings", provider_policy: "settings",
 };
-const superOnly = new Set(["workspace_create", "workspace_limits", "workspace_status", "provider_policy", "service_get", "service_do", "auto_limits"]);
-const approvers = new Set(["provider_approve", "live_approve", "testcall_phone", "import_priority_voice"]);
+const superOnly = new Set(["workspace_limits", "provider_policy", "service_get", "service_do", "auto_limits"]);
+const approvers = new Set(["provider_approve", "live_approve", "testcall_phone"]);
 
 export async function aivoice({ x, env, user, gate, email, now, studioConfig, role }) {
   const permission = Object.hasOwn(actions, x.action) && actions[x.action];
@@ -1374,44 +1370,12 @@ const handlers = {
   /* --------------------------------------------------------------- billing */
   async billing(c) {
     const { s, ws, w, now } = c, months = await s.all("SELECT period,mode,sum(seconds) AS s_n,count(*) AS c_n,sum(ceil(seconds/60.0)) AS m_n,sum(cost_minor) AS t_minor FROM voice_usage WHERE workspace_id=? GROUP BY period,mode ORDER BY period DESC LIMIT 48", ws);
-    const plan = w.settings.billing, current = months.find((m) => m.period === period(now) && m.mode === "live");
-    const minutes = Number(current?.m_n || 0), over = Math.max(0, minutes - plan.includedMinutes);
+    const current = months.find((m) => m.period === period(now) && m.mode === "live");
     return {
-      plan, limits: w.settings.limits, period: period(now),
+      limits: w.settings.limits, period: period(now),
       months: months.map((m) => ({ period: m.period, mode: m.mode, calls: m.c_n, minutes: Number(m.m_n), costMinor: m.t_minor })),
-      current: { minutes, overage: over, chargeMinor: (plan.license === "subscription" ? plan.monthlyMinor : 0) + over * plan.overageMinor, costMinor: (await spending(s, ws, now)).month },
-      invoices: (await s.all("SELECT * FROM voice_billing WHERE workspace_id=? ORDER BY created_at DESC LIMIT 200", ws)).map((b) => ({ id: b.id, number: b.number, description: b.description, amountMinor: b.amount_minor, paidMinor: b.paid_minor, status: b.status, period: b.period, dueAt: b.due_at, payments: b.payments, rev: b.rev, createdAt: b.created_at })),
-      canEdit: c.gate.voice("billingManage"),
+      current: { minutes: Number(current?.m_n || 0), costMinor: (await spending(s, ws, now)).month },
     };
-  },
-  async invoice_save(c) {
-    const { s, ws, now } = c;
-    const d = z.object({ id: id.optional(), rev: z.number().int().optional(), number: text(40, 1), description: text(300, 1), amountMinor: rupees, period: z.string().regex(/^(\d{4}-\d{2})?$/).default(""), dueAt: at.nullable().default(null), status: z.enum(["draft", "issued", "void"]) }).parse(c.x.data);
-    check(!(await s.one("SELECT id FROM voice_billing WHERE workspace_id=? AND number=? AND id<>?", ws, d.number, d.id || "")), "This invoice number is already used.");
-    if (!d.id) {
-      check(d.status !== "void", "Save the invoice first.");
-      await s.insert("voice_billing", { id: uid("vb"), workspace_id: ws, number: d.number, description: d.description, amount_minor: d.amountMinor, status: d.status, period: d.period, due_at: d.dueAt, created_by: c.email, created_at: now, updated_at: now });
-    } else {
-      const old = await mine(c, "voice_billing", d.id, "Invoice");
-      check(["draft", "issued"].includes(old.status), "This invoice is closed.");
-      check(old.status === "draft" || (old.number === d.number && old.amount_minor === d.amountMinor && old.description === d.description), "An issued invoice cannot be changed. Void it and create a new one.");
-      check(old.status !== "issued" || d.status !== "draft", "An issued invoice cannot go back to draft.");
-      check(d.status !== "void" || old.paid_minor === 0, "This invoice has payments.");
-      changed(await s.run("UPDATE voice_billing SET number=?,description=?,amount_minor=?,period=?,due_at=?,status=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", d.number, d.description, d.amountMinor, d.period, d.dueAt, d.status, now, d.id, d.rev ?? -1));
-    }
-    await c.audit("Saved invoice", d.number, { status: d.status });
-    return { ok: true };
-  },
-  async payment_add(c) {
-    const { s, now } = c, b = await mine(c, "voice_billing", c.x.id, "Invoice");
-    const d = z.object({ amountMinor: rupees.min(1), method: z.enum(["Bank transfer", "UPI", "Cash", "Cheque", "Other"]), reference: text(100).default(""), nonce: id }).parse(c.x.data);
-    check(b.status === "issued", "Issue the invoice before recording a payment.");
-    if (b.payments.some((p) => p.nonce === d.nonce)) return { ok: true };
-    check(b.paid_minor + d.amountMinor <= b.amount_minor, "The payment is more than the amount due.");
-    const paid = b.paid_minor + d.amountMinor;
-    changed(await s.run("UPDATE voice_billing SET paid_minor=?,payments=?,status=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", paid, JSON.stringify([...b.payments, { ...d, at: now, by: c.email }]), paid === b.amount_minor ? "paid" : "issued", now, b.id, c.x.rev ?? -1));
-    await c.audit("Recorded payment", b.number, { amountMinor: d.amountMinor, method: d.method });
-    return { ok: true };
   },
 
   /* ----------------------------------------------------------- Super Admin */
@@ -1422,38 +1386,16 @@ const handlers = {
     const list = [];
     for (const r of rows) {
       const w = await c.ctx.workspace(r.id);
-      list.push({ id: r.id, name: r.name, status: r.status, rev: r.rev, agents: r.agents_n, calls: r.calls_n, members: members.filter((m) => workspaceOf(m) === r.id).length, enabled: w.settings.enabled, live: w.settings.live.enabled, limits: w.settings.limits, billing: w.settings.billing, allowedTypes: w.settings.allowedTypes });
+      list.push({ id: r.id, name: r.name, status: r.status, rev: r.rev, agents: r.agents_n, calls: r.calls_n, members: members.filter((m) => workspaceOf(m) === r.id).length, enabled: w.settings.enabled, live: w.settings.live.enabled, limits: w.settings.limits, allowedTypes: w.settings.allowedTypes });
     }
     return { workspaces: list, policies: Object.fromEntries((await c.s.all("SELECT type,enabled FROM voice_provider_policies")).map((r) => [r.type, r.enabled])), types: [...catalogue().filter((t) => t.type !== "simulation").map((t) => ({ key: t.type, label: t.label })), ...aiCatalogue().map((t) => ({ key: t.kind + ":" + t.type, label: t.label + " (" + AI_KINDS[t.kind].toLowerCase() + ")" }))] };
-  },
-  async workspace_create(c) {
-    const name = text(80, 2).parse(c.x.name), stmt = (q, ...a) => c.env.DB.prepare(q).bind(...a);
-    const key = await createBusiness({ stmt, one: (q, ...a) => stmt(q, ...a).first(), all: async (q, ...a) => (await stmt(q, ...a).all()).results, find: c.crm.find, transaction: c.env.TRANSACTION, email: c.email, now: c.now }, { name, services: c.x.services || ["General enquiry"] });
-    if (c.x.template) {
-      const source = await c.ctx.agent(id.parse(c.x.template), MAIN_WORKSPACE);
-      check(source, "Template agent not found.");
-      // Only the agent's design is copied. Knowledge, numbers, credentials and people stay behind.
-      const config = { ...source.config, business: { name, about: "", services: "", pricing: "" }, transfer: { to: "", phone: "", note: "" } };
-      await handlers.agent_save({ ...c, ws: key, w: await c.ctx.workspace(key), audit: (a, t, d) => c.s.audit(key, c.email, a, t, d, c.now), x: { data: { name: source.name, purpose: source.purpose, config } } });
-    }
-    return { id: key };
   },
   async workspace_limits(c) {
     const d = limitSchema.parse(c.x.data);
     await saveSettings(c, { ...c.w.settings, ...d }, c.x.rev);
-    await c.audit("Changed plan and limits", c.ws, { sections: Object.keys(d) });
+    await c.audit("Changed limits", c.ws, { sections: Object.keys(d) });
     if (Array.isArray(d.allowedTypes))
       for (const p of await c.s.all("SELECT * FROM voice_providers WHERE workspace_id=? AND kind='telephony' AND enabled", c.ws)) if (!d.allowedTypes.includes(p.type)) await stopProvider(c.ctx, p, { by: c.email, now: c.now, keepEnabled: true });
-    return { ok: true };
-  },
-  async workspace_status(c) {
-    check(c.ws !== MAIN_WORKSPACE, "The main workspace cannot be suspended. Switch the module off instead.");
-    const status = z.enum(["active", "suspended"]).parse(c.x.status);
-    await c.s.tx(async () => {
-      await c.s.run("UPDATE voice_workspaces SET status=?,rev=rev+1,updated_at=? WHERE id=?", status, c.now, c.ws);
-      if (status === "suspended") await c.s.run("UPDATE voice_call_queue SET state='suspended',reason='Workspace suspended',lease_token=NULL,updated_at=? WHERE workspace_id=? AND state IN ('queued','leased')", c.now, c.ws);
-      await c.audit(status === "active" ? "Reactivated workspace" : "Suspended workspace", c.ws);
-    });
     return { ok: true };
   },
   async provider_policy(c) {
@@ -1465,52 +1407,6 @@ const handlers = {
     // Connections keep their settings, so allowing the type again restores the previous state.
     if (!enabled) for (const p of await c.s.all("SELECT * FROM voice_providers WHERE kind='telephony' AND type=? AND enabled", key)) suspended += (await stopProvider(c.ctx, p, { by: c.email, now: c.now, keepEnabled: true })).suspended;
     return { ok: true, suspended };
-  },
-  /** Imports the workspace backup file exported by the standalone Priority Voice app. */
-  async import_priority_voice(c) {
-    const { s, crm, ws, now, email, studioConfig } = c;
-    const p = z.object({ name: z.string().max(100), agents: z.array(z.object({ name: z.string().min(1).max(100), faq: z.string().max(2000), question: z.string().max(1000), language: z.string(), transfer: z.boolean(), open: z.record(z.string(), z.string().max(2000)) })).max(100), contacts: z.array(z.object({ name: z.string().min(1).max(100), phone: z.string().regex(/^\+[1-9]\d{7,14}$/), language: z.string(), stage: z.string(), notes: z.string().max(2000), consent: z.boolean(), consentNote: z.string().max(500), recordConsent: z.boolean(), recordNote: z.string().max(500) })).max(2000).default([]), bills: z.array(z.object({ description: z.string().max(150), amount: z.number().min(0).max(10000000), status: z.string(), date: z.string().max(40) })).max(500).default([]) }).safeParse(c.x.backup);
-    check(p.success, "This is not a Priority Voice workspace backup.");
-    const done = { agents: 0, leads: 0, existing: 0, invoices: 0 }, stages = studioConfig.pipelines[0].stages.map((v) => v.name);
-    return s.tx(async () => {
-      for (const a of p.data.agents) {
-        if (await s.one("SELECT id FROM voice_agents WHERE workspace_id=? AND lower(name)=lower(?) AND status<>'archived'", ws, a.name.slice(0, 60))) continue;
-        const config = defaultAgentConfig(p.data.name || c.w.name);
-        config.business.about = a.faq;
-        config.opening = Object.fromEntries(LANGUAGES.filter((l) => a.open[l]).map((l) => [l, a.open[l].slice(0, 500)]));
-        config.languages = LANGUAGES.includes(a.language) ? [a.language] : ["Kannada", "English", "Hindi"];
-        config.defaultLanguage = config.languages[0];
-        config.questions[0].text = a.question.slice(0, 300);
-        config.tools = config.tools.filter((t) => t !== "transfer_human" || a.transfer);
-        await handlers.agent_save({ ...c, x: { data: { name: a.name.slice(0, 60), purpose: "Imported from Priority Voice", config } } });
-        done.agents++;
-      }
-      for (const v of p.data.contacts) {
-        const phone = normal(v.phone);
-        let lead = await crm.byPhone(ws, phone);
-        if (lead) done.existing++;
-        else {
-          const blocked = v.stage === "Do not contact";
-          lead = { id: uid("l"), kind: "lead", name: v.name, phone: v.phone, normalized: phone, company: "", email: "", city: "", service: "General enquiry", channel: "Other", stage: stages.includes(v.stage) ? v.stage : stages[0], value: 0, owner: "me", permission: blocked ? "Opted out" : "Unknown", archived: false, tags: "Priority Voice", created: now, stageHistory: [], ...(LANGUAGES.includes(v.language) ? { language: v.language } : {}), ...tag(c) };
-          await crm.insert(lead, now);
-          if (v.notes.trim()) await crm.insert({ id: uid("note"), kind: "note", lead: lead.id, body: v.notes, author: c.user.userId, authorName: "Priority Voice import", created: now, ...tag(c) }, now);
-          if (blocked) await suppress(c.ctx, { workspace: ws, phone, lead, reason: "Marked Do not contact in Priority Voice", source: "Import", by: email, now });
-          done.leads++;
-          if (!blocked)
-            for (const [kind, ok, note] of [["call", v.consent, v.consentNote], ["recording", v.recordConsent, v.recordNote]])
-              if (ok && note.trim()) await s.insert("voice_consents", { id: uid("vn"), workspace_id: ws, lead_id: lead.id, phone, kind, status: "granted", source: "Priority Voice import", evidence: note, recorded_by: email, recorded_at: now });
-        }
-      }
-      for (const [n, b] of p.data.bills.entries()) {
-        const amount = Math.round(b.amount * 100), status = { Issued: "issued", Paid: "paid", Void: "void" }[b.status] || "draft";
-        const number = "PV-" + digest(b.date + b.description + b.amount + n).slice(0, 8);
-        if (await s.one("SELECT id FROM voice_billing WHERE workspace_id=? AND number=?", ws, number)) continue;
-        await s.insert("voice_billing", { id: uid("vb"), workspace_id: ws, number, description: b.description || "Imported invoice", amount_minor: amount, paid_minor: status === "paid" ? amount : 0, status, created_by: email, created_at: now, updated_at: now });
-        done.invoices++;
-      }
-      await c.audit("Imported Priority Voice backup", ws, done);
-      return done;
-    });
   },
 };
 const liveKeys = () => [...Object.keys(adapters).filter((t) => t !== "simulation"), ...Object.entries(aiAdapters).flatMap(([k, v]) => Object.keys(v).map((t) => k + ":" + t))];
@@ -1588,7 +1484,7 @@ async function voiceState(c) {
   };
 }
 /** Stops using a provider at once, following its settings for waiting and active calls. History stays. */
-export async function stopProvider(ctx, p, { by, now, revoke = false, keepEnabled = false }) {
+async function stopProvider(ctx, p, { by, now, revoke = false, keepEnabled = false }) {
   const { s } = ctx, w = await ctx.workspace(p.workspace_id);
   if (!keepEnabled) await s.run("UPDATE voice_providers SET enabled=false,rev=rev+1,updated_at=? WHERE id=?", now, p.id);
   let suspended = 0, ended = 0;
@@ -1608,5 +1504,4 @@ export async function stopProvider(ctx, p, { by, now, revoke = false, keepEnable
   await s.audit(p.workspace_id, by, "Disabled provider", p.name, { suspended, ended, credentialsRemoved: revoke }, now);
   return { suspended, ended };
 }
-export const uploadLimit = MAX;
 

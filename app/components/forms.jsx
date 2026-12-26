@@ -5,39 +5,8 @@ import { LeadStatus } from "./lead-desk";
 import { LeadCalls } from "./recordings";
 import { isBusinessAdmin } from "../config-studio.mjs";
 import { useState } from "react";
-import {
-  Archive,
-  Edit3,
-  MessageCircle,
-  Phone,
-  Plus,
-  Users,
-  CalendarDays,
-  Clock3,
-  NotebookPen,
-  LockKeyhole,
-  RefreshCw,
-  Copy,
-  Send,
-  Trash2,
-  Download,
-  Info,
-} from "lucide-react";
-import {
-  day,
-  uid,
-  date,
-  time,
-  dateTime,
-  parseDate,
-  readCSV,
-  newLead,
-  fresh,
-  digits,
-  channels,
-  money,
-  fmt,
-} from "../crm-utils.mjs";
+import { Archive, Edit3, MessageCircle, Phone, CalendarDays, NotebookPen, RefreshCw, Send, Trash2, Download } from "lucide-react";
+import { day, uid, date, time, dateTime, parseDate, readCSV, newLead, fresh, digits, channels, money } from "../crm-utils.mjs";
 import {
   Brand,
   Avatar,

@@ -1,19 +1,5 @@
 import { useState } from "react";
-import {
-  UsersRound,
-  BriefcaseBusiness,
-  Target,
-  IndianRupee,
-  TrendingUp,
-  TrendingDown,
-  CalendarCheck2,
-  Check,
-  Plus,
-  Clock3,
-  CircleCheck,
-  Phone,
-  Download,
-} from "lucide-react";
+import { UsersRound, BriefcaseBusiness, Target, IndianRupee, TrendingUp, TrendingDown, CalendarCheck2, Check, Plus, Download } from "lucide-react";
 import {
   day,
   startOfDay,

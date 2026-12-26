@@ -1,6 +1,6 @@
 # Voice engine
 
-Short map. Details: [architecture](../PRIORITY-VOICE-ARCHITECTURE.md), [choice of framework](../VOICE-ENGINE-ADR.md), [phone providers](../VOICE-TELEPHONY-GUIDE.md), [development](../VOICE-ENGINE-DEVELOPMENT.md). The engine was kept, not rebuilt.
+Short map. Details: architecture, [choice of framework](../VOICE-ENGINE-ADR.md), [phone providers](../VOICE-TELEPHONY-GUIDE.md), [development](../VOICE-ENGINE-DEVELOPMENT.md). The engine was kept, not rebuilt.
 
 ```mermaid
 flowchart LR

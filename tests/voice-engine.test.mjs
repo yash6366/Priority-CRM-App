@@ -350,7 +350,7 @@ test("agents: template, switching off, and other workspaces stay out", async (t)
   assert.equal(kavya.status, "draft");
   ok(await s.owner.voice("agent_active", { id: s.agent, active: false, rev: kavya.rev }));
   assert.equal(ok(await s.owner.voice("agents")).agents.find((a) => a.id === s.agent).active, false);
-  const ws = ok(await s.owner.voice("workspace_create", { name: "Client B" })).id;
+  const ws = ok(await s.owner.crm({ op: "businesses", action: "create", data: { name: "Client B", services: ["General enquiry"] } })).id;
   refused(await s.owner.voice("session_start", { workspace: ws, data: { agent: s.agent, language: "English" } }), /agent/);
   const a = ok(await s.begin());
   refused(await s.owner.voice("session_get", { workspace: ws, id: a.id }), /not found/);

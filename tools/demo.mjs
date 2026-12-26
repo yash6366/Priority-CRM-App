@@ -35,7 +35,7 @@ const storage = await openStorage({ poolOverride: pool });
 const files = new Map();
 storage.BUCKET = { put: async (k, v) => files.set(k, Buffer.from(v)), get: async (k) => (files.has(k) ? { body: files.get(k) } : null), delete: async (k) => files.delete(k) };
 storage.CHANNEL_KEY = again ? readFileSync(join(folder, "key"), "utf8") : randomBytes(32).toString("base64");
-const auth = accounts(storage, { business: "Demo Interiors", workflows: [] });
+const auth = accounts(storage);
 const server = webServer({ storage, auth, origin, dedicated: true, voiceEngine });
 await new Promise((ok) => server.listen(port, "127.0.0.1", ok));
 // Automatic simulated calls run by themselves, as on the real server. Outside services are off, so nothing is dialled.

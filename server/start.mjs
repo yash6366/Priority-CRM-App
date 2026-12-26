@@ -1,23 +1,15 @@
 import { localConfig } from "./local-ai.mjs";
-import { fileURLToPath } from "node:url";
-import { join } from "node:path";
-import { starterSettings } from "../app/client-setup.mjs";
-import { readFileSync } from "node:fs";
 import { openStorage } from "./storage.mjs";
 import { accounts } from "./accounts.mjs";
 import { webServer } from "./http.mjs";
 import { engineConfig } from "./aivoice/net.mjs";
 import { backup, backupVersion, restore } from "./backup.mjs";
 process.umask(0o077);
-const base = fileURLToPath(new URL("../", import.meta.url));
 const cmd = process.argv[2] || "start";
-const settings = starterSettings(
-  JSON.parse(readFileSync(join(base, "client.json"), "utf8")),
-);
 // A backup leaves the tables alone, so it can be made before an update. A restore first builds the tables of the version
 // that made the file; the next normal start then updates them.
 const storage = await openStorage({ upgrade: cmd === "backup" ? false : cmd === "restore" && process.argv[3] ? await backupVersion(process.argv[3], process.env.BACKUP_PASSWORD || "").catch((e) => { console.error(e.message); process.exit(1); }) : true }),
-  auth = accounts(storage, settings);
+  auth = accounts(storage);
 if (cmd === "recover") {
   const { password } = await auth.recover();
   console.log("Temporary password of the Super Admin: " + password + "\nSet your own within 24 hours after signing in, or the account locks.");

@@ -63,7 +63,7 @@ function latin(w, inside = false) {
   return [...s].map((c, i) => (/[aeiou]/.test(c) ? (i || inside ? "" : "a") : c === "y" ? (i || inside ? "" : "y") : similar(c))).join("");
 }
 const once = (s) => s.replace(/(.)\1+/g, "$1");
-export const sound = (w) => once(/[\u0900-\u0d7f]/.test(w) ? indic(w) : latin(w));
+const sound = (w) => once(/[\u0900-\u0d7f]/.test(w) ? indic(w) : latin(w));
 
 /** The first vowel after the first consonant. Two consonants alone say little: "media" and ಮಾಡಿ ("do") share both. */
 function vowel(w) {

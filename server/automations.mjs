@@ -4,7 +4,7 @@ import { businessConfig } from "./businesses.mjs";
 import { MAIN_WORKSPACE, workspaceOf } from "../app/voice-config.mjs";
 
 /** The person a rule names: "me" for the owner, or a member of the business found by id or sign-in e-mail. null when nobody matches. */
-export async function rulePerson(target, { find, stmt }, business = MAIN_WORKSPACE) {
+async function rulePerson(target, { find, stmt }, business = MAIN_WORKSPACE) {
   if (target === "me") return { id: "me" };
   if (target.includes("@")) {
     const mail = target.toLowerCase();

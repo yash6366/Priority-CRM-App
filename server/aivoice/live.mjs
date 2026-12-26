@@ -15,7 +15,7 @@ import { meaning } from "./confirm.mjs";
 import { vocabularyFor } from "../../app/voice-vocabulary.mjs";
 import * as engine from "./engine.mjs";
 
-export function prompt(agent, talk) {
+function prompt(agent, talk) {
   const c = agent.config, list = (name, items) => (items.length ? name + ":\n" + items.map((x) => "- " + x).join("\n") : "");
   const speech = c.speech || {};
   return [

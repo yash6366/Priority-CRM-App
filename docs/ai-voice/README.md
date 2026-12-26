@@ -4,7 +4,6 @@ AI Voice is one optional module of Priority CRM. It has no login, database or ap
 
 | Read this | For |
 |---|---|
-| [Feature acceptance matrix](../VOICE-FEATURE-ACCEPTANCE-MATRIX.md) | **Start here.** What works, what is untested, what blocks real calls |
 | [Playground guide](../VOICE-PLAYGROUND-GUIDE.md) | Talking to an agent with your microphone |
 | [Agent Builder guide](../AGENT-BUILDER-GUIDE.md) | Kavya, languages, documents, publishing |
 | [Automatic calling](../VOICE-AUTOMATIC-CALLING.md) | Calls that start by themselves, the rules and the stop |
@@ -13,10 +12,9 @@ AI Voice is one optional module of Priority CRM. It has no login, database or ap
 | [Roles](ROLES.md), [what an agent may do](../CRM-TOOL-AUTHORIZATION.md) | Permissions |
 | [Security and privacy](../VOICE-SECURITY-AND-PRIVACY.md), [compliance checklist](../VOICE-COMPLIANCE-CHECKLIST.md) | Before real customers |
 | [Deployment guide](../VOICE-DEPLOYMENT-GUIDE.md), [release checklist](../VOICE-RELEASE-CHECKLIST.md) | Installing and releasing |
-| [Architecture](../PRIORITY-VOICE-ARCHITECTURE.md), [engine development](../VOICE-ENGINE-DEVELOPMENT.md), [provider contracts](../VOICE-PROVIDER-CONTRACTS.md), [API](API.md) | Developers |
+| [Voice engine](../architecture/VOICE-ENGINE.md), [engine development](../VOICE-ENGINE-DEVELOPMENT.md), [provider contracts](../VOICE-PROVIDER-CONTRACTS.md), [API](API.md) | Developers |
 | [Performance report](../VOICE-PERFORMANCE-REPORT.md) | Measurements and their limits |
-| [Evaluation](../VOICE-OPEN-SOURCE-EVALUATION.md), [proof of concept](../VOICE-POC-REPORT.md), [decision](../VOICE-ENGINE-ADR.md), [assessment](../VOICE-INTEGRATION-ASSESSMENT.md) | Why it is built this way |
-| [Integration plan](INTEGRATION-PLAN.md) | Original decisions, kept as history |
+| [Evaluation](../VOICE-OPEN-SOURCE-EVALUATION.md), [decision](../VOICE-ENGINE-ADR.md) | Why it is built this way |
 
 Quick look, with fictional data that disappears when you stop it:
 

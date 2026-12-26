@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 
 const LEASE = 120000;
 /** Work that can take minutes. It has its own turn, so that calls and reminders never wait for it. */
-export const SLOW = ["call_recording"];
+const SLOW = ["call_recording"];
 const PER_BUSINESS = 5; // Of one round, so that one busy business cannot hold up the others.
 const handlers = new Map();
 export const handleJob = (kind, fn) => handlers.set(kind, fn);

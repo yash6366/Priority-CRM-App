@@ -21,7 +21,7 @@ export function ruleFor(w, key) {
  * An event happened. Queues at most one call for it. A person who may not be called gets no call; the
  * reason is kept so the owner can see it. `final` events cannot become callable later.
  */
-export async function trigger(ctx, key, lead, { ref, at = Date.now(), by = "automation", final = false, sourceRef = "" }) {
+async function trigger(ctx, key, lead, { ref, at = Date.now(), by = "automation", final = false, sourceRef = "" }) {
   const w = await ctx.workspace(workspaceOf(lead)), rule = w && ruleFor(w, key);
   if (!rule?.agent) return null;
   const agent = await ctx.agent(rule.agent, w.id), now = Date.now(), id = key + ":" + ref;

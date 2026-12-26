@@ -1,23 +1,5 @@
 import { useState } from "react";
-import {
-  Palette,
-  Boxes,
-  ListPlus,
-  GitBranch,
-  Shield,
-  LayoutGrid,
-  Zap,
-  Bell,
-  Plug,
-  Database,
-  Sparkles,
-  Download,
-  Upload,
-  Plus,
-  Trash2,
-  Check,
-  RefreshCw,
-} from "lucide-react";
+import { Palette, Boxes, ListPlus, GitBranch, Shield, LayoutGrid, Zap, Bell, Database, Sparkles, Download, Upload, Plus, Trash2, Check, RefreshCw } from "lucide-react";
 import { useCRM, Field, Select } from "./ui";
 import {
   STUDIO_CONFIG_ID,

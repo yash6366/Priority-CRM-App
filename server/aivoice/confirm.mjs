@@ -23,7 +23,7 @@ const maybeStop = /ಯಾಕೆ[^.?!]{0,25}(ಕರೆ|ಕಾಲ್|call|ಫೋ�
 export const notNow = /(^|\s)(ಈಗ|ಇವಾಗ|ಇವತ್ತು|ಸದ್ಯ)(\s|$)|\b(now|today|right now|at the moment)\b|(अभी|आज)(\s|$)/i;
 
 /** Digits in groups, so that they are read slowly: 98450 12345. */
-export const spokenPhone = (n) => n.slice(0, 5) + " " + n.slice(5);
+const spokenPhone = (n) => n.slice(0, 5) + " " + n.slice(5);
 const DAYS = {
   English: [["today", "tomorrow", "the day after tomorrow"], ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], ["in the morning", "in the afternoon", "in the evening", "at night"], (d, p, t) => `${d} at ${t} ${p}`],
   Kannada: [["ಇವತ್ತು", "ನಾಳೆ", "ನಾಡಿದ್ದು"], ["ಭಾನುವಾರ", "ಸೋಮವಾರ", "ಮಂಗಳವಾರ", "ಬುಧವಾರ", "ಗುರುವಾರ", "ಶುಕ್ರವಾರ", "ಶನಿವಾರ"], ["ಬೆಳಿಗ್ಗೆ", "ಮಧ್ಯಾಹ್ನ", "ಸಂಜೆ", "ರಾತ್ರಿ"], (d, p, t) => `${d} ${p} ${t} ಗಂಟೆ`],

@@ -13,7 +13,7 @@ import { check, Problem } from "./meta.mjs";
 import { isBusinessAdmin } from "../app/config-studio.mjs";
 const secret = () => randomBytes(32).toString("base64url");
 /** How long a password from an admin works before the account locks. */
-export const TEMPORARY_HOURS = 24;
+const TEMPORARY_HOURS = 24;
 // Without letters and digits that look alike, because people read it out and type it.
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
 const temporary = () => [0, 1, 2].map(() => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join("")).join("-");
@@ -45,10 +45,7 @@ async function verify(row, password) {
   const key = await work(password, row?.salt || "disabled-login");
   check(row && timingSafeEqual(key, Buffer.from(row.hash, "base64")), invalid);
 }
-export function accounts(
-  { db, transaction },
-  starter = { business: "", workflows: [] },
-) {
+export function accounts({ db, transaction }) {
   const one = (sql, ...a) => db.prepare(sql).bind(...a).first();
   const run = (sql, ...a) => db.prepare(sql).bind(...a).run();
   const host = async () => one("SELECT * FROM access WHERE slot='owner'");
@@ -142,8 +139,6 @@ export function accounts(
       return {
         ready: !!(await host()),
         user: a,
-        business: (await host()) ? "" : starter.business,
-        workflowCount: (await host()) ? 0 : starter.workflows.length,
       };
     if (x.action === "logout") {
       await run("DELETE FROM sessions WHERE digest=?", digest(token));
@@ -186,14 +181,6 @@ export function accounts(
           JSON.stringify({ created: now, config: profile }),
           now,
         );
-        for (const [i, config] of starter.workflows.entries()) {
-          await run(
-            "INSERT INTO records(id,kind,data,updated) VALUES(?,'workflow',?,?)",
-            randomUUID(),
-            JSON.stringify({ config, created: now - i }),
-            now,
-          );
-        }
         await audit(mail, "Initialised private workspace");
         return session(id);
       });

@@ -56,8 +56,6 @@ function Root() {
   ) : (
     <Login
       ready={state.ready}
-      business={state.business}
-      count={state.workflowCount}
       done={refresh}
     />
   );

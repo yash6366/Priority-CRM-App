@@ -34,7 +34,7 @@ export const MODULE_CATALOG = [
   { key: "aivoice", label: "AI Voice", order: 10, dependsOn: ["leads"], optional: true },
 ];
 
-export const DASHBOARD_WIDGETS = [
+const DASHBOARD_WIDGETS = [
   { id: "sales_performance", title: "Sales performance" },
   { id: "lead_conversion", title: "Lead conversion" },
   { id: "employee_activity", title: "Employee activity" },
@@ -43,7 +43,7 @@ export const DASHBOARD_WIDGETS = [
   { id: "pipeline_summary", title: "Pipeline summary" },
 ];
 
-export const DEFAULT_PIPELINE_STAGES = [
+const DEFAULT_PIPELINE_STAGES = [
   { id: "new", name: "New", color: "#3755bc", order: 1, requiredFields: [], allowedRoles: [] },
   { id: "contacted", name: "Contacted", color: "#136782", order: 2, requiredFields: [], allowedRoles: [] },
   { id: "qualified", name: "Qualified", color: "#8248ba", order: 3, requiredFields: [], allowedRoles: [] },
@@ -52,7 +52,7 @@ export const DEFAULT_PIPELINE_STAGES = [
   { id: "lost", name: "Lost", color: "#6b7280", order: 6, requiredFields: [], allowedRoles: [] },
 ];
 
-export const STAGE_OUTCOMES = ["open", "won", "lost"];
+const STAGE_OUTCOMES = ["open", "won", "lost"];
 const wonName = /^(closed )?(won|enrolled|booked|completed|handed over|delivered|converted|sold)$/i, lostName = /\blost\b|^(dropped|cancell?ed|rejected|not interested)$/i;
 /** Whether a stage ends in a sale, ends without one, or is still open. Stages saved before this was a setting are read by name. */
 export const stageOutcome = (s) => (STAGE_OUTCOMES.includes(s?.outcome) ? s.outcome : wonName.test(s?.name) ? "won" : lostName.test(s?.name) ? "lost" : s?.id === "won" ? "won" : s?.id === "lost" ? "lost" : "open");
@@ -110,14 +110,14 @@ export const defaultRoleModules = (scopeOrRole = "Sales") => {
 };
 
 /** Roles that manage one whole business: its people, settings and agents. Only the Super Admin can give them. */
-export const ADMIN_ROLES = ["Business Admin", "Business Owner"];
+const ADMIN_ROLES = ["Business Admin", "Business Owner"];
 export const isBusinessAdmin = (role) => ADMIN_ROLES.includes(role);
 export const ACCESS_MODULES = ["leads", "tasks", "calls", "inbox", "workflows"];
 export const ACCESS_ACTIONS = ["create", "read", "edit", "delete", "export"];
 export const CALL_REVIEW_ACTIONS = ["listen", "transcript", "aiReview", "download"];
 const noFlags = (m) => Object.fromEntries([...ACCESS_ACTIONS, ...(m === "calls" ? CALL_REVIEW_ACTIONS : [])].map((a) => [a, false]));
 /** What a role may do when a member has no access rules of their own. Unknown roles get the least. */
-export function roleAccess(role, studioConfig = null) {
+function roleAccess(role, studioConfig = null) {
   const set = role !== "Owner" && Array.isArray(studioConfig?.roles) ? studioConfig.roles.find((r) => r.name === role) : null;
   const base = defaultRoleModules(role === "Owner" || role === "all" ? "" : role);
   return {

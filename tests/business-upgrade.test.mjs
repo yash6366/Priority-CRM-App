@@ -21,7 +21,7 @@ const LIVE = (await readdir("drizzle")).filter((f) => /^00(0\d|1[0-3]).*\.sql$/.
 async function live(t) {
   const pg = new PGlite(), s = await openStorage({ poolOverride: poolFor(pg), upgrade: LIVE });
   t.after(() => pg.close());
-  const auth = accounts(s, { business: "QA business", workflows: [] });
+  const auth = accounts(s);
   // Today's sign-in code needs a column these old tables do not have. It is only lent for making the account.
   await pg.query("ALTER TABLE accounts ADD COLUMN temporary_until bigint");
   await auth.execute({ action: "setup", name: "QA business", owner: "Test owner", email: "owner@example.invalid", services: ["Repairs"], password: "owner-password-123" }, "");
@@ -76,7 +76,7 @@ test("the update keeps every row and relation, gives each its business, and can 
   assert.deepEqual([where["m-main"], where["l-main"], where["t-main"], where["m-second"], where["l-second"], where["n-second"], where["x-gone"]], ["main", "main", "main", "ws_second", "ws_second", "ws_second", "main"]);
   assert.equal(after.channels[0].business_id, "main");
   assert.equal(after.voice_workspaces.find((w) => w.id === "main").name, "Priority Ads Agency");
-  assert.ok((await accounts(s, { business: "x", workflows: [] }).execute({ action: "login", email: "owner@example.invalid", password: "owner-password-123" }, "")).token, "the owner signs in as before");
+  assert.ok((await accounts(s).execute({ action: "login", email: "owner@example.invalid", password: "owner-password-123" }, "")).token, "the owner signs in as before");
   assert.equal((await pg.query("SELECT count(*)::int AS n FROM lead_lifecycle")).rows[0].n, 2, "existing customers appear in the new lead views");
   await assert.rejects(pg.query("UPDATE records SET data=(data::jsonb||'{\"owner\":\"m-second\"}')::text WHERE id='l-main'"), /another business/);
 

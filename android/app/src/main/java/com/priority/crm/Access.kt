@@ -37,7 +37,6 @@ data class Access(
     companion object {
         val MODULES=listOf("leads","tasks","calls","inbox","workflows")
         val ACTIONS=listOf("create","read","edit","delete","export")
-        fun moduleFor(kind:String)=when(kind){"lead","note"->"leads";"task"->"tasks";"call"->"calls";"msg","snippet"->"inbox";"workitem","workflow"->"workflows";else->""}
         /** Servers without the access model (older deployments) are treated as legacy full access. */
         fun from(user:JSONObject?,identity:String):Access {
             val owner=user?.optBoolean("owner")==true

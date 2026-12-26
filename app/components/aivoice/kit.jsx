@@ -103,7 +103,7 @@ export const Tick = ({ checked, set, children, full = true, disabled }) => (
     <span>{children}</span>
   </label>
 );
-export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export function Hours({ value, set, days = true }) {
   return (
     <div className="span vhours">

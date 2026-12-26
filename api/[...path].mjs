@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { starterSettings } from "../app/client-setup.mjs";
 import { accounts } from "../server/accounts.mjs";
 import { openStorage } from "../server/storage.mjs";
 import { webServer } from "../server/http.mjs";
@@ -10,13 +8,10 @@ const servers = new Map();
 async function runtime() {
   if (!runtimePromise) {
     const pending = (async () => {
-      const config = JSON.parse(
-        await readFile(new URL("../client.json", import.meta.url), "utf8"),
-      );
       const storage = await openStorage({
         max: Number(process.env.PG_POOL_MAX || 1),
       });
-      const auth = accounts(storage, starterSettings(config));
+      const auth = accounts(storage);
       return {
         storage,
         auth,

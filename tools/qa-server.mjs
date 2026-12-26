@@ -7,6 +7,7 @@
 //
 //   node tools/qa-server.mjs <qa-dir>     (qa-dir receives the throwaway CA for the QA APK)
 //   A real phone on a USB cable: PRIORITY_QA_HOST=127.0.0.1, its own qa-dir, and "adb reverse tcp:8443 tcp:8443".
+import { presets } from "../app/workflows.mjs";
 import https from "node:https";
 import http from "node:http";
 import { execFileSync } from "node:child_process";
@@ -63,7 +64,7 @@ const query = async (input, params = []) => {
 };
 const storage = await openStorage({ poolOverride: { query, connect: async () => ({ query, release() {} }), end: () => pg.close() } });
 storage.CHANNEL_KEY = randomBytes(32).toString("base64");
-const auth = accounts(storage, { business: "QA Interiors (synthetic)", workflows: [] });
+const auth = accounts(storage);
 // Optional: a voice engine of this computer, to write down practice recordings.
 const voiceEngine = process.env.PRIORITY_QA_ENGINE ? { url: process.env.PRIORITY_QA_ENGINE, token: process.env.PRIORITY_QA_ENGINE_TOKEN } : undefined;
 const app = webServer({ storage, auth, origin, external: false, dedicated: !!voiceEngine, voiceEngine });
@@ -128,7 +129,7 @@ for (const [id, title, due, lead, o] of [["t-1", "Share kitchen quote", now - 2 
 ok(await riya.crm({ op: "save", data: { kind: "note", id: "n-1", lead: "l-anita", body: "Prefers matte finish; budget flexible." } }));
 ok(await riya.crm({ op: "save", data: { kind: "call", id: "c-1", lead: "l-anita", outcome: "Connected", note: "Discussed layout options", minutes: 6, direction: "Outgoing" } }));
 ok(await arjun.crm({ op: "save", data: { kind: "call", id: "c-2", lead: "l-meera", outcome: "Not answered", note: "", minutes: 0, direction: "Outgoing" } }));
-const tpl = JSON.parse(readFileSync(new URL("../workflow-templates/04-repairs-service.json", import.meta.url), "utf8"));
+const tpl = structuredClone(presets.find((p) => p.name === "Repairs & service"));
 ok(await owner.crm({ op: "studio", data: { id: "wf-repairs", kind: "workflow", config: tpl } }));
 console.log("Workflow fields:", tpl.fields.map((f) => f.label + ":" + f.type).join(", "));
 

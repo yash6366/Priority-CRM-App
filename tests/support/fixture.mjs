@@ -19,7 +19,7 @@ export async function backend(t, { external = false, dedicated = false, voiceEng
   const pool = { query, connect: async () => ({ query, release() {} }), end: () => pg.close() };
   const storage = await openStorage({ poolOverride: pool });
   storage.CHANNEL_KEY = randomBytes(32).toString("base64");
-  const auth = accounts(storage, { business: "QA business", workflows: [] });
+  const auth = accounts(storage);
   const origin = "https://crm.test";
   const server = webServer({ storage, auth, origin, external, dedicated, voiceEngine });
   server.listen(0, "127.0.0.1");

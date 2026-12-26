@@ -1,33 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import {
-  Phone,
-  Settings2,
-  PhoneOutgoing,
-  PhoneIncoming,
-  Mic,
-  Square,
-  Upload,
-  LockKeyhole,
-  Sparkles,
-  FileText,
-  PhoneCall,
-  Check,
-  Copy,
-  MessageCircle,
-  Plus,
-  ChevronLeft,
-  CalendarPlus,
-  Headphones,
-  AudioLines,
-  Trash2,
-  ShieldCheck,
-  NotebookPen,
-  ClipboardList,
-  LoaderCircle,
-  Download,
-} from "lucide-react";
+import { Phone, Settings2, PhoneOutgoing, PhoneIncoming, Mic, Square, Upload, LockKeyhole, Sparkles, FileText, PhoneCall, Check, Copy, MessageCircle, ChevronLeft, CalendarPlus, Headphones, AudioLines, LoaderCircle, Download } from "lucide-react";
 import { Modal, Field, Add, Avatar, Page, useCRM, Empty } from "./ui";
-import { uid, date, time, digits } from "../crm-utils.mjs";
+import { uid, date, time } from "../crm-utils.mjs";
 import { inBusiness } from "../open-business.mjs";
 import { normalizeStudioConfig } from "../config-studio.mjs";
 import { fetchRecording, Insights, MAX_FILE, mins, RecordingBadge, RecordingOverview, sendRecording, simOf } from "./recordings";

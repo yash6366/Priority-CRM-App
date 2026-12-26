@@ -11,7 +11,7 @@ export class Rejected extends Error {
   }
 }
 /** The request may have been carried out. It must be checked by a person, never repeated automatically. */
-export class Uncertain extends Error {
+class Uncertain extends Error {
   uncertain = true;
 }
 
@@ -19,7 +19,7 @@ const privateV4 = (ip) => {
   const [a, b] = ip.split(".").map(Number);
   return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && (b === 168 || b === 0)) || (a === 198 && (b === 18 || b === 19));
 };
-export function privateAddress(ip) {
+function privateAddress(ip) {
   if (isIP(ip) === 4) return privateV4(ip);
   const v = ip.toLowerCase();
   const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);

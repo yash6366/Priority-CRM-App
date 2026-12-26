@@ -74,7 +74,7 @@ A Go bridge between SIP trunks and LiveKit rooms. It needs LiveKit server, Redis
 
 Pipecat is the strongest candidate: it is the only one that adds a real-time conversation engine without a second platform, media server or user system. Dograh is itself built on Pipecat, which supports the choice while making Dograh redundant here. LiveKit Agents remains the alternative.
 
-The practical result is in [VOICE-POC-REPORT.md](VOICE-POC-REPORT.md) and the decision in [VOICE-ENGINE-ADR.md](VOICE-ENGINE-ADR.md).
+The decision is in [VOICE-ENGINE-ADR.md](VOICE-ENGINE-ADR.md).
 
 ## Not established by this evaluation
 

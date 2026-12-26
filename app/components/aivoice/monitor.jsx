@@ -123,7 +123,7 @@ export function CallHistory() {
     </div>
   );
 }
-export function PlaceCall({ close, done, lead }) {
+function PlaceCall({ close, done, lead }) {
   const { leads } = useCRM(), { options, allowed } = useVoice(), run = useDo(), agents = options.agents.filter((a) => a.status === "published");
   const [f, set] = useState({ lead: lead || "", agent: agents[0]?.id || "", mode: "simulation" }), [sure, setSure] = useState(false), [nonce] = useState(() => crypto.randomUUID()), [consenting, setConsenting] = useState(false);
   const info = useLoad("consents", { lead: f.lead }, { skip: !f.lead || !allowed("consent") });

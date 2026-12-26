@@ -18,7 +18,7 @@ async function answer(r) {
   return o;
 }
 const post = (path, body, raw) => fetch("/api/voice" + path, { method: "POST", cache: "no-store", body, headers: { "X-Priority": "1", "Content-Type": raw ? "application/octet-stream" : "application/json", ...(raw ? { "X-Confirmed": "yes" } : {}) } });
-export const voiceApi = (input) => post("", JSON.stringify(inBusiness(input))).then(answer);
+const voiceApi = (input) => post("", JSON.stringify(inBusiness(input))).then(answer);
 
 /** Sends a recording the employee confirmed. A large one goes in parts, so that a break costs one part and not all. */
 export async function sendRecording(call, version, file, progress = () => {}) {

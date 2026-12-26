@@ -16,8 +16,7 @@ These are the defaults. The Super Admin changes them in **CRM Studio → Configu
 | Listen to recordings | Yes | Yes | Yes | Yes | — | — | — | — |
 | Upload, download and delete recordings | Yes | Yes | Yes | — | — | — | — | — |
 | View and export analytics | Yes | Yes | Yes | Yes | — | — | Yes | Yes |
-| View usage and invoices | Yes | Yes | Yes | — | — | — | Yes | Yes |
-| Edit invoices and payments | Yes | Yes | — | — | — | — | Yes | — |
+| View usage and costs | Yes | Yes | Yes | — | — | — | Yes | Yes |
 | Manage providers, numbers and workspace settings | Yes | Yes | — | — | — | — | — | — |
 
 "Sales" has the same defaults as Sales Executive. Any other role, including Social media and new custom roles, starts with no AI Voice access.

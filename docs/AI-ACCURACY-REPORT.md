@@ -2,7 +2,7 @@
 
 > **Update, later on 26 December 2026:** word check, confirmations, service control and new measurements are in [VOICE-OPERATIONAL-READINESS-REPORT.md](VOICE-OPERATIONAL-READINESS-REPORT.md). Current score: 77%, verified local AI 76%.
 
-26 December 2026. Follows [LOCAL-VOICE-ENGINE-AUDIT.md](LOCAL-VOICE-ENGINE-AUDIT.md). Fictional data on this computer only: no real call, no paid service, no production database, nothing deployed. Live calling stays off.
+26 December 2026. Fictional data on this computer only: no real call, no paid service, no production database, nothing deployed. Live calling stays off.
 
 ## Result
 
@@ -96,7 +96,7 @@ All are in `tests/voice-evidence.test.mjs`, using a stand-in model that tries to
 
 ## Score changes
 
-Same method as [VOICE-ENGINE-COMPLETION-MATRIX.md](VOICE-ENGINE-COMPLETION-MATRIX.md). The points are the developer's judgement.
+The points are the developer's judgement.
 
 | Requirement | Before | Now | Evidence |
 |---|---:|---:|---|

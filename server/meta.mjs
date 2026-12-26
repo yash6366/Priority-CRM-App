@@ -1,7 +1,7 @@
 /** Meta Graph adapter. Facebook Login for Business + a Page linked to Instagram.
  * Graph calls are made only from the server. Never put access tokens in links.
  */
-export const VERSION = "v27.0";
+const VERSION = "v27.0";
 export const networks = ["WhatsApp", "Instagram", "Facebook"];
 export class Problem extends Error {
   safe = true;
@@ -187,7 +187,7 @@ export async function sendReply(c, lead, request, lastInbound, comment) {
   check(id, "No message ID returned. Check Meta before trying again.");
   return id;
 }
-export function socialMessages(c, conversations) {
+function socialMessages(c, conversations) {
   const out = [];
   const own = (id) => id === c.asset || id === c.account;
   for (const thread of conversations.data || []) {

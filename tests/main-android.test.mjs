@@ -1,3 +1,4 @@
+import { presets } from "../app/workflows.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -22,7 +23,7 @@ async function fixture(t, localAI = null, external = false, aiKey = undefined) {
   const pool={query,connect:async()=>({query,release(){}}),end:()=>pg.close()};
   const storage=await openStorage({poolOverride:pool});
   storage.CHANNEL_KEY=randomBytes(32).toString("base64");
-  const auth=accounts(storage,{business:"QA business",workflows:[]});
+  const auth=accounts(storage);
   const origin="https://crm.test";
   const server=webServer({storage,auth,origin,localAI,external,aiKey});
   server.listen(0,"127.0.0.1");await once(server,"listening");
@@ -119,7 +120,7 @@ test("local AI disabled by default and external services remain disconnected",as
 test("workflow editor and native stage update share one PostgreSQL record",async t=>{
   const {crm}=await fixture(t);
   const {readFile}=await import("node:fs/promises");
-  const config=JSON.parse(await readFile(new URL("../workflow-templates/00-blank-workflow.json",import.meta.url),"utf8"));
+  const config=structuredClone(presets.find((p) => p.name === "Blank workflow"));
   const board=await crm({op:"studio",data:{id:"android-workflow",kind:"workflow",config}});
   assert.equal(board.code,200,JSON.stringify(board.body));
   const item=await crm({op:"studio",data:{id:"android-order",kind:"workitem",board:"android-workflow",title:"Sample order",contact:"Customer",stage:config.stages[0],due:null,amount:0,values:{},lead:"",owner:"me"}});

@@ -18,8 +18,7 @@ export const VOICE_PERMISSIONS = [
   ["recordings", "Listen to recordings"],
   ["recordingsManage", "Upload, download and delete recordings"],
   ["reports", "View and export analytics"],
-  ["billing", "View usage and invoices"],
-  ["billingManage", "Edit invoices and payments"],
+  ["billing", "View usage and costs"],
   ["settings", "Manage providers, numbers and workspace settings"],
 ];
 export const voicePermissionKeys = VOICE_PERMISSIONS.map(([k]) => k);
@@ -29,12 +28,12 @@ const roleDefaults = {
   Owner: everything,
   "Business Admin": everything,
   "Business Owner": everything,
-  Manager: () => ({ ...everything(), settings: false, billingManage: false }),
+  Manager: () => ({ ...everything(), settings: false }),
   "Team Leader": () => permit("view", "agentsTest", "callsPlace", "campaigns", "consent", "transcripts", "recordings", "reports"),
   "Sales Executive": () => permit("view", "callsPlace", "consent", "transcripts"),
   Sales: () => permit("view", "callsPlace", "consent", "transcripts"),
   Telecaller: () => permit("view", "callsPlace", "consent"),
-  Accounts: () => permit("view", "reports", "billing", "billingManage"),
+  Accounts: () => permit("view", "reports", "billing"),
   Client: () => permit("view", "reports", "billing"),
 };
 /** Least privilege: roles that are not listed get no voice access until it is configured. */
@@ -433,5 +432,4 @@ export const defaultWorkspaceSettings = () => ({
   recording: { enabled: false, retentionDays: 90, transcriptDays: 180, transcribe: false },
   crm: { qualifiedStage: "Qualified", contactedStage: "Contacted", assignTo: "", followUpMinutes: 60, assignment: { mode: "auto", team: "", matchLanguage: true, matchService: true } },
   inbound: { defaultAgent: "", unanswered: "message" },
-  billing: { plan: "Internal", license: "internal", monthlyMinor: 0, includedMinutes: 0, overageMinor: 0 },
 });

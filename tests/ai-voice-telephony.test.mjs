@@ -2,9 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { backend } from "./support/fixture.mjs";
-import { SID, addresses, hook, liveSetup, providers } from "./support/telephony.mjs";
+import { addresses, hook, liveSetup, providers } from "./support/telephony.mjs";
 import { consent, enableVoice, hmac, lead, ok, publishedAgent, workingTime } from "./support/voice.mjs";
-import { reconcile, runQueue } from "../server/aivoice/calls.mjs";
+import { reconcile } from "../server/aivoice/calls.mjs";
 import { adapters, catalogue, twilioSignature } from "../server/aivoice/telephony.mjs";
 import { safeUrl } from "../server/aivoice/net.mjs";
 
@@ -322,7 +322,6 @@ test("editing a connection: price changes need approval, a rename does not, and 
   assert.equal(await approved(s.ids.exotel), null);
   const pbx = ok(await op.voice("provider_save", { data: { kind: "telephony", type: "asterisk", name: "pbx", settings: { url: "https://pbx.example.com", user: "crm", trunk: "main", password: "fake-password" } } })).id;
   refused(await save(pbx, { settings: { url: "https://8.8.8.8" } }), /again, because the address changed/);
-  refused(await op.voice("import_priority_voice", { backup: {} }), /Only the business owner/);
   refused(await op.voice("knowledge_website", { url: "https://speech.example.com/internal" }), /could not be found|private network/);
 });
 

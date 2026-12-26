@@ -1,51 +1,9 @@
 "use client";
 import { PasswordReminder } from "./auth";
 import { useState, useEffect, useRef, useMemo } from "react";
-import {
-  Layers3,
-  SlidersHorizontal,
-  LayoutDashboard,
-  MessagesSquare,
-  UsersRound,
-  Columns3,
-  SquareCheckBig,
-  Phone,
-  Plug,
-  Users,
-  Search,
-  Bell,
-  Plus,
-  ChevronDown,
-  X,
-  PanelLeft,
-  Menu,
-  ChartNoAxesCombined,
-  BookOpen,
-  Settings,
-  Command,
-  ChevronsUpDown,
-  Send,
-  Activity,
-  Database,
-  Building2,
-  PanelLeftClose,
-  Radio,
-  BriefcaseBusiness,
-  Bot,
-  ShieldCheck,
-  Download,
-  Headset,
-} from "lucide-react";
-import { Context, Brand, Avatar, Empty } from "./components/ui";
-import {
-  channels,
-  startOfDay,
-  day,
-  csv,
-  services,
-  uid,
-  fresh,
-} from "./crm-utils.mjs";
+import { Layers3, SlidersHorizontal, LayoutDashboard, MessagesSquare, UsersRound, Columns3, SquareCheckBig, Phone, Plug, Users, Search, Bell, ChevronDown, X, PanelLeft, Menu, ChartNoAxesCombined, BookOpen, Settings, ChevronsUpDown, Database, Building2, Bot, Download, Headset } from "lucide-react";
+import { Context, Avatar } from "./components/ui";
+import { channels, startOfDay, day, csv, services } from "./crm-utils.mjs";
 import { normalizeStudioConfig, pipelineOf } from "./config-studio.mjs";
 import Dashboard from "./components/dashboard";
 import {

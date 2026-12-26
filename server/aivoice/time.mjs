@@ -18,7 +18,7 @@ export function local(at, zone = DEFAULT_ZONE) {
   const p = Object.fromEntries(formats.get(zone).formatToParts(at).map((x) => [x.type, x.value]));
   return { day: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday), minutes: +p.hour * 60 + +p.minute, date: `${p.year}-${p.month}-${p.day}` };
 }
-export const minutes = (s) => +s.slice(0, 2) * 60 + +s.slice(3);
+const minutes = (s) => +s.slice(0, 2) * 60 + +s.slice(3);
 export const period = (at) => local(at).date.slice(0, 7);
 /** Combines several {from,to,days?} windows into the hours when all of them are open. */
 export const intersect = (...windows) => ({

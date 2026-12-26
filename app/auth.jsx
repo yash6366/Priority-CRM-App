@@ -11,7 +11,7 @@ export async function auth(action, params = {}) {
   if (!response.ok) throw Error(data.error || "Please try again.");
   return data;
 }
-export function Login({ ready, done, business, count }) {
+export function Login({ ready, done }) {
   const view = ready ? "login" : "setup";
   const [busy, B] = useState(false),
     [message, M] = useState("");
@@ -92,19 +92,12 @@ export function Login({ ready, done, business, count }) {
                 {field("name", "Business name", "text", {
                   maxLength: 72,
                   autoComplete: "organization",
-                  defaultValue: business,
                 })}
                 {field("owner", "Owner name", "text", {
                   maxLength: 55,
                   autoComplete: "name",
                 })}
               </div>
-              {count > 0 && (
-                <small>
-                  {count} custom workflow{count === 1 ? "" : "s"} will be
-                  installed in this workspace.
-                </small>
-              )}
               <Field name="Products or services · one per line">
                 <textarea
                   name="services"

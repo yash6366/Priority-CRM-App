@@ -34,7 +34,7 @@ Origin: <the CRM address>
 | | `recording_upload`, `recording_download`, `recording_delete`, `recording_transcribe` | `recordingsManage` |
 | Text | `summary_review`, `transcripts`, `transcript_translate`, `intelligence` | `transcripts` |
 | Reports | `analytics` | `reports` |
-| Billing | `ai_usage`, `billing` / `invoice_save`, `payment_add` | `billing` / `billingManage` |
+| Costs | `ai_usage`, `billing` | `billing` |
 | Settings | `numbers`, `number_*`, `inbound_test`, `integrations`, `provider_*`, `source_save`, `workspace_get`, `workspace_settings`, `language_check`, `live_approve`, `live_stop`, `auto_get`, `auto_save`, `auto_cancel`, `audit`, `import_priority_voice` | `settings` |
 | Super Admin | `workspaces`, `workspace_create`, `workspace_limits`, `workspace_status`, `provider_policy` | owner |
 

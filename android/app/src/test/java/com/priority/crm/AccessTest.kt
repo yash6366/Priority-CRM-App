@@ -17,6 +17,5 @@ class AccessTest {
         assertTrue("unspecified modules default to allowed; server is authoritative",a.can("tasks","delete"))
     }
     @Test fun moduleMapping(){
-        assertEquals("leads",Access.moduleFor("note"));assertEquals("inbox",Access.moduleFor("msg"));assertEquals("workflows",Access.moduleFor("workitem"));assertEquals("",Access.moduleFor("profile"))
     }
 }

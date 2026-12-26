@@ -58,7 +58,7 @@ How it was shown: **T** automatic test with imitation services · **S** used on 
 
 ## Score
 
-The [audit](../audit/FEATURE-ACCEPTANCE-MATRIX.md) gave 72% built and 57% proved, **before** its nine serious faults were corrected and before this work. The 99 checks have not been marked again, so there is no new number. A judgement by area instead:
+The audit gave 72% built and 57% proved, **before** its nine serious faults were corrected and before this work. The 99 checks have not been marked again, so there is no new number. A judgement by area instead:
 
 | Area | Now |
 |---|---|

@@ -141,7 +141,7 @@ export async function forEngine(kind, p) {
   if (kind === "llm" && p.row.type === "ollama") config.url += "/v1";
   return { type: p.row.type, config, key: p.secret.key || "" };
 }
-export function readWav(b) {
+function readWav(b) {
   check(b.length > 44 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WAVE", "The speech server did not return WAV audio.");
   let i = 12, rate = 0, ok = false;
   while (i + 8 <= b.length) {

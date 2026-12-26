@@ -21,7 +21,6 @@ object Brand {
     val Line=Color(0xffe3e8ed)
     val Bg=Color(0xfff3f6f7)
     val Pale=Color(0xffe7f7f1)
-    val Hover=Color(0xfff4f8f8)
     val Danger=Color(0xffba4242)
     val DangerBg=Color(0xfffff1ef)
     val Warn=Color(0xffb36910)

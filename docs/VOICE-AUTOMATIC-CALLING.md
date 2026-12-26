@@ -34,7 +34,7 @@ Checked when the event happens **and again right before every try**:
 7. The follow-up is still open and was not moved.
 8. The customer was not called in the last 12 hours. You can change this. Callbacks they asked for and appointment reminders are exempt.
 
-9. People have proved it (real calls): conversations by microphone, then one test call. See the [automation report](VOICE-AUTOMATION-REPORT.md#4-telephone-and-proof-before-real-calls).
+9. People have proved it (real calls): conversations by microphone, then one test call. See the automation report.
 
 **Pause** holds everything in its place until you press Continue.
 

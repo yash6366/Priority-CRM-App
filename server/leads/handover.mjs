@@ -7,10 +7,9 @@ import { uid } from "../aivoice/store.mjs";
 import { chooseEmployee } from "./assignment.mjs";
 
 const tag = (business) => (business === MAIN_WORKSPACE ? {} : { workspace: business });
-export const REASONS = Object.keys(HANDOVER_REASONS);
 
 /** The people told about a customer nobody could be found for. */
-export async function businessAdmins(ctx, business) {
+async function businessAdmins(ctx, business) {
   if (business === MAIN_WORKSPACE) return ["me"];
   const rows = await ctx.s.all("SELECT id,data FROM records WHERE kind='member' AND business_id=? AND data::jsonb->'enabled'='true'::jsonb", business);
   const admins = rows.filter((r) => isBusinessAdmin(JSON.parse(r.data).role)).map((r) => r.id);

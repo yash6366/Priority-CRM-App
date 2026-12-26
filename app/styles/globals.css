@@ -1520,21 +1520,9 @@ body:has(dialog[open]) {
   overflow-wrap: anywhere;
   font-size: 0.9rem;
 }
-.space {
-  border: 1px solid var(--line);
-  padding: 16px;
-  border-radius: 12px;
-  width: 100%;
-  gap: 14px;
-  justify-content: flex-start;
-}
-.space:hover,
 .chosen {
   border-color: #91cbbb;
   background: #eff9f6;
-}
-.space svg {
-  color: var(--green);
 }
 .toast {
   position: fixed;

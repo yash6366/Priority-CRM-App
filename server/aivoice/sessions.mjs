@@ -40,7 +40,7 @@ export async function engineStatus(env) {
   }
 }
 /** Connections a person may choose between, with the reason when one cannot be used. */
-export async function connections(ctx, w, engine) {
+async function connections(ctx, w, engine) {
   const out = [];
   for (const p of await ctx.s.all("SELECT * FROM voice_providers WHERE workspace_id=? AND kind IN ('stt','llm','tts') ORDER BY kind,lower(name)", w.id)) {
     const a = aiAdapters[p.kind]?.[p.type];

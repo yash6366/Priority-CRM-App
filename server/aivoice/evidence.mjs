@@ -9,7 +9,6 @@ import { dayPart, hourUnclear, relativeTime, timeParts } from "./time.mjs";
 
 /** confirmed: plainly said. approximate: said with "about" or as a range. inferred: an AI suggestion, never written to
  *  the lead. verified: checked by a person. An unknown detail has no entry at all. */
-export const STATUSES = ["confirmed", "approximate", "inferred", "verified"];
 export const FIELDS = ["service", "city", "company", "email", "budget", "timeline", "notes", "name", "phone"];
 
 const end = "(?![\\p{L}\\p{M}])", rx = (s) => new RegExp(s.normalize("NFC").replace(/[\u200b-\u200d]/g, ""), "iu");
@@ -46,7 +45,6 @@ const spokenServices = VOCABULARY.filter((v) => v.kind === "service").map((v) =>
 /** Whether the business lists this service, or the CRM knows it as one. Without a list nothing can be said against it. */
 const listed = (part, services) => !services?.trim() || content(part).some((w) => !general.has(w) && heardWord(w, listen([services, spokenServices])));
 /** Whether a sentence orders something no service of the business is about. It answers no question of the agent. */
-export const isOrder = (text) => order.test(plain(text));
 const sentences = (t) => plain(t).split(/(?<=[!?।;]|\.(?!\d))\s*/).filter((x) => x.trim());
 const clauses = (t) => sentences(t).flatMap((s) => s.split(/,\s*|\bbut\b|ಆದರೆ|ಆದ್ರೆ|लेकिन/)).filter((x) => x.trim());
 
@@ -82,7 +80,7 @@ function amount(text) {
 }
 const per = (t) => (rx("per month|a month|monthly|every month|ತಿಂಗಳ|महीन").test(t) ? " per month" : rx("per year|a year|yearly|annual|ವರ್ಷಕ್ಕೆ|साल").test(t) ? " per year" : rx("per day|a day|daily|ದಿನಕ್ಕೆ|रोज").test(t) ? " per day" : "");
 /** Every mention of money the customer could spend. kind: stated, unclear (ask them) or denied. */
-export function budgets(turns) {
+function budgets(turns) {
   const out = [];
   for (const s of statements(turns)) {
     if (s.agreed && budgetWord.test(plain(s.agreed))) {
@@ -398,7 +396,7 @@ export function saidOrAgreed(pattern, turns, { questions = true } = {}) {
   return s ? { turn: s.turn, excerpt: quote(s) } : null;
 }
 /** Whether this exact text is the customer's own sentence and answers something, unlike "wait" or "I will think". */
-export function quoted(value, turns) {
+function quoted(value, turns) {
   const v = plain(value).trim(), at = turns.findLastIndex((t) => t.who === "customer" && plain(t.text).trim().startsWith(v));
   return at >= 0 && isAnswer(turns[at].text) ? { value, turn: at + 1, excerpt: turns[at].text.slice(0, 300), source: "answer to the agent’s question", status: hedges.test(v) ? "approximate" : "confirmed" } : null;
 }

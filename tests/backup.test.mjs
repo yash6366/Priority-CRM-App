@@ -64,7 +64,7 @@ test("a complete backup brings back two businesses exactly, and only into an emp
   await assert.rejects(restore(target, file, PASSWORD), /already holds data/);
 
   // It is a working CRM: people can sign in, the rules between businesses hold and new changes get the next number.
-  const auth = accounts(target, { business: "QA business", workflows: [] });
+  const auth = accounts(target);
   assert.ok((await auth.execute({ action: "login", email: "owner@example.invalid", password: "owner-password-123" }, "")).token);
   const top = Number((await rowsOf(target, "SELECT max(seq) AS n FROM sync_changes"))[0].n);
   await target.DB.prepare("UPDATE records SET data=data WHERE id='odd'").run();

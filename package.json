@@ -1,5 +1,5 @@
 {
-  "name": "priority-crm-handover",
+  "name": "priority-crm",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -14,13 +14,11 @@
     "restore": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs restore",
     "recover": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs recover",
     "dev": "node --env-file-if-exists=.env --env-file-if-exists=.env.local tools/dev.mjs",
-    "client": "node tools/client.mjs",
-    "test": "node --test tests/*.mjs"
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",
     "@neon/config": "^1.18.1",
-    "@neon/env": "^2.1.30",
     "@neon/realtime": "^0.2.3",
     "lucide-react": "1.31.0",
     "pg": "^8.23.1",

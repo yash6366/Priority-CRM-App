@@ -4,7 +4,7 @@
   "outputDirectory": "dist/static",
   "functions": {
     "api/[...path].mjs": {
-      "includeFiles": "{client.json,drizzle/**,server/meta.mjs,server/aivoice/documents*.mjs}"
+      "includeFiles": "{drizzle/**,server/meta.mjs,server/aivoice/documents*.mjs}"
     }
   },
   "headers": [

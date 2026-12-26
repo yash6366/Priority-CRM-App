@@ -28,7 +28,7 @@ const patchSchema = z.object({
   minutes: z.number().min(0).max(1440).optional(),
   note: z.string().trim().max(2500).optional(),
 });
-export const isOpen = (call) => call?.session?.state === "dialling" || call?.session?.state === "not_placed";
+const isOpen = (call) => call?.session?.state === "dialling" || call?.session?.state === "not_placed";
 const held = (call) => call.recording && !PHONE_STATES.includes(call.recording.state);
 
 /**

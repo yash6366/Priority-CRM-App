@@ -17,10 +17,6 @@ export async function businessConfig(find, business = MAIN_WORKSPACE) {
   const own = await find(configId(business)), row = own?.kind === "studio_config" ? own : business === MAIN_WORKSPACE ? null : await find(STUDIO_CONFIG_ID);
   return { row: row?.kind === "studio_config" ? row : null, config: row?.kind === "studio_config" ? normalizeStudioConfig(row.config) : defaultStudioConfig() };
 }
-export async function businessProfileOf(find, business = MAIN_WORKSPACE) {
-  const own = await find(profileId(business)), row = own?.kind === "profile" ? own : business === MAIN_WORKSPACE ? null : await find(PROFILE_ID);
-  return row?.kind === "profile" ? row : null;
-}
 
 /** The query behind live updates. Always one business, except for the Super Admin's view of everything. */
 export function liveQuery(business, owner) {
@@ -29,7 +25,7 @@ export function liveQuery(business, owner) {
   return "SELECT id, kind, data, rev, updated FROM records WHERE " + (business ? "business_id = '" + business + "'" : "true") + (owner ? "" : " AND kind <> 'blueprint'") + " ORDER BY id";
 }
 /** Enabled memberships of one sign-in e-mail, first business first. Deactivated businesses are left out. */
-export async function membershipsOf(all, email) {
+async function membershipsOf(all, email) {
   const rows = await all(
     "SELECT r.*,b.name AS business_name,b.status AS business_status FROM records r JOIN voice_workspaces b ON b.id=r.business_id WHERE r.kind='member' AND lower(r.data::jsonb->>'email')=? AND r.data::jsonb->'enabled'='true'::jsonb ORDER BY r.business_id<>'main',b.created_at,r.id",
     email,
@@ -59,7 +55,7 @@ export async function resolveBusiness({ all, one, owner, email, wanted }) {
 }
 
 const line = z.string().trim();
-export const businessSchema = z.object({
+const businessSchema = z.object({
   name: line.min(2).max(80),
   services: z.array(line.min(1).max(80)).min(1).max(30),
   accent: z.enum(tones).default(tones[0]),
@@ -67,7 +63,7 @@ export const businessSchema = z.object({
   aivoice: z.boolean().default(true),
 });
 /** Creates a business with its own settings and profile. Returns its id. */
-export async function createBusiness({ stmt, one, all, find, transaction, email, now }, raw) {
+async function createBusiness({ stmt, one, all, find, transaction, email, now }, raw) {
   const d = businessSchema.parse(raw), id = "ws_" + crypto.randomUUID().replaceAll("-", "");
   check(!(await one("SELECT id FROM voice_workspaces WHERE lower(name)=lower(?)", d.name)), "A business with this name exists.");
   check(new Set(d.services.map((s) => s.toLowerCase())).size === d.services.length, "Remove duplicate products or services.");

@@ -31,4 +31,4 @@
 
 ## Verification limits
 
-Current automated results and unverified device/provider items are recorded in [ANDROID-QA.md](../ANDROID-QA.md), [FEATURE-ACCEPTANCE-MATRIX.md](FEATURE-ACCEPTANCE-MATRIX.md), and [FINAL-ACCEPTANCE-REPORT.md](FINAL-ACCEPTANCE-REPORT.md). The latest dialer/consent edits await rebuild. Physical SIM selection and dialer recording availability vary by device and have not been confirmed on physical phones in this session.
+Current automated results and unverified device/provider items are recorded in [ANDROID-QA.md](ANDROID-QA.md) and [REFACTORING-REPORT.md](architecture/REFACTORING-REPORT.md). The latest dialer/consent edits await rebuild. Physical SIM selection and dialer recording availability vary by device and have not been confirmed on physical phones in this session.

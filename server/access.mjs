@@ -17,11 +17,11 @@ import { check } from "./meta.mjs";
 import { MAIN_WORKSPACE, defaultVoiceFlags, normalizeVoiceFlags, workspaceOf } from "../app/voice-config.mjs";
 import { ACCESS_ACTIONS, ACCESS_MODULES, CALL_REVIEW_ACTIONS, memberAccess } from "../app/config-studio.mjs";
 
-export const modules = ACCESS_MODULES;
-export const actions = ACCESS_ACTIONS;
-export const scopes = ["own", "team", "all"];
+const modules = ACCESS_MODULES;
+const actions = ACCESS_ACTIONS;
+const scopes = ["own", "team", "all"];
 const flags = z.object(Object.fromEntries(actions.map((a) => [a, z.boolean()])));
-export const callReviewActions = CALL_REVIEW_ACTIONS;
+const callReviewActions = CALL_REVIEW_ACTIONS;
 const callFlags = flags.extend(Object.fromEntries(callReviewActions.map((a) => [a, z.boolean().default(false)])));
 export const accessSchema = z.object({
   // Left out means "as the role has it", see memberAccess in app/config-studio.mjs.

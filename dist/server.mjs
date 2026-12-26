@@ -75,303 +75,6 @@ function localAnalyse(config2, transcript, request = fetch) {
   });
 }
 
-// server/start.mjs
-import { fileURLToPath as fileURLToPath3 } from "node:url";
-import { join as join4 } from "node:path";
-
-// app/workflows.mjs
-var tones = [
-  "#057861",
-  "#3755bc",
-  "#8248ba",
-  "#ae5331",
-  "#136782",
-  "#a6386d"
-];
-var types = [
-  "Text",
-  "Number",
-  "Date",
-  "Choice",
-  "Phone",
-  "Amount",
-  "Notes"
-];
-var templateDefinitions = [
-  ["Blank workflow", "Record", "Contact", "New|In progress|Complete", ""],
-  [
-    "Sales enquiries",
-    "Opportunity",
-    "Prospect",
-    "Enquiry|Contacted|Quote sent|Negotiating|Won",
-    "Requirement,Lead source:Choice:WhatsApp/Phone/Walk-in/Website/IndiaMART/Referral/Other,Expected close:Date"
-  ],
-  [
-    "Retail & distribution",
-    "Order",
-    "Customer",
-    "Received|Confirmed|Packed|Dispatched|Delivered",
-    "Order number,Product,Quantity:Number,Delivery date:Date,Payment:Choice:Pending/Part paid/Paid"
-  ],
-  [
-    "Appointments",
-    "Appointment",
-    "Visitor",
-    "Requested|Confirmed|Checked in|Complete",
-    "Service,Appointment date:Date,Time slot,Branch,Staff member"
-  ],
-  [
-    "Repairs & service",
-    "Job card",
-    "Customer",
-    "Booked|Inspected|Estimate sent|In repair|Ready|Delivered",
-    "Item,Issue:Notes,Technician,Estimate:Amount,Warranty until:Date"
-  ],
-  [
-    "Manufacturing",
-    "Work order",
-    "Buyer",
-    "RFQ|Estimate|Approved|Production|Quality check|Dispatched",
-    "PO number,Product specification:Notes,Quantity:Number,Dispatch date:Date"
-  ],
-  [
-    "Admissions",
-    "Application",
-    "Student",
-    "Enquiry|Counselling|Demo|Documents|Enrolled",
-    "Course,Batch,Enquiry source,Counselling date:Date,Fee pending:Amount"
-  ],
-  [
-    "Real estate",
-    "Property enquiry",
-    "Buyer",
-    "Enquiry|Shortlisted|Visit booked|Negotiating|Booked",
-    "Locality,Property type,Budget:Amount,Visit date:Date"
-  ],
-  [
-    "Projects",
-    "Project",
-    "Client",
-    "Brief|Proposal|Approved|In progress|Review|Delivered",
-    "Scope:Notes,Project lead,Deadline:Date,Advance:Amount"
-  ],
-  [
-    "Rentals",
-    "Rental",
-    "Renter",
-    "Requested|Reserved|Checked out|Returned|Closed",
-    "Item,Start date:Date,Return date:Date,Deposit:Amount"
-  ],
-  [
-    "Memberships",
-    "Membership",
-    "Member",
-    "Trial|Active|Renewal due|Renewed",
-    "Plan,Join date:Date,Expiry date:Date,Renewal fee:Amount"
-  ],
-  [
-    "Collections",
-    "Receivable",
-    "Customer",
-    "Invoice raised|Due|Part paid|Settled",
-    "Reference,Invoice date:Date,Due date:Date,Amount collected:Amount"
-  ],
-  [
-    "Support",
-    "Ticket",
-    "Customer",
-    "Open|Assigned|In progress|Resolved",
-    "Category,Priority:Choice:Low/Normal/High/Urgent,Issue:Notes,Resolution:Notes"
-  ],
-  [
-    "Delivery & logistics",
-    "Shipment",
-    "Recipient",
-    "Pickup booked|Collected|In transit|Delivered",
-    "Tracking reference,Origin,Destination,Driver,Expected date:Date"
-  ],
-  [
-    "Recruitment",
-    "Application",
-    "Candidate",
-    "Applied|Screening|Interview|Offer|Joined",
-    "Position,Location,Interview date:Date,Notice period"
-  ],
-  [
-    "Events & bookings",
-    "Booking",
-    "Guest",
-    "Requested|Reserved|Advance paid|Confirmed|Complete",
-    "Venue,Event date:Date,Guests:Number,Deposit:Amount"
-  ],
-  [
-    "Procurement",
-    "Purchase",
-    "Supplier",
-    "Requested|Quoted|Ordered|Received|Settled",
-    "Product,Quantity:Number,Purchase reference,Expected date:Date"
-  ],
-  [
-    "Stock requests",
-    "Stock request",
-    "Requester",
-    "Requested|Approved|Supplied|Closed",
-    "Item code,Quantity:Number,Location,Required by:Date"
-  ]
-];
-var presets = templateDefinitions.map(
-  ([name2, record2, party, steps, spec], i) => ({
-    format: "priority-workflow/1",
-    name: name2,
-    record: record2,
-    party,
-    business: "",
-    accent: tones[Math.max(0, i - 1) % tones.length],
-    stages: steps.split("|"),
-    trackValue: ![3, 12, 14, 17].includes(i),
-    days: 1,
-    fields: spec ? spec.split(",").map((s, k) => {
-      const [label, type = "Text", choices = ""] = s.split(":");
-      return {
-        key: "f" + k,
-        label,
-        type,
-        required: false,
-        options: choices ? choices.split("/") : []
-      };
-    }) : []
-  })
-);
-function template(raw) {
-  const fail2 = (message2) => {
-    throw new Error(message2);
-  };
-  const str3 = (v, max = 55, optional3 = false) => {
-    if (typeof v !== "string" || v.trim().length > max || !optional3 && !v.trim())
-      fail2("Each name or label needs 1\u2013" + max + " characters.");
-    return v.trim();
-  };
-  const uniq = (xs) => new Set(xs.map((s) => s.toLowerCase())).size === xs.length;
-  if (!raw || raw.format !== "priority-workflow/1" || !tones.includes(raw.accent))
-    fail2("Choose a Priority workflow configuration.");
-  if (!Array.isArray(raw.stages) || raw.stages.length < 2 || raw.stages.length > 14)
-    fail2("Use 2\u201314 workflow stages.");
-  const stages = raw.stages.map((s) => str3(s, 32));
-  if (!uniq(stages)) fail2("Use different stage names.");
-  if (!Number.isInteger(raw.days) || raw.days < 0 || raw.days > 365)
-    fail2("Enter 0\u2013365 days for follow-up.");
-  if (!Array.isArray(raw.fields) || raw.fields.length > 24)
-    fail2("Use up to 24 custom fields.");
-  const fields = raw.fields.map((f) => {
-    if (!f || !types.includes(f.type) || !/^f[a-zA-Z0-9_-]{1,50}$/.test(f.key))
-      fail2("Invalid field key or type.");
-    const options = f.type === "Choice" && Array.isArray(f.options) ? f.options.map((v) => str3(v)) : [];
-    if (f.type === "Choice" && (options.length < 2 || options.length > 40 || !uniq(options)))
-      fail2("Each choice field must have 2\u201340 different options.");
-    return {
-      key: str3(f.key),
-      label: str3(f.label),
-      type: f.type,
-      required: f.required === true,
-      options
-    };
-  });
-  if (!uniq(fields.map((f) => f.key)) || !uniq(fields.map((f) => f.label)))
-    fail2("Use different field names.");
-  return {
-    format: raw.format,
-    name: str3(raw.name),
-    record: str3(raw.record, 32),
-    party: str3(raw.party, 32),
-    business: str3(raw.business, 72, true),
-    accent: raw.accent,
-    trackValue: raw.trackValue === true,
-    days: raw.days,
-    stages,
-    fields
-  };
-}
-function validEntry(raw, b) {
-  const text2 = (v, len = 200) => {
-    if (typeof v !== "string" || v.length > len)
-      throw Error("Check the length of the record fields.");
-    return v.trim();
-  };
-  const title = text2(raw.title), contact = text2(raw.contact), stage = text2(raw.stage);
-  if (!title || !b.stages.includes(stage))
-    throw Error("Enter a title and select a valid stage.");
-  const due = raw.due === null ? null : raw.due;
-  if (due !== null && (!Number.isSafeInteger(due) || due < 0 || due > 9e12))
-    throw Error("Choose a valid follow-up time.");
-  const price = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1e12;
-  if (b.trackValue && !price(raw.amount)) throw Error("Check the amount.");
-  const values = {};
-  for (const f of b.fields) {
-    const v = text2(raw.values?.[f.key] ?? "", f.type === "Notes" ? 2400 : 250);
-    if (!v && f.required) throw Error(f.label + " is required.");
-    if (v) {
-      if (f.type === "Date" && (!/^\d{4}-\d\d-\d\d$/.test(v) || !Number.isFinite(Date.parse(v)) || new Date(v).toISOString().slice(0, 10) !== v))
-        throw Error("Check " + f.label + ".");
-      if (f.type === "Choice" && !f.options.includes(v))
-        throw Error("Choose a valid " + f.label + ".");
-      if (f.type === "Phone" && (!/^[+\d ()-]{7,24}$/.test(v) || !/^\d{7,15}$/.test(v.replace(/\D/g, ""))))
-        throw Error("Check " + f.label + ".");
-      if (f.type === "Amount" && !price(Number(v)) || f.type === "Number" && !Number.isFinite(Number(v)))
-        throw Error("Check the number in " + f.label + ".");
-    }
-    values[f.key] = v;
-  }
-  return {
-    title,
-    contact,
-    stage,
-    due,
-    amount: b.trackValue ? raw.amount : 0,
-    values,
-    lead: text2(raw.lead || "", 100),
-    owner: text2(raw.owner, 100),
-    note: text2(raw.note || "", 2500),
-    archived: raw.archived === true
-  };
-}
-var businessId = "priority_business_profile";
-function businessProfile(raw) {
-  const clean2 = (x, max) => {
-    if (typeof x !== "string" || !x.trim() || x.trim().length > max)
-      throw Error("Use a name between 1 and " + max + " characters.");
-    return x.trim();
-  };
-  if (!raw || !tones.includes(raw.accent) || !Array.isArray(raw.services) || !raw.services.length || raw.services.length > 30)
-    throw Error("Enter 1\u201330 products or services and choose a colour.");
-  const services = raw.services.map((x) => clean2(x, 80));
-  if (new Set(services.map((s) => s.toLowerCase())).size !== services.length)
-    throw Error("Remove duplicate products or services.");
-  return {
-    name: clean2(raw.name, 72),
-    owner: clean2(raw.owner, 55),
-    accent: raw.accent,
-    services
-  };
-}
-
-// app/client-setup.mjs
-function starterSettings(raw) {
-  if (!raw || typeof raw.business !== "string" || raw.business.length > 72 || !Array.isArray(raw.workflows) || raw.workflows.length > 40)
-    throw Error(
-      "Check client.json. Use a business name up to 72 characters and up to 40 workflows."
-    );
-  const workflows = raw.workflows.map((x) => ({
-    ...template(x),
-    business: ""
-  }));
-  if (new Set(workflows.map((x) => x.name.toLowerCase())).size !== workflows.length)
-    throw Error("Use unique workflow names.");
-  return { business: raw.business.trim(), workflows };
-}
-
-// server/start.mjs
-import { readFileSync } from "node:fs";
-
 // server/storage.mjs
 import { Pool } from "pg";
 import {
@@ -5898,14 +5601,14 @@ var memo = {
     var _a3;
     (_a3 = inst._zod).deferred ?? (_a3.deferred = []);
     inst._zod.deferred.push(() => {
-      const base2 = inst._zod.parse;
+      const base = inst._zod.parse;
       const wrapped = (payload, ctx) => {
         if (ctx.direction !== "backward" && isBackEdge(ctx, payload.value))
           throw new $ZodCyclicError();
-        return base2(payload, ctx);
+        return base(payload, ctx);
       };
       inst._zod.parse = wrapped;
-      if (inst._zod.run === base2)
+      if (inst._zod.run === base)
         inst._zod.run = wrapped;
     });
   },
@@ -5917,15 +5620,15 @@ var memo = {
     let lastBucket;
     (_a3 = inst._zod).deferred ?? (_a3.deferred = []);
     inst._zod.deferred.push(() => {
-      const base2 = inst._zod.parse;
+      const base = inst._zod.parse;
       const wrapped = (payload, ctx) => {
         if (isRecursiveInst === void 0) {
           const walked = isRecursive(inst, /* @__PURE__ */ new Set(), false);
           if (walked === NONE) {
-            inst._zod.parse = base2;
+            inst._zod.parse = base;
             if (inst._zod.run === wrapped)
-              inst._zod.run = base2;
-            return base2(payload, ctx);
+              inst._zod.run = base;
+            return base(payload, ctx);
           }
           if (walked === PROVEN || rechecked)
             isRecursiveInst = true;
@@ -5934,7 +5637,7 @@ var memo = {
         }
         const input2 = payload.value;
         if (!isRef(input2))
-          return base2(payload, ctx);
+          return base(payload, ctx);
         let state = ctx[STATE];
         if (!state) {
           state = { buckets: /* @__PURE__ */ new WeakMap(), backEdges: void 0 };
@@ -5963,7 +5666,7 @@ var memo = {
         }
         handoff = bucket;
         const depth = open.length;
-        const result2 = base2(payload, ctx);
+        const result2 = base(payload, ctx);
         handoff = void 0;
         const entry = open.length > depth ? open.pop() : void 0;
         if (result2 instanceof Promise) {
@@ -5978,7 +5681,7 @@ var memo = {
         return result2;
       };
       inst._zod.parse = wrapped;
-      if (inst._zod.run === base2)
+      if (inst._zod.run === base)
         inst._zod.run = wrapped;
     });
   }
@@ -20383,6 +20086,281 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
+// app/workflows.mjs
+var tones = [
+  "#057861",
+  "#3755bc",
+  "#8248ba",
+  "#ae5331",
+  "#136782",
+  "#a6386d"
+];
+var types = [
+  "Text",
+  "Number",
+  "Date",
+  "Choice",
+  "Phone",
+  "Amount",
+  "Notes"
+];
+var templateDefinitions = [
+  ["Blank workflow", "Record", "Contact", "New|In progress|Complete", ""],
+  [
+    "Sales enquiries",
+    "Opportunity",
+    "Prospect",
+    "Enquiry|Contacted|Quote sent|Negotiating|Won",
+    "Requirement,Lead source:Choice:WhatsApp/Phone/Walk-in/Website/IndiaMART/Referral/Other,Expected close:Date"
+  ],
+  [
+    "Retail & distribution",
+    "Order",
+    "Customer",
+    "Received|Confirmed|Packed|Dispatched|Delivered",
+    "Order number,Product,Quantity:Number,Delivery date:Date,Payment:Choice:Pending/Part paid/Paid"
+  ],
+  [
+    "Appointments",
+    "Appointment",
+    "Visitor",
+    "Requested|Confirmed|Checked in|Complete",
+    "Service,Appointment date:Date,Time slot,Branch,Staff member"
+  ],
+  [
+    "Repairs & service",
+    "Job card",
+    "Customer",
+    "Booked|Inspected|Estimate sent|In repair|Ready|Delivered",
+    "Item,Issue:Notes,Technician,Estimate:Amount,Warranty until:Date"
+  ],
+  [
+    "Manufacturing",
+    "Work order",
+    "Buyer",
+    "RFQ|Estimate|Approved|Production|Quality check|Dispatched",
+    "PO number,Product specification:Notes,Quantity:Number,Dispatch date:Date"
+  ],
+  [
+    "Admissions",
+    "Application",
+    "Student",
+    "Enquiry|Counselling|Demo|Documents|Enrolled",
+    "Course,Batch,Enquiry source,Counselling date:Date,Fee pending:Amount"
+  ],
+  [
+    "Real estate",
+    "Property enquiry",
+    "Buyer",
+    "Enquiry|Shortlisted|Visit booked|Negotiating|Booked",
+    "Locality,Property type,Budget:Amount,Visit date:Date"
+  ],
+  [
+    "Projects",
+    "Project",
+    "Client",
+    "Brief|Proposal|Approved|In progress|Review|Delivered",
+    "Scope:Notes,Project lead,Deadline:Date,Advance:Amount"
+  ],
+  [
+    "Rentals",
+    "Rental",
+    "Renter",
+    "Requested|Reserved|Checked out|Returned|Closed",
+    "Item,Start date:Date,Return date:Date,Deposit:Amount"
+  ],
+  [
+    "Memberships",
+    "Membership",
+    "Member",
+    "Trial|Active|Renewal due|Renewed",
+    "Plan,Join date:Date,Expiry date:Date,Renewal fee:Amount"
+  ],
+  [
+    "Collections",
+    "Receivable",
+    "Customer",
+    "Invoice raised|Due|Part paid|Settled",
+    "Reference,Invoice date:Date,Due date:Date,Amount collected:Amount"
+  ],
+  [
+    "Support",
+    "Ticket",
+    "Customer",
+    "Open|Assigned|In progress|Resolved",
+    "Category,Priority:Choice:Low/Normal/High/Urgent,Issue:Notes,Resolution:Notes"
+  ],
+  [
+    "Delivery & logistics",
+    "Shipment",
+    "Recipient",
+    "Pickup booked|Collected|In transit|Delivered",
+    "Tracking reference,Origin,Destination,Driver,Expected date:Date"
+  ],
+  [
+    "Recruitment",
+    "Application",
+    "Candidate",
+    "Applied|Screening|Interview|Offer|Joined",
+    "Position,Location,Interview date:Date,Notice period"
+  ],
+  [
+    "Events & bookings",
+    "Booking",
+    "Guest",
+    "Requested|Reserved|Advance paid|Confirmed|Complete",
+    "Venue,Event date:Date,Guests:Number,Deposit:Amount"
+  ],
+  [
+    "Procurement",
+    "Purchase",
+    "Supplier",
+    "Requested|Quoted|Ordered|Received|Settled",
+    "Product,Quantity:Number,Purchase reference,Expected date:Date"
+  ],
+  [
+    "Stock requests",
+    "Stock request",
+    "Requester",
+    "Requested|Approved|Supplied|Closed",
+    "Item code,Quantity:Number,Location,Required by:Date"
+  ]
+];
+var presets = templateDefinitions.map(
+  ([name2, record2, party, steps, spec], i) => ({
+    format: "priority-workflow/1",
+    name: name2,
+    record: record2,
+    party,
+    business: "",
+    accent: tones[Math.max(0, i - 1) % tones.length],
+    stages: steps.split("|"),
+    trackValue: ![3, 12, 14, 17].includes(i),
+    days: 1,
+    fields: spec ? spec.split(",").map((s, k) => {
+      const [label, type = "Text", choices = ""] = s.split(":");
+      return {
+        key: "f" + k,
+        label,
+        type,
+        required: false,
+        options: choices ? choices.split("/") : []
+      };
+    }) : []
+  })
+);
+function template(raw) {
+  const fail2 = (message2) => {
+    throw new Error(message2);
+  };
+  const str3 = (v, max = 55, optional3 = false) => {
+    if (typeof v !== "string" || v.trim().length > max || !optional3 && !v.trim())
+      fail2("Each name or label needs 1\u2013" + max + " characters.");
+    return v.trim();
+  };
+  const uniq = (xs) => new Set(xs.map((s) => s.toLowerCase())).size === xs.length;
+  if (!raw || raw.format !== "priority-workflow/1" || !tones.includes(raw.accent))
+    fail2("Choose a Priority workflow configuration.");
+  if (!Array.isArray(raw.stages) || raw.stages.length < 2 || raw.stages.length > 14)
+    fail2("Use 2\u201314 workflow stages.");
+  const stages = raw.stages.map((s) => str3(s, 32));
+  if (!uniq(stages)) fail2("Use different stage names.");
+  if (!Number.isInteger(raw.days) || raw.days < 0 || raw.days > 365)
+    fail2("Enter 0\u2013365 days for follow-up.");
+  if (!Array.isArray(raw.fields) || raw.fields.length > 24)
+    fail2("Use up to 24 custom fields.");
+  const fields = raw.fields.map((f) => {
+    if (!f || !types.includes(f.type) || !/^f[a-zA-Z0-9_-]{1,50}$/.test(f.key))
+      fail2("Invalid field key or type.");
+    const options = f.type === "Choice" && Array.isArray(f.options) ? f.options.map((v) => str3(v)) : [];
+    if (f.type === "Choice" && (options.length < 2 || options.length > 40 || !uniq(options)))
+      fail2("Each choice field must have 2\u201340 different options.");
+    return {
+      key: str3(f.key),
+      label: str3(f.label),
+      type: f.type,
+      required: f.required === true,
+      options
+    };
+  });
+  if (!uniq(fields.map((f) => f.key)) || !uniq(fields.map((f) => f.label)))
+    fail2("Use different field names.");
+  return {
+    format: raw.format,
+    name: str3(raw.name),
+    record: str3(raw.record, 32),
+    party: str3(raw.party, 32),
+    business: str3(raw.business, 72, true),
+    accent: raw.accent,
+    trackValue: raw.trackValue === true,
+    days: raw.days,
+    stages,
+    fields
+  };
+}
+function validEntry(raw, b) {
+  const text2 = (v, len = 200) => {
+    if (typeof v !== "string" || v.length > len)
+      throw Error("Check the length of the record fields.");
+    return v.trim();
+  };
+  const title = text2(raw.title), contact = text2(raw.contact), stage = text2(raw.stage);
+  if (!title || !b.stages.includes(stage))
+    throw Error("Enter a title and select a valid stage.");
+  const due = raw.due === null ? null : raw.due;
+  if (due !== null && (!Number.isSafeInteger(due) || due < 0 || due > 9e12))
+    throw Error("Choose a valid follow-up time.");
+  const price = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1e12;
+  if (b.trackValue && !price(raw.amount)) throw Error("Check the amount.");
+  const values = {};
+  for (const f of b.fields) {
+    const v = text2(raw.values?.[f.key] ?? "", f.type === "Notes" ? 2400 : 250);
+    if (!v && f.required) throw Error(f.label + " is required.");
+    if (v) {
+      if (f.type === "Date" && (!/^\d{4}-\d\d-\d\d$/.test(v) || !Number.isFinite(Date.parse(v)) || new Date(v).toISOString().slice(0, 10) !== v))
+        throw Error("Check " + f.label + ".");
+      if (f.type === "Choice" && !f.options.includes(v))
+        throw Error("Choose a valid " + f.label + ".");
+      if (f.type === "Phone" && (!/^[+\d ()-]{7,24}$/.test(v) || !/^\d{7,15}$/.test(v.replace(/\D/g, ""))))
+        throw Error("Check " + f.label + ".");
+      if (f.type === "Amount" && !price(Number(v)) || f.type === "Number" && !Number.isFinite(Number(v)))
+        throw Error("Check the number in " + f.label + ".");
+    }
+    values[f.key] = v;
+  }
+  return {
+    title,
+    contact,
+    stage,
+    due,
+    amount: b.trackValue ? raw.amount : 0,
+    values,
+    lead: text2(raw.lead || "", 100),
+    owner: text2(raw.owner, 100),
+    note: text2(raw.note || "", 2500),
+    archived: raw.archived === true
+  };
+}
+var businessId = "priority_business_profile";
+function businessProfile(raw) {
+  const clean2 = (x, max) => {
+    if (typeof x !== "string" || !x.trim() || x.trim().length > max)
+      throw Error("Use a name between 1 and " + max + " characters.");
+    return x.trim();
+  };
+  if (!raw || !tones.includes(raw.accent) || !Array.isArray(raw.services) || !raw.services.length || raw.services.length > 30)
+    throw Error("Enter 1\u201330 products or services and choose a colour.");
+  const services = raw.services.map((x) => clean2(x, 80));
+  if (new Set(services.map((s) => s.toLowerCase())).size !== services.length)
+    throw Error("Remove duplicate products or services.");
+  return {
+    name: clean2(raw.name, 72),
+    owner: clean2(raw.owner, 55),
+    accent: raw.accent,
+    services
+  };
+}
+
 // server/meta.mjs
 var VERSION = "v27.0";
 var networks = ["WhatsApp", "Instagram", "Facebook"];
@@ -20670,8 +20648,7 @@ var VOICE_PERMISSIONS = [
   ["recordings", "Listen to recordings"],
   ["recordingsManage", "Upload, download and delete recordings"],
   ["reports", "View and export analytics"],
-  ["billing", "View usage and invoices"],
-  ["billingManage", "Edit invoices and payments"],
+  ["billing", "View usage and costs"],
   ["settings", "Manage providers, numbers and workspace settings"]
 ];
 var voicePermissionKeys = VOICE_PERMISSIONS.map(([k]) => k);
@@ -20681,12 +20658,12 @@ var roleDefaults = {
   Owner: everything,
   "Business Admin": everything,
   "Business Owner": everything,
-  Manager: () => ({ ...everything(), settings: false, billingManage: false }),
+  Manager: () => ({ ...everything(), settings: false }),
   "Team Leader": () => permit("view", "agentsTest", "callsPlace", "campaigns", "consent", "transcripts", "recordings", "reports"),
   "Sales Executive": () => permit("view", "callsPlace", "consent", "transcripts"),
   Sales: () => permit("view", "callsPlace", "consent", "transcripts"),
   Telecaller: () => permit("view", "callsPlace", "consent"),
-  Accounts: () => permit("view", "reports", "billing", "billingManage"),
+  Accounts: () => permit("view", "reports", "billing"),
   Client: () => permit("view", "reports", "billing")
 };
 var defaultVoiceFlags = (role) => (roleDefaults[role] || permit)();
@@ -20983,14 +20960,14 @@ function defaultAgentConfig(business = "Your business") {
 }
 var AGENT_TEMPLATES = [["", "Blank agent"], ["kavya", "Kavya, lead qualification in Kannada and English"]];
 function kavyaAgent() {
-  const base2 = defaultAgentConfig("Priority Ads Agency");
+  const base = defaultAgentConfig("Priority Ads Agency");
   return {
     name: "Kavya",
     purpose: "Priority Ads Agency AI Lead Qualification Agent",
     config: {
-      ...base2,
+      ...base,
       role: "AI lead qualification assistant",
-      business: { ...base2.business, about: "Priority Ads Agency is a marketing agency." },
+      business: { ...base.business, about: "Priority Ads Agency is a marketing agency." },
       instructions: [
         "Understand what the customer's business does and what marketing help they want, then save it.",
         "Ask short follow-up questions only for what is still missing: the service, their city, their budget and when they want to start.",
@@ -21061,8 +21038,7 @@ var defaultWorkspaceSettings = () => ({
   hours: { from: "10:00", to: "19:00" },
   recording: { enabled: false, retentionDays: 90, transcriptDays: 180, transcribe: false },
   crm: { qualifiedStage: "Qualified", contactedStage: "Contacted", assignTo: "", followUpMinutes: 60, assignment: { mode: "auto", team: "", matchLanguage: true, matchService: true } },
-  inbound: { defaultAgent: "", unanswered: "message" },
-  billing: { plan: "Internal", license: "internal", monthlyMinor: 0, includedMinutes: 0, overageMinor: 0 }
+  inbound: { defaultAgent: "", unanswered: "message" }
 });
 
 // app/recordings.mjs
@@ -21208,11 +21184,11 @@ var CALL_REVIEW_ACTIONS = ["listen", "transcript", "aiReview", "download"];
 var noFlags = (m) => Object.fromEntries([...ACCESS_ACTIONS, ...m === "calls" ? CALL_REVIEW_ACTIONS : []].map((a) => [a, false]));
 function roleAccess(role, studioConfig = null) {
   const set2 = role !== "Owner" && Array.isArray(studioConfig?.roles) ? studioConfig.roles.find((r) => r.name === role) : null;
-  const base2 = defaultRoleModules(role === "Owner" || role === "all" ? "" : role);
+  const base = defaultRoleModules(role === "Owner" || role === "all" ? "" : role);
   return {
     scope: set2?.scope || (role === "Manager" || isBusinessAdmin(role) ? "all" : "own"),
     team: "",
-    modules: Object.fromEntries(ACCESS_MODULES.map((m) => [m, { ...noFlags(m), ...set2?.modules?.[m] || base2[m] }]))
+    modules: Object.fromEntries(ACCESS_MODULES.map((m) => [m, { ...noFlags(m), ...set2?.modules?.[m] || base[m] }]))
   };
 }
 function memberAccess(member, studioConfig = null) {
@@ -21328,7 +21304,7 @@ function defaultStudioConfig() {
   };
 }
 function resolveModules(rawModules = {}) {
-  const base2 = defaultStudioConfig().modules;
+  const base = defaultStudioConfig().modules;
   const out = {};
   for (const m of MODULE_CATALOG) {
     const incoming2 = rawModules[m.key] || {};
@@ -21582,7 +21558,7 @@ async function verify(row2, password) {
   const key2 = await work(password, row2?.salt || "disabled-login");
   check2(row2 && timingSafeEqual(key2, Buffer.from(row2.hash, "base64")), invalid);
 }
-function accounts({ db, transaction }, starter = { business: "", workflows: [] }) {
+function accounts({ db, transaction }) {
   const one = (sql, ...a) => db.prepare(sql).bind(...a).first();
   const run2 = (sql, ...a) => db.prepare(sql).bind(...a).run();
   const host = async () => one("SELECT * FROM access WHERE slot='owner'");
@@ -21662,9 +21638,7 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
     if (x.action === "status")
       return {
         ready: !!await host(),
-        user: a,
-        business: await host() ? "" : starter.business,
-        workflowCount: await host() ? 0 : starter.workflows.length
+        user: a
       };
     if (x.action === "logout") {
       await run2("DELETE FROM sessions WHERE digest=?", digest(token2));
@@ -21706,14 +21680,6 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
           JSON.stringify({ created: now, config: profile }),
           now
         );
-        for (const [i, config2] of starter.workflows.entries()) {
-          await run2(
-            "INSERT INTO records(id,kind,data,updated) VALUES(?,'workflow',?,?)",
-            randomUUID(),
-            JSON.stringify({ config: config2, created: now - i }),
-            now
-          );
-        }
         await audit(mail, "Initialised private workspace");
         return session2(id9);
       });
@@ -21840,14 +21806,14 @@ async function createBusiness({ stmt, one, all, find, transaction, email: email4
   check2(!await one("SELECT id FROM voice_workspaces WHERE lower(name)=lower(?)", d.name), "A business with this name exists.");
   check2(new Set(d.services.map((s) => s.toLowerCase())).size === d.services.length, "Remove duplicate products or services.");
   if (d.copyFrom) check2(await one("SELECT id FROM voice_workspaces WHERE id=?", d.copyFrom), "The business to copy does not exist.");
-  const base2 = d.copyFrom ? (await businessConfig(find, d.copyFrom)).config : defaultStudioConfig();
-  const config2 = normalizeStudioConfig({ ...base2, automations: [], branding: { ...defaultStudioConfig().branding, companyName: d.name, appName: base2.branding.appName }, modules: { ...base2.modules, aivoice: { ...base2.modules.aivoice, enabled: d.aivoice } } });
-  const settings2 = defaultWorkspaceSettings();
-  settings2.branding.name = d.name;
-  settings2.crm.assignment.mode = "round_robin";
+  const base = d.copyFrom ? (await businessConfig(find, d.copyFrom)).config : defaultStudioConfig();
+  const config2 = normalizeStudioConfig({ ...base, automations: [], branding: { ...defaultStudioConfig().branding, companyName: d.name, appName: base.branding.appName }, modules: { ...base.modules, aivoice: { ...base.modules.aivoice, enabled: d.aivoice } } });
+  const settings = defaultWorkspaceSettings();
+  settings.branding.name = d.name;
+  settings.crm.assignment.mode = "round_robin";
   const record2 = (rid, kind, data) => stmt("INSERT INTO records(id,kind,data,updated) VALUES(?,?,?,?)", rid, kind, JSON.stringify({ id: rid, kind, created: now, updated: now, workspace: id9, config: data }), now).run();
   await transaction(async () => {
-    await stmt("INSERT INTO voice_workspaces(id,name,settings,created_at,updated_at) VALUES(?,?,?,?,?)", id9, d.name, JSON.stringify(settings2), now, now).run();
+    await stmt("INSERT INTO voice_workspaces(id,name,settings,created_at,updated_at) VALUES(?,?,?,?,?)", id9, d.name, JSON.stringify(settings), now, now).run();
     await record2(configId(id9), "studio_config", config2);
     await record2(profileId(id9), "profile", { name: d.name, owner: (await find(profileId(MAIN_WORKSPACE)))?.config?.owner || "Super Admin", accent: d.accent, services: d.services });
     await stmt("INSERT INTO voice_audit_logs(id,workspace_id,actor,action,target,detail,at) VALUES(?,?,?,?,?,'{}',?)", "va_" + crypto.randomUUID(), id9, email4, "Created business", d.name, now).run();
@@ -22497,7 +22463,6 @@ async function chooseEmployee(ctx, { w, lead, language: language2 = "", service 
 
 // server/leads/handover.mjs
 var tag = (business) => business === MAIN_WORKSPACE ? {} : { workspace: business };
-var REASONS = Object.keys(HANDOVER_REASONS);
 async function businessAdmins(ctx, business) {
   if (business === MAIN_WORKSPACE) return ["me"];
   const rows = await ctx.s.all("SELECT id,data FROM records WHERE kind='member' AND business_id=? AND data::jsonb->'enabled'='true'::jsonb", business);
@@ -22957,8 +22922,8 @@ var plivo = {
 };
 var pbxNote = "Needs the dial plan from docs/VOICE-TELEPHONY-GUIDE.md and an authorised trunk from a licensed operator.";
 var asteriskRequest = async (c, s, path, options = {}) => {
-  const base2 = (await safeUrl(c.url)).href.replace(/\/+$/, "");
-  return call(base2 + "/ari/" + path, { ...options, headers: { Authorization: basic(c.user, s.password), ...options.body ? { "Content-Type": "application/json" } : {} } });
+  const base = (await safeUrl(c.url)).href.replace(/\/+$/, "");
+  return call(base + "/ari/" + path, { ...options, headers: { Authorization: basic(c.user, s.password), ...options.body ? { "Content-Type": "application/json" } : {} } });
 };
 var endpoint = (c, to, trunk) => c.endpoint.replace("{number}", String(to).replace(/\D/g, "")).replace("{trunk}", trunk || c.trunk);
 var asterisk = {
@@ -23002,8 +22967,8 @@ var pbxEvent = (b) => {
   return { id: b.id, reference: b.call, key: [b.status, b.at || ""].join(":"), status, final: finalStatus(status), seconds: +b.seconds || 0, from: b.from, to: b.to, inbound: b.direction === "inbound" };
 };
 var freeswitchRequest = async (c, s, command, args) => {
-  const base2 = (await safeUrl(c.url)).href.replace(/\/+$/, "");
-  return (await call(`${base2}/webapi/${command}?${encodeURIComponent(args)}`, { headers: { Authorization: basic(c.user, s.password) } })).text().trim();
+  const base = (await safeUrl(c.url)).href.replace(/\/+$/, "");
+  return (await call(`${base}/webapi/${command}?${encodeURIComponent(args)}`, { headers: { Authorization: basic(c.user, s.password) } })).text().trim();
 };
 var freeswitch = {
   label: "FreeSWITCH",
@@ -23077,7 +23042,6 @@ var simulation = {
   test: async () => "Built in. No calls leave the CRM."
 };
 var adapters = { simulation, exotel, twilio, plivo, asterisk, freeswitch, sip, android_sim: androidSim };
-var liveTypes = Object.keys(adapters).filter((t) => t !== "simulation" && t !== "android_sim");
 var catalogue = () => Object.entries(adapters).map(([type, a]) => ({ type, label: a.label, paid: a.paid, device: !!a.device, builtin: !!a.builtin, fields: a.fields, capabilities: a.capabilities }));
 function splitSettings(adapter, values = {}, existing = {}) {
   const config2 = {}, secret2 = {};
@@ -23735,7 +23699,7 @@ function spokenTime(text2, now, zone = DEFAULT_ZONE) {
   if (hour === null || hour > 23 || minute > 59) return null;
   if (hour >= 1 && hour <= 7 && !/\bam\b|morning|ಬೆಳಗ್ಗೆ|ಬೆಳಿಗ್ಗೆ|सुबह/.test(s)) hour += 12;
   if (hour >= 8 && hour < 12 && /pm$/.test(dayPart(s)) && !/^noon/.test(dayPart(s))) hour += 12;
-  const base2 = startOfLocalDay(now, zone);
+  const base = startOfLocalDay(now, zone);
   let add = null;
   if (later2) add = later2.days;
   else if (dayAfter.test(s)) add = 2;
@@ -23746,7 +23710,7 @@ function spokenTime(text2, now, zone = DEFAULT_ZONE) {
     if (d >= 0) add = (d - local(now, zone).day + 7) % 7 || 7;
   }
   if (add === null) return null;
-  const at2 = base2 + add * dayMs + (hour * 60 + minute) * 6e4;
+  const at2 = base + add * dayMs + (hour * 60 + minute) * 6e4;
   return at2 > now ? at2 : null;
 }
 
@@ -25913,9 +25877,9 @@ async function workerState(s, now = Date.now()) {
 var ACTIVE2 = activeStatuses.map((s) => `'${s}'`).join(",");
 var LEASE2 = 12e4;
 var MAX_REQUEUES = 3;
-var merge2 = (base2, extra) => {
-  const out = { ...base2 };
-  for (const [k, v] of Object.entries(extra || {})) out[k] = v && typeof v === "object" && !Array.isArray(v) && base2[k] && typeof base2[k] === "object" ? merge2(base2[k], v) : v;
+var merge2 = (base, extra) => {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(extra || {})) out[k] = v && typeof v === "object" && !Array.isArray(v) && base[k] && typeof base[k] === "object" ? merge2(base[k], v) : v;
   return out;
 };
 function context2(env) {
@@ -28341,7 +28305,6 @@ var autoRule = external_exports.object({ enabled: external_exports.boolean(), ag
 var autoSchema = external_exports.object({ enabled: external_exports.boolean(), restHours: external_exports.number().int().min(0).max(720), triggers: external_exports.object(Object.fromEntries(Object.keys(AUTO_TRIGGERS).map((k) => [k, k === "campaign" ? external_exports.object({ enabled: external_exports.boolean() }) : autoRule]))) });
 var limitSchema = external_exports.object({
   limits: external_exports.object({ agents: external_exports.number().int().min(1).max(500), dailyCalls: external_exports.number().int().min(1).max(2e4), concurrentCalls: external_exports.number().int().min(1).max(100), monthlySpendMinor: rupees2, aiDailyMinor: rupees2.default(0), aiMonthlyMinor: rupees2.default(0) }),
-  billing: external_exports.object({ plan: text(60, 1), license: external_exports.enum(["internal", "subscription", "one-time"]), monthlyMinor: rupees2, includedMinutes: external_exports.number().int().min(0).max(1e7), overageMinor: rupees2 }),
   allowedTypes: external_exports.array(external_exports.string().max(40)).max(30).nullable()
 }).partial();
 var actions = {
@@ -28447,17 +28410,12 @@ var actions = {
   audit: "settings",
   ai_usage: "billing",
   billing: "billing",
-  invoice_save: "billingManage",
-  payment_add: "billingManage",
   workspaces: "settings",
-  workspace_create: "settings",
   workspace_limits: "settings",
-  workspace_status: "settings",
-  provider_policy: "settings",
-  import_priority_voice: "settings"
+  provider_policy: "settings"
 };
-var superOnly = /* @__PURE__ */ new Set(["workspace_create", "workspace_limits", "workspace_status", "provider_policy", "service_get", "service_do", "auto_limits"]);
-var approvers = /* @__PURE__ */ new Set(["provider_approve", "live_approve", "testcall_phone", "import_priority_voice"]);
+var superOnly = /* @__PURE__ */ new Set(["workspace_limits", "provider_policy", "service_get", "service_do", "auto_limits"]);
+var approvers = /* @__PURE__ */ new Set(["provider_approve", "live_approve", "testcall_phone"]);
 async function aivoice({ x, env, user, gate, email: email4, now, studioConfig, role }) {
   const permission = Object.hasOwn(actions, x.action) && actions[x.action];
   check2(permission, "Unknown AI Voice action.");
@@ -29112,13 +29070,13 @@ var handlers2 = {
   async intelligence(c) {
     const f = external_exports.object({ mode: external_exports.enum(["simulation", "live"]), days: external_exports.number().int().min(1).max(366), agent: optionalId }).parse(c.x.filter), leads2 = await visibleLeads(c);
     const rows = (await c.s.all("SELECT c.*,a.name AS agent_name,m.summary,m.generated_by,m.reviewed_at FROM voice_summaries m JOIN voice_calls c ON c.id=m.call_id LEFT JOIN voice_agents a ON a.id=c.agent_id WHERE c.workspace_id=? AND c.mode=? AND c.started_at>=? AND (?='' OR c.agent_id=?) ORDER BY c.started_at DESC LIMIT 2000", c.ws, f.mode, c.now - f.days * 864e5, f.agent, f.agent)).filter((r) => maySeeCall(c, r, leads2));
-    const base2 = (r) => ({ call: r.id, leadName: leads2.get(r.lead_id)?.name || "Unknown caller", at: r.started_at }), each = (key2) => rows.flatMap((r) => (r.summary[key2] || []).map((text2) => ({ ...base2(r), text: text2 }))).slice(0, 100);
+    const base = (r) => ({ call: r.id, leadName: leads2.get(r.lead_id)?.name || "Unknown caller", at: r.started_at }), each = (key2) => rows.flatMap((r) => (r.summary[key2] || []).map((text2) => ({ ...base(r), text: text2 }))).slice(0, 100);
     return {
       total: rows.length,
       unreviewed: rows.filter((r) => !r.reviewed_at).length,
       questions: each("unanswered"),
       objections: each("objections"),
-      calls: rows.slice(0, 100).map((r) => ({ ...base2(r), agentName: r.agent_name || "", outcome: r.outcome, requirement: r.summary.requirement || "", reviewed: !!r.reviewed_at, nextStep: nextStep(r, r.summary) }))
+      calls: rows.slice(0, 100).map((r) => ({ ...base(r), agentName: r.agent_name || "", outcome: r.outcome, requirement: r.summary.requirement || "", reviewed: !!r.reviewed_at, nextStep: nextStep(r, r.summary) }))
     };
   },
   async live(c) {
@@ -29458,8 +29416,8 @@ var handlers2 = {
     for (const p of providers) {
       const v = { ...publicProvider(p), usage: usage[p.id] || { costMinor: 0, minutes: 0, calls: 0 } };
       if (p.kind === "telephony" && p.secret && env.PUBLIC_ORIGIN) {
-        const { hook } = await c.ctx.secrets(p), base2 = env.PUBLIC_ORIGIN + "/api/hooks/voice/" + p.id + "/" + hook;
-        if (c.owner || isBusinessAdmin(c.role)) v.hooks = p.type === "exotel" ? { "Status address": base2, "Voicebot stream address": env.PUBLIC_ORIGIN.replace(/^http/, "ws") + "/api/media/hook/" + p.id + "/" + hook } : { "Status address": base2, ...adapters[p.type].answer ? { "Incoming call address": base2 + "/answer" } : {} };
+        const { hook } = await c.ctx.secrets(p), base = env.PUBLIC_ORIGIN + "/api/hooks/voice/" + p.id + "/" + hook;
+        if (c.owner || isBusinessAdmin(c.role)) v.hooks = p.type === "exotel" ? { "Status address": base, "Voicebot stream address": env.PUBLIC_ORIGIN.replace(/^http/, "ws") + "/api/media/hook/" + p.id + "/" + hook } : { "Status address": base, ...adapters[p.type].answer ? { "Incoming call address": base + "/answer" } : {} };
       }
       views.push(v);
     }
@@ -29743,46 +29701,13 @@ var handlers2 = {
   /* --------------------------------------------------------------- billing */
   async billing(c) {
     const { s, ws, w, now } = c, months2 = await s.all("SELECT period,mode,sum(seconds) AS s_n,count(*) AS c_n,sum(ceil(seconds/60.0)) AS m_n,sum(cost_minor) AS t_minor FROM voice_usage WHERE workspace_id=? GROUP BY period,mode ORDER BY period DESC LIMIT 48", ws);
-    const plan = w.settings.billing, current = months2.find((m) => m.period === period(now) && m.mode === "live");
-    const minutes2 = Number(current?.m_n || 0), over = Math.max(0, minutes2 - plan.includedMinutes);
+    const current = months2.find((m) => m.period === period(now) && m.mode === "live");
     return {
-      plan,
       limits: w.settings.limits,
       period: period(now),
       months: months2.map((m) => ({ period: m.period, mode: m.mode, calls: m.c_n, minutes: Number(m.m_n), costMinor: m.t_minor })),
-      current: { minutes: minutes2, overage: over, chargeMinor: (plan.license === "subscription" ? plan.monthlyMinor : 0) + over * plan.overageMinor, costMinor: (await spending(s, ws, now)).month },
-      invoices: (await s.all("SELECT * FROM voice_billing WHERE workspace_id=? ORDER BY created_at DESC LIMIT 200", ws)).map((b) => ({ id: b.id, number: b.number, description: b.description, amountMinor: b.amount_minor, paidMinor: b.paid_minor, status: b.status, period: b.period, dueAt: b.due_at, payments: b.payments, rev: b.rev, createdAt: b.created_at })),
-      canEdit: c.gate.voice("billingManage")
+      current: { minutes: Number(current?.m_n || 0), costMinor: (await spending(s, ws, now)).month }
     };
-  },
-  async invoice_save(c) {
-    const { s, ws, now } = c;
-    const d = external_exports.object({ id: id4.optional(), rev: external_exports.number().int().optional(), number: text(40, 1), description: text(300, 1), amountMinor: rupees2, period: external_exports.string().regex(/^(\d{4}-\d{2})?$/).default(""), dueAt: at.nullable().default(null), status: external_exports.enum(["draft", "issued", "void"]) }).parse(c.x.data);
-    check2(!await s.one("SELECT id FROM voice_billing WHERE workspace_id=? AND number=? AND id<>?", ws, d.number, d.id || ""), "This invoice number is already used.");
-    if (!d.id) {
-      check2(d.status !== "void", "Save the invoice first.");
-      await s.insert("voice_billing", { id: uid("vb"), workspace_id: ws, number: d.number, description: d.description, amount_minor: d.amountMinor, status: d.status, period: d.period, due_at: d.dueAt, created_by: c.email, created_at: now, updated_at: now });
-    } else {
-      const old = await mine2(c, "voice_billing", d.id, "Invoice");
-      check2(["draft", "issued"].includes(old.status), "This invoice is closed.");
-      check2(old.status === "draft" || old.number === d.number && old.amount_minor === d.amountMinor && old.description === d.description, "An issued invoice cannot be changed. Void it and create a new one.");
-      check2(old.status !== "issued" || d.status !== "draft", "An issued invoice cannot go back to draft.");
-      check2(d.status !== "void" || old.paid_minor === 0, "This invoice has payments.");
-      changed(await s.run("UPDATE voice_billing SET number=?,description=?,amount_minor=?,period=?,due_at=?,status=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", d.number, d.description, d.amountMinor, d.period, d.dueAt, d.status, now, d.id, d.rev ?? -1));
-    }
-    await c.audit("Saved invoice", d.number, { status: d.status });
-    return { ok: true };
-  },
-  async payment_add(c) {
-    const { s, now } = c, b = await mine2(c, "voice_billing", c.x.id, "Invoice");
-    const d = external_exports.object({ amountMinor: rupees2.min(1), method: external_exports.enum(["Bank transfer", "UPI", "Cash", "Cheque", "Other"]), reference: text(100).default(""), nonce: id4 }).parse(c.x.data);
-    check2(b.status === "issued", "Issue the invoice before recording a payment.");
-    if (b.payments.some((p) => p.nonce === d.nonce)) return { ok: true };
-    check2(b.paid_minor + d.amountMinor <= b.amount_minor, "The payment is more than the amount due.");
-    const paid = b.paid_minor + d.amountMinor;
-    changed(await s.run("UPDATE voice_billing SET paid_minor=?,payments=?,status=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", paid, JSON.stringify([...b.payments, { ...d, at: now, by: c.email }]), paid === b.amount_minor ? "paid" : "issued", now, b.id, c.x.rev ?? -1));
-    await c.audit("Recorded payment", b.number, { amountMinor: d.amountMinor, method: d.method });
-    return { ok: true };
   },
   /* ----------------------------------------------------------- Super Admin */
   async workspaces(c) {
@@ -29792,38 +29717,17 @@ var handlers2 = {
     const list2 = [];
     for (const r of rows) {
       const w = await c.ctx.workspace(r.id);
-      list2.push({ id: r.id, name: r.name, status: r.status, rev: r.rev, agents: r.agents_n, calls: r.calls_n, members: members2.filter((m) => workspaceOf(m) === r.id).length, enabled: w.settings.enabled, live: w.settings.live.enabled, limits: w.settings.limits, billing: w.settings.billing, allowedTypes: w.settings.allowedTypes });
+      list2.push({ id: r.id, name: r.name, status: r.status, rev: r.rev, agents: r.agents_n, calls: r.calls_n, members: members2.filter((m) => workspaceOf(m) === r.id).length, enabled: w.settings.enabled, live: w.settings.live.enabled, limits: w.settings.limits, allowedTypes: w.settings.allowedTypes });
     }
     return { workspaces: list2, policies: Object.fromEntries((await c.s.all("SELECT type,enabled FROM voice_provider_policies")).map((r) => [r.type, r.enabled])), types: [...catalogue().filter((t) => t.type !== "simulation").map((t) => ({ key: t.type, label: t.label })), ...aiCatalogue().map((t) => ({ key: t.kind + ":" + t.type, label: t.label + " (" + AI_KINDS[t.kind].toLowerCase() + ")" }))] };
-  },
-  async workspace_create(c) {
-    const name2 = text(80, 2).parse(c.x.name), stmt = (q, ...a) => c.env.DB.prepare(q).bind(...a);
-    const key2 = await createBusiness({ stmt, one: (q, ...a) => stmt(q, ...a).first(), all: async (q, ...a) => (await stmt(q, ...a).all()).results, find: c.crm.find, transaction: c.env.TRANSACTION, email: c.email, now: c.now }, { name: name2, services: c.x.services || ["General enquiry"] });
-    if (c.x.template) {
-      const source = await c.ctx.agent(id4.parse(c.x.template), MAIN_WORKSPACE);
-      check2(source, "Template agent not found.");
-      const config2 = { ...source.config, business: { name: name2, about: "", services: "", pricing: "" }, transfer: { to: "", phone: "", note: "" } };
-      await handlers2.agent_save({ ...c, ws: key2, w: await c.ctx.workspace(key2), audit: (a, t, d) => c.s.audit(key2, c.email, a, t, d, c.now), x: { data: { name: source.name, purpose: source.purpose, config: config2 } } });
-    }
-    return { id: key2 };
   },
   async workspace_limits(c) {
     const d = limitSchema.parse(c.x.data);
     await saveSettings(c, { ...c.w.settings, ...d }, c.x.rev);
-    await c.audit("Changed plan and limits", c.ws, { sections: Object.keys(d) });
+    await c.audit("Changed limits", c.ws, { sections: Object.keys(d) });
     if (Array.isArray(d.allowedTypes)) {
       for (const p of await c.s.all("SELECT * FROM voice_providers WHERE workspace_id=? AND kind='telephony' AND enabled", c.ws)) if (!d.allowedTypes.includes(p.type)) await stopProvider(c.ctx, p, { by: c.email, now: c.now, keepEnabled: true });
     }
-    return { ok: true };
-  },
-  async workspace_status(c) {
-    check2(c.ws !== MAIN_WORKSPACE, "The main workspace cannot be suspended. Switch the module off instead.");
-    const status = external_exports.enum(["active", "suspended"]).parse(c.x.status);
-    await c.s.tx(async () => {
-      await c.s.run("UPDATE voice_workspaces SET status=?,rev=rev+1,updated_at=? WHERE id=?", status, c.now, c.ws);
-      if (status === "suspended") await c.s.run("UPDATE voice_call_queue SET state='suspended',reason='Workspace suspended',lease_token=NULL,updated_at=? WHERE workspace_id=? AND state IN ('queued','leased')", c.now, c.ws);
-      await c.audit(status === "active" ? "Reactivated workspace" : "Suspended workspace", c.ws);
-    });
     return { ok: true };
   },
   async provider_policy(c) {
@@ -29834,58 +29738,11 @@ var handlers2 = {
     let suspended = 0;
     if (!enabled) for (const p of await c.s.all("SELECT * FROM voice_providers WHERE kind='telephony' AND type=? AND enabled", key2)) suspended += (await stopProvider(c.ctx, p, { by: c.email, now: c.now, keepEnabled: true })).suspended;
     return { ok: true, suspended };
-  },
-  /** Imports the workspace backup file exported by the standalone Priority Voice app. */
-  async import_priority_voice(c) {
-    const { s, crm, ws, now, email: email4, studioConfig } = c;
-    const p = external_exports.object({ name: external_exports.string().max(100), agents: external_exports.array(external_exports.object({ name: external_exports.string().min(1).max(100), faq: external_exports.string().max(2e3), question: external_exports.string().max(1e3), language: external_exports.string(), transfer: external_exports.boolean(), open: external_exports.record(external_exports.string(), external_exports.string().max(2e3)) })).max(100), contacts: external_exports.array(external_exports.object({ name: external_exports.string().min(1).max(100), phone: external_exports.string().regex(/^\+[1-9]\d{7,14}$/), language: external_exports.string(), stage: external_exports.string(), notes: external_exports.string().max(2e3), consent: external_exports.boolean(), consentNote: external_exports.string().max(500), recordConsent: external_exports.boolean(), recordNote: external_exports.string().max(500) })).max(2e3).default([]), bills: external_exports.array(external_exports.object({ description: external_exports.string().max(150), amount: external_exports.number().min(0).max(1e7), status: external_exports.string(), date: external_exports.string().max(40) })).max(500).default([]) }).safeParse(c.x.backup);
-    check2(p.success, "This is not a Priority Voice workspace backup.");
-    const done = { agents: 0, leads: 0, existing: 0, invoices: 0 }, stages = studioConfig.pipelines[0].stages.map((v) => v.name);
-    return s.tx(async () => {
-      for (const a of p.data.agents) {
-        if (await s.one("SELECT id FROM voice_agents WHERE workspace_id=? AND lower(name)=lower(?) AND status<>'archived'", ws, a.name.slice(0, 60))) continue;
-        const config2 = defaultAgentConfig(p.data.name || c.w.name);
-        config2.business.about = a.faq;
-        config2.opening = Object.fromEntries(LANGUAGES.filter((l) => a.open[l]).map((l) => [l, a.open[l].slice(0, 500)]));
-        config2.languages = LANGUAGES.includes(a.language) ? [a.language] : ["Kannada", "English", "Hindi"];
-        config2.defaultLanguage = config2.languages[0];
-        config2.questions[0].text = a.question.slice(0, 300);
-        config2.tools = config2.tools.filter((t) => t !== "transfer_human" || a.transfer);
-        await handlers2.agent_save({ ...c, x: { data: { name: a.name.slice(0, 60), purpose: "Imported from Priority Voice", config: config2 } } });
-        done.agents++;
-      }
-      for (const v of p.data.contacts) {
-        const phone2 = phone(v.phone);
-        let lead = await crm.byPhone(ws, phone2);
-        if (lead) done.existing++;
-        else {
-          const blocked = v.stage === "Do not contact";
-          lead = { id: uid("l"), kind: "lead", name: v.name, phone: v.phone, normalized: phone2, company: "", email: "", city: "", service: "General enquiry", channel: "Other", stage: stages.includes(v.stage) ? v.stage : stages[0], value: 0, owner: "me", permission: blocked ? "Opted out" : "Unknown", archived: false, tags: "Priority Voice", created: now, stageHistory: [], ...LANGUAGES.includes(v.language) ? { language: v.language } : {}, ...tag3(c) };
-          await crm.insert(lead, now);
-          if (v.notes.trim()) await crm.insert({ id: uid("note"), kind: "note", lead: lead.id, body: v.notes, author: c.user.userId, authorName: "Priority Voice import", created: now, ...tag3(c) }, now);
-          if (blocked) await suppress(c.ctx, { workspace: ws, phone: phone2, lead, reason: "Marked Do not contact in Priority Voice", source: "Import", by: email4, now });
-          done.leads++;
-          if (!blocked) {
-            for (const [kind, ok, note] of [["call", v.consent, v.consentNote], ["recording", v.recordConsent, v.recordNote]])
-              if (ok && note.trim()) await s.insert("voice_consents", { id: uid("vn"), workspace_id: ws, lead_id: lead.id, phone: phone2, kind, status: "granted", source: "Priority Voice import", evidence: note, recorded_by: email4, recorded_at: now });
-          }
-        }
-      }
-      for (const [n, b] of p.data.bills.entries()) {
-        const amount3 = Math.round(b.amount * 100), status = { Issued: "issued", Paid: "paid", Void: "void" }[b.status] || "draft";
-        const number5 = "PV-" + digest2(b.date + b.description + b.amount + n).slice(0, 8);
-        if (await s.one("SELECT id FROM voice_billing WHERE workspace_id=? AND number=?", ws, number5)) continue;
-        await s.insert("voice_billing", { id: uid("vb"), workspace_id: ws, number: number5, description: b.description || "Imported invoice", amount_minor: amount3, paid_minor: status === "paid" ? amount3 : 0, status, created_by: email4, created_at: now, updated_at: now });
-        done.invoices++;
-      }
-      await c.audit("Imported Priority Voice backup", ws, done);
-      return done;
-    });
   }
 };
 var liveKeys = () => [...Object.keys(adapters).filter((t) => t !== "simulation"), ...Object.entries(aiAdapters).flatMap(([k, v]) => Object.keys(v).map((t) => k + ":" + t))];
-async function saveSettings(c, settings2, rev2) {
-  changed(await c.s.run("UPDATE voice_workspaces SET settings=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", JSON.stringify(settings2), c.now, c.ws, rev2 ?? -1));
+async function saveSettings(c, settings, rev2) {
+  changed(await c.s.run("UPDATE voice_workspaces SET settings=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", JSON.stringify(settings), c.now, c.ws, rev2 ?? -1));
 }
 async function endCall(ctx, call2) {
   try {
@@ -31777,16 +31634,12 @@ async function restore(storage2, file2, password) {
 
 // server/start.mjs
 process.umask(63);
-var base = fileURLToPath3(new URL("../", import.meta.url));
 var cmd = process.argv[2] || "start";
-var settings = starterSettings(
-  JSON.parse(readFileSync(join4(base, "client.json"), "utf8"))
-);
 var storage = await openStorage({ upgrade: cmd === "backup" ? false : cmd === "restore" && process.argv[3] ? await backupVersion(process.argv[3], process.env.BACKUP_PASSWORD || "").catch((e) => {
   console.error(e.message);
   process.exit(1);
 }) : true });
-var auth2 = accounts(storage, settings);
+var auth2 = accounts(storage);
 if (cmd === "recover") {
   const { password } = await auth2.recover();
   console.log("Temporary password of the Super Admin: " + password + "\nSet your own within 24 hours after signing in, or the account locks.");

@@ -1,3 +1,4 @@
+import { presets } from "../app/workflows.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { backend, lead } from "./support/fixture.mjs";
@@ -192,7 +193,7 @@ test("export returns only leads in scope and is audited", async (t) => {
 test("workflow records respect scope and module flags", async (t) => {
   const { owner, staff } = await backend(t);
   const { readFile } = await import("node:fs/promises");
-  const config = JSON.parse(await readFile(new URL("../workflow-templates/00-blank-workflow.json", import.meta.url), "utf8"));
+  const config = structuredClone(presets.find((p) => p.name === "Blank workflow"));
   assert.equal((await owner.crm({ op: "studio", data: { id: "wf", kind: "workflow", config } })).code, 200);
   await staff("staff-b");
   const a = await staff("staff-a", { access: { scope: "own" } });

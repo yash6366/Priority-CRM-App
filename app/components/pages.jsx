@@ -1,53 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { isBusinessAdmin } from "../config-studio.mjs";
 import { auth, signInState } from "../auth";
-import {
-  Search,
-  Filter,
-  Plus,
-  Download,
-  FileInput,
-  Phone,
-  PhoneCall,
-  PhoneIncoming,
-  PhoneOutgoing,
-  Clock3,
-  RefreshCw,
-  Copy,
-  CheckCheck,
-  MessageCircle,
-  Send,
-  ChevronLeft,
-  MoreHorizontal,
-  UserRound,
-  Trash2,
-  ClipboardList,
-  Archive,
-  Plug,
-  Settings,
-  BookOpen,
-  Edit3,
-  SendHorizontal,
-  Users,
-  CalendarPlus,
-  Check,
-  FilePenLine,
-  Info,
-  Activity,
-} from "lucide-react";
-import {
-  day,
-  channels,
-  fmt,
-  date,
-  money,
-  time,
-  relative,
-  uid,
-  parseDate,
-  dateTime,
-  digits,
-} from "../crm-utils.mjs";
+import { Search, Plus, Download, FileInput, Phone, RefreshCw, Copy, CheckCheck, Send, ChevronLeft, MoreHorizontal, ClipboardList, Archive, Plug, Settings, Edit3, SendHorizontal, CalendarPlus, Activity } from "lucide-react";
+import { day, channels, date, money, time, relative, uid } from "../crm-utils.mjs";
 import { Brand, Avatar, Add, Empty, useCRM, Select, Page, Stage } from "./ui";
 import { TaskRow } from "./dashboard";
 const filters = (arr, all) => [{ label: all, value: "All" }, ...arr];

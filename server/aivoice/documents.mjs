@@ -10,7 +10,7 @@ const entities = (s) => s.replace(/&(amp|lt|gt|quot|apos|nbsp|#(\d+)|#x([0-9a-f]
 });
 export const tidy = (s) => String(s).normalize("NFC").replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 
-export function docxText(buf) {
+function docxText(buf) {
   const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]));
   check(buf.readUInt32BE(0) === 0x504b0304 && end >= 0, "This is not a Word (.docx) document.");
   let p = buf.readUInt32LE(end + 16);
@@ -37,7 +37,7 @@ export function docxText(buf) {
  * Reads text from ordinary PDFs (Flate streams, object streams, ToUnicode maps).
  * Scanned, encrypted or unusually encoded files are refused rather than imported as garbage.
  */
-export function pdfText(buf) {
+function pdfText(buf) {
   check(buf.toString("latin1", 0, 1024).includes("%PDF-"), "This is not a PDF document.");
   const src = buf.toString("latin1");
   check(!/\/Encrypt\s+\d+\s+\d+\s+R/.test(src), "This PDF is password protected. Paste the text instead.");

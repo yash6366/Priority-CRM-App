@@ -20,7 +20,7 @@ export function humanBlock(tests, language) {
   return mine[0].invented ? "In the latest test in " + language + " the agent invented something. Correct it and test again." : "";
 }
 export const phonePassed = (tests) => tests.some((t) => t.way === "telephone" && Object.keys(CALL_CHECKS).every((k) => t.checks[k] === "yes"));
-export const PHONE_BLOCK = "One authorised test call has to pass first. Until then only the approved test telephone can be called.";
+const PHONE_BLOCK = "One authorised test call has to pass first. Until then only the approved test telephone can be called.";
 
 /** Why this real call may not happen, or "". `single` is a call that one person started, or one that came in. */
 export async function callBlock(s, w, { language, phone, single = false }) {

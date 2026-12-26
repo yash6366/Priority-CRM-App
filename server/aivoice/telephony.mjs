@@ -338,7 +338,6 @@ const simulation = {
 };
 
 export const adapters = { simulation, exotel, twilio, plivo, asterisk, freeswitch, sip, android_sim: androidSim };
-export const liveTypes = Object.keys(adapters).filter((t) => t !== "simulation" && t !== "android_sim");
 export const catalogue = () =>
   Object.entries(adapters).map(([type, a]) => ({ type, label: a.label, paid: a.paid, device: !!a.device, builtin: !!a.builtin, fields: a.fields, capabilities: a.capabilities }));
 

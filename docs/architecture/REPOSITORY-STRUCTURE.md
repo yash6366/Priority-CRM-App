@@ -38,4 +38,6 @@ The suggested tree (`apps/`, `services/`, `packages/`) was compared with what ex
 
 ## Removed
 
-No working part was deleted. `/api/voice` and `/api/aivoice` stay because installed Android versions call them. `server/voice.mjs` (employee phone calls) and `server/aivoice/` (AI calls) look alike but do different jobs.
+- 26 December 2026: tools and settings for delivering copies to clients, invoices and licences, the old `Priority-Voice` app and its import, a sample function, the social planner, invitation codes, and dated reports about problems that are solved. All of it is still in the Git history.
+- `/api/voice` and `/api/aivoice` stay because installed Android versions call them. `server/voice.mjs` (employee phone calls) and `server/aivoice/` (AI calls) look alike but do different jobs.
+- The table `voice_billing` stays, unused, because deleting a table deletes data.

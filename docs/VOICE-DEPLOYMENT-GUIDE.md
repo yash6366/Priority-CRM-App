@@ -96,4 +96,4 @@ Provider credentials are entered in the CRM, not here.
 
 ## Client workspaces
 
-One installation can hold several clients: **AI Voice → Settings → Client workspaces**. Leads, staff, agents, documents, numbers, credentials, limits and invoices are separate. Pipeline stages, custom fields, roles, CRM logo and linked social accounts are shared by the installation. A client who needs those separate, or their own domain, should get their own installation.
+One installation holds all your businesses: **Businesses**. Limits for each: **AI Voice → Settings → Limits per business**. Leads, staff, agents, documents, numbers, credentials, and limits are separate. Pipeline stages, custom fields, roles, CRM logo and linked social accounts are shared by the installation. A client who needs those separate, or their own domain, should get their own installation.

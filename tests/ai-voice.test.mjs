@@ -33,7 +33,6 @@ test("roles get only their voice permissions, enforced on the server", async (t)
   refused(await tele.voice("billing"), /does not include/);
   refused(await tele.voice("analytics", { filter: { from: 1, to: 2, mode: "live" } }), /does not include/);
   ok(await accounts.voice("billing"));
-  refused(await client.voice("invoice_save", { data: {} }), /does not include/);
   ok(await manager.voice("agent_save", { data: { name: "By manager", config: agentConfig() } }));
   refused(await manager.voice("provider_policy", { type: "exotel", enabled: false }), /does not include|Super Admin/);
   refused(await manager.voice("live_approve", { data: {} }), /does not include|business owner/);
@@ -45,7 +44,7 @@ test("roles get only their voice permissions, enforced on the server", async (t)
 test("workspaces are isolated in the service and in the database", async (t) => {
   const { owner, staff, storage } = await backend(t);
   await enableVoice(owner);
-  const w = ok(await owner.voice("workspace_create", { name: "Client One" })).id;
+  const w = ok(await owner.crm({ op: "businesses", action: "create", data: { name: "Client One", services: ["General enquiry"] } })).id;
   const agent = await publishedAgent(owner);
   const clientAgent = await publishedAgent(owner, "Asha", {}, w);
   ok(await owner.crm({ op: "save", data: lead("main-lead", "+919800000001") }));
@@ -65,7 +64,8 @@ test("workspaces are isolated in the service and in the database", async (t) => 
   // Even a bug in the service could not mix tenants: composite foreign keys refuse it.
   await assert.rejects(storage.DB.prepare("INSERT INTO voice_agent_knowledge(agent_id,document_id,workspace_id) VALUES(?,?,?)").bind(clientAgent, doc, w).run());
   // Suspending a client stops their access and nobody else's.
-  ok(await owner.voice("workspace_status", { workspace: w, status: "suspended" }));
+  const { rev } = ok(await owner.crm({ op: "businesses", action: "list" })).businesses.find((b) => b.id === w);
+  ok(await owner.crm({ op: "businesses", action: "update", id: w, rev, data: { status: "suspended" } }));
   refused(await boss.voice("overview"), /suspended/);
   ok(await owner.voice("overview"));
 });
@@ -151,7 +151,7 @@ test("a demo campaign runs the whole path from lead to follow-up", async (t) => 
   const b = ok(await owner.voice("billing"));
   assert.equal(b.months[0].calls, 7);
   assert.equal(b.months[0].costMinor, 0);
-  assert.equal(b.current.chargeMinor, 0);
+  assert.equal(b.current.minutes, 0, "practice calls are not real minutes");
 });
 
 test("simulating a real lead only proposes changes", async (t) => {
@@ -264,23 +264,6 @@ test("recordings need consent, stay private and expire", async (t) => {
   assert.equal(ok(await owner.voice("calls")).calls.length, 1, "the call itself remains");
 });
 
-test("billing: invoices, partial payments and no edits after issue", async (t) => {
-  const { owner } = await backend(t);
-  await enableVoice(owner);
-  const inv = { number: "INV-1", description: "October", amountMinor: 100000, period: "2026-10", status: "issued" };
-  ok(await owner.voice("invoice_save", { data: inv }));
-  refused(await owner.voice("invoice_save", { data: inv }), /already used/);
-  let [b] = ok(await owner.voice("billing")).invoices;
-  refused(await owner.voice("invoice_save", { data: { ...inv, id: b.id, rev: b.rev, amountMinor: 5 } }), /cannot be changed/);
-  const pay = (amountMinor, nonce, rev) => owner.voice("payment_add", { id: b.id, rev, data: { amountMinor, method: "UPI", nonce } });
-  ok(await pay(40000, "p1", b.rev));
-  ok(await pay(40000, "p1", b.rev));
-  refused(await pay(70000, "p2", b.rev + 1), /more than the amount/);
-  ok(await pay(60000, "p3", b.rev + 1));
-  [b] = ok(await owner.voice("billing")).invoices;
-  assert.deepEqual([b.status, b.paidMinor, b.payments.length], ["paid", 100000, 2]);
-});
-
 test("interrupted work is recovered without repeating a call", async (t) => {
   const { owner, env, storage } = await backend(t);
   await enableVoice(owner);
@@ -295,22 +278,5 @@ test("interrupted work is recovered without repeating a call", async (t) => {
   const calls = ok(await owner.voice("calls")).calls;
   assert.equal(calls.length, 6);
   assert.equal(new Set(calls.map((c) => c.lead)).size, 6);
-});
-
-test("the Priority Voice backup imports without duplicates", async (t) => {
-  const { owner } = await backend(t);
-  await enableVoice(owner);
-  ok(await owner.crm({ op: "save", data: lead("old", "+919800000001") }));
-  const person = (name, phone, extra = {}) => ({ name, phone, language: "Kannada", stage: "New", notes: "Met at expo", consent: true, consentNote: "Signed form 12", recordConsent: false, recordNote: "", ...extra });
-  const backup = { name: "Old workspace", agents: [{ name: "Kavya", faq: "We design homes.", question: "What do you need?", language: "Kannada", transfer: true, open: { Kannada: "ನಮಸ್ಕಾರ" } }], contacts: [person("Known", "+919800000001"), person("New one", "+919800000002"), person("Blocked", "+919800000003", { stage: "Do not contact" })], bills: [{ description: "Setup", amount: 1500.5, status: "Paid", date: "2026-10-01" }] };
-  assert.deepEqual(ok(await owner.voice("import_priority_voice", { backup })), { agents: 1, leads: 2, existing: 1, invoices: 1 });
-  assert.deepEqual(ok(await owner.voice("import_priority_voice", { backup })), { agents: 0, leads: 0, existing: 3, invoices: 0 }, "repeating it adds nothing");
-  const rows = ok(await owner.crm({ op: "load" })).records.filter((r) => r.kind === "lead");
-  assert.equal(rows.length, 3);
-  const fresh = rows.find((r) => r.name === "New one");
-  assert.equal(ok(await owner.voice("consents", { lead: fresh.id })).call, true);
-  assert.equal(ok(await owner.voice("consents", { lead: rows.find((r) => r.name === "Blocked").id })).suppressed, true);
-  assert.equal(ok(await owner.voice("billing")).invoices[0].amountMinor, 150050);
-  refused(await owner.voice("import_priority_voice", { backup: { a: 1 } }), /not a Priority Voice/);
 });
 

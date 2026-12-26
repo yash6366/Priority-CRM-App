@@ -49,7 +49,6 @@ npm run build
 npm test
 ```
 
-Current working-tree evidence: production build passed and Node suite passed 38/38 on 23 Dec 2026. Android build and device limits are in `ANDROID-QA.md` and `FINAL-ACCEPTANCE-REPORT.md`.
 
 After review, obtain explicit owner authorization, then deploy to Vercel or update the dedicated host. No deployment was performed for this change.
 
