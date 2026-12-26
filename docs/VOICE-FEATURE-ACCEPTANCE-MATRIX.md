@@ -36,6 +36,7 @@
 | Feature | For | Runs on | Code · action | Needs | Permission | Stored | Automated tests | Tried by hand | Limits, what you must do | Status |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Simulated calls and campaigns | Practise without calling | Web | `calls.mjs` · `campaign_*`, `call_place` | None | Campaigns, calls | `voice_calls`, queue | Yes | Browser | Text only, no sound | SIMULATION ONLY |
+| Automatic calling | Calls start from seven kinds of event | Server, web | `auto.mjs`, `auto.jsx` · `auto_*` | None for simulation | Settings; owner for real calls | `voice_call_queue` | `auto-calling.test` | Browser, simulation. One spoken run over a simulated phone line | [Not tested on a real line](VOICE-AUTOMATIC-CALLING.md#what-was-tested) | IMPLEMENTED — AWAITING LIVE VERIFICATION |
 | Consent, do-not-call, hours, limits | Refuse calls that are not allowed | Server | `calls.mjs` · `consent_*`, `suppression_*` | None | Consent | `voice_consents`, `voice_suppression_list` | Yes | Browser | Not proof of legality. A misheard opt-out is missed | VERIFIED WORKING |
 | Exotel, Twilio, Plivo | Real calls | Server | `telephony.mjs`, `hooks.mjs` | Your account | Settings, owner approval | `voice_calls`, events | Mocks | No | Account, approved number, supervised test | IMPLEMENTED — AWAITING LIVE VERIFICATION |
 | Asterisk, SIP trunk | Real calls without a cloud provider | Server | `telephony.mjs` | Your PBX and trunk | Settings, owner approval | Same | Mocks | No | Dial plan has never been run | IMPLEMENTED — AWAITING LIVE VERIFICATION |
@@ -63,19 +64,20 @@
 | Usage, costs, limits | Estimate and cap spending | Web | `usage.mjs` · `ai_usage`, `billing` | Your prices | Usage and invoices | `voice_ai_usage` | Yes | Real usage of local services shown | Estimates until a provider confirms | VERIFIED WORKING |
 | Android | Overview, qualified customers, calls, summaries, transcripts, tasks, appointments, requests, campaigns, service state | Android | `AiVoice.kt`, `AiVoiceScreens.kt` · `mobile`, `call_get` | None | Same as web | Encrypted copy, no transcripts or audio | 34 unit, 24 device | Emulator, synthetic data | Not on a physical phone. English only | VERIFIED WORKING |
 | Permissions, workspaces | Each person and client sees only their own | All | `index.mjs` | None | 15 permissions | Keys and triggers | Yes | Browser, three roles, earlier | No outside penetration test | VERIFIED WORKING |
-| Database update | Add tables without changing records | Server | `0009_voice_engine.sql` | None | — | — | On a database with data | No | Try on a copy first | VERIFIED WORKING |
+| Database update | Add tables without changing records | Server | `0009`, `0010` | None | — | — | On a database with data | No | Try on a copy first | VERIFIED WORKING |
 | Calendar connection | Check real availability | — | — | — | — | — | — | — | Clashes between requests are refused | NOT IMPLEMENTED |
-| Direct Meta and Google lead forms | Leads without a connector | — | — | — | — | — | — | — | Use the signed lead address | NOT IMPLEMENTED |
+| Meta lead forms | Leads straight from Facebook and Instagram | Server | `hooks.mjs` · `/api/hooks/lead` | Meta app, Page token | Settings | Lead, consent | Scripted Meta | No | Meta permission and a public address | IMPLEMENTED — AWAITING LIVE VERIFICATION |
+| Direct Google lead forms | Leads without a connector | — | — | — | — | — | — | — | Use the signed lead address | NOT IMPLEMENTED |
 | One-click erasure of a person | Privacy request | — | — | — | — | — | — | — | Manual steps in the security guide | NOT IMPLEMENTED |
 
 ## Test results
 
 | Check | Result |
 |---|---|
-| Server and web, full suite | 98 of 98 passed |
-| Voice engine | 10 of 10 passed |
+| Server and web, full suite | 110 of 110 passed |
+| Voice engine | 10 of 10 passed before automatic calling was added; its code has not changed since |
 | Web and server build | Passed |
-| Android unit tests, both variants | 34 of 34 passed each |
+| Android unit tests, both variants | 34 of 34 passed each, also before; no Android code changed |
 | Android device tests, emulator, Android 16 | 24 of 24 passed |
 | Android lint | Passed |
 
@@ -102,6 +104,8 @@ Run once in the browser Playground, and twice by a script that connects to the C
 
 ## Found and fixed in the last round
 
+- On a real call, a city or service the customer named was lost from the lead unless the agent had a question for it. Playground tests hid this.
+- Clearing an optional provider setting kept the old value.
 - The local model said it had saved requirements and had not. The CRM now extracts and saves them itself.
 - It mistook the callback time for the project start. Such dates are now dropped.
 - AI Voice field labels were too faint in the dark theme, and a badge was cut off on phones.
@@ -112,7 +116,7 @@ Run once in the browser Playground, and twice by a script that connects to the C
 1. A Kannada speaker completes [Kavya's test](VOICE-PLAYGROUND-GUIDE.md#kavyas-first-test).
 2. Your real services and prices, and a voice service you approve if Kavya should sound female.
 3. A server that stays on, with HTTPS and the voice engine.
-4. A provider account with approved numbers. For Exotel, also Voicebot streaming.
+4. A provider account with approved numbers. For Exotel, also AgentStream.
 5. The [compliance checklist](VOICE-COMPLIANCE-CHECKLIST.md), confirmed by the operator or a lawyer.
 6. The owner's spending limits and approval in the CRM.
 7. One supervised call to a phone you own ([steps](VOICE-TELEPHONY-GUIDE.md#steps-for-any-provider)).

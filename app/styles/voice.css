@@ -90,3 +90,5 @@ button.vrow:hover b, .vplain:hover b { color: var(--green); }
 .vswitch .grow small { display: block; color: var(--sub); }
 .aivoice .field { color: var(--sub); }
 .aivoice .between .inline { flex-wrap: wrap; }
+.aivoice .panel > p + .buttons, .aivoice .panel > .buttons + .notice { margin-top: 14px; }
+@media (max-width: 640px) { .vrule { flex-wrap: wrap; } .vrule .grow { flex-basis: 100%; } }

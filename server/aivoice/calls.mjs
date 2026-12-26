@@ -12,6 +12,7 @@ import { DEFAULT_ZONE, LEGAL_HOURS, intersect, nextAllowed, nextOpen, period, st
 import { digest, records, store, token, uid } from "./store.mjs";
 import { aiBlock } from "./usage.mjs";
 import { tidySessions } from "./sessions.mjs";
+import { autoHold, finishTask, scanDue } from "./auto.mjs";
 
 const ACTIVE = activeStatuses.map((s) => `'${s}'`).join(",");
 const LEASE = 120000;
@@ -199,12 +200,12 @@ export async function readyProvider(ctx, workspace, choice, now) {
   return { provider: p, paid: adapters[p.type].paid || adapter.paid, connection: row, adapter, number, trunk, spent };
 }
 
-export async function enqueue(ctx, { workspace, lead, agentId, campaign, mode, runAt, key, by, maxAttempts = 1, now }) {
+export async function enqueue(ctx, { workspace, lead, agentId, campaign, mode, runAt, key, by, maxAttempts = 1, trigger = campaign ? "campaign" : "manual", ref = "", gapMinutes = null, expiresAt = null, blocked = "", now }) {
   // The unique index on (workspace, mode, phone) refuses a second waiting call to the same person.
   return ctx.s.run(
-    `INSERT INTO voice_call_queue(id,workspace_id,campaign_id,lead_id,agent_id,mode,phone,idempotency_key,run_at,max_attempts,created_by,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
-    uid("vq"), workspace.id, campaign?.id || null, lead.id, agentId, mode, leadPhone(lead), key, runAt, maxAttempts, by, now, now,
+    `INSERT INTO voice_call_queue(id,workspace_id,campaign_id,lead_id,agent_id,mode,phone,idempotency_key,run_at,max_attempts,created_by,created_at,updated_at,trigger,source_ref,gap_minutes,expires_at,state,reason)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
+    uid("vq"), workspace.id, campaign?.id || null, lead.id, agentId, mode, leadPhone(lead), key, runAt, maxAttempts, by, now, now, trigger, String(ref).slice(0, 200), gapMinutes, expiresAt, blocked ? "cancelled" : "queued", String(blocked).slice(0, 300),
   );
 }
 const closeQueue = (ctx, item, state, reason, now) =>
@@ -228,7 +229,7 @@ export async function runQueue(env, { limit = 10, workspace = null, campaign = n
   const results = [];
   for (const item of items.sort((a, b) => a.run_at - b.run_at || (a.id < b.id ? -1 : 1))) {
     try {
-      results.push(await (item.mode === "simulation" ? runSimulated : runLive)(ctx, item, now));
+      results.push((await held(ctx, await ctx.workspace(item.workspace_id), item, now)) || await (item.mode === "simulation" ? runSimulated : runLive)(ctx, item, now));
     } catch (e) {
       console.error("Voice queue item failed", { id: item.id, name: e.name, message: e.message });
       // Only an untouched item goes back; one that reached a provider is handled by `recover`.
@@ -238,6 +239,15 @@ export async function runQueue(env, { limit = 10, workspace = null, campaign = n
   }
   if (items.length) await completeCampaigns(ctx, now);
   return results;
+}
+/** Applies the automatic-calling switches and rules to a call that is about to be made. Null when it may go on. */
+async function held(ctx, w, item, now) {
+  const no = await autoHold(ctx, w, item, now);
+  if (!no) return null;
+  if (no.at) return wait(ctx, item, no.at, no.reason, now);
+  if (no.hold) return suspend(ctx, item, no.reason, now);
+  await closeQueue(ctx, item, "cancelled", no.reason, now);
+  return { id: item.id, skipped: no.reason };
 }
 async function recover(ctx, now) {
   const { s } = ctx;
@@ -361,6 +371,8 @@ async function runLive(ctx, item, now) {
       }
       const current = await ctx.workspace(w.id), limits = current.settings.limits;
       if (workspaceBlocks(ctx, current).length) return { stop: await suspend(ctx, item, workspaceBlocks(ctx, current)[0], now) };
+      const off = await held(ctx, current, item, now);
+      if (off) return { stop: off };
       const count = async (sql, ...a) => (await s.one("SELECT count(*) AS c_n FROM voice_calls WHERE mode='live' AND " + sql, ...a)).c_n;
       const dayStart = startOfLocalDay(now, zone);
       if ((await count("workspace_id=? AND started_at>=?", w.id, dayStart)) >= limits.dailyCalls || (campaign?.config.dailyLimit && (await count("campaign_id=? AND started_at>=?", campaign.id, dayStart)) >= campaign.config.dailyLimit))
@@ -418,6 +430,11 @@ async function runLive(ctx, item, now) {
     }
     await s.run("UPDATE voice_calls SET status='failed',ended_at=?,reserved_minor=0,error=?,updated_at=? WHERE id=?", Date.now(), failure.message, Date.now(), call.id);
     await ctx.event(call, "rejected", "rejected", { message: failure.message });
+    if (failure.status === 429) {
+      // Asked too often, not broken: nothing was dialled, so the call waits its turn.
+      await s.run("UPDATE voice_call_queue SET state='leased',lease_until_at=?,updated_at=? WHERE id=? AND state='dialing'", Date.now() + LEASE, Date.now(), item.id);
+      return wait(ctx, item, now + 60000, r.provider.name + " asked for fewer calls a minute.", now);
+    }
     await s.run("UPDATE voice_providers SET failures=failures+1,health=CASE WHEN failures>=2 THEN 'failing' ELSE health END,health_note=?,health_at=? WHERE id=?", failure.message, Date.now(), r.provider.id);
     // Definitely not dialled: the next approved provider may take over.
     await s.run("UPDATE voice_call_queue SET state='leased',lease_until_at=?,updated_at=? WHERE id=? AND state='dialing'", Date.now() + LEASE, Date.now(), item.id);
@@ -452,7 +469,7 @@ export async function complete(ctx, callId, { status, seconds = 0, costMinor = n
     if (item && ["dialing", "check"].includes(item.state)) {
       const again = outcome === "no_answer" && item.attempts < item.max_attempts;
       const campaign = item.campaign_id ? await s.one("SELECT config,status FROM voice_campaigns WHERE id=?", item.campaign_id) : null;
-      const gap = (campaign?.config.gapMinutes || 60) * 60000;
+      const gap = (item.gap_minutes || campaign?.config.gapMinutes || 60) * 60000;
       if (again && campaign?.status !== "cancelled") {
         await s.run("UPDATE voice_call_queue SET state='queued',run_at=?,reason='No answer; retry due',updated_at=? WHERE id=?", call.mode === "simulation" ? now : now + gap, now, item.id);
         await leadState(ctx, item, "retry", outcome, now, item.attempts);
@@ -462,7 +479,9 @@ export async function complete(ctx, callId, { status, seconds = 0, costMinor = n
       }
     }
     // Lead update, follow-up and completion succeed or fail together.
-    return { call: { ...call, outcome }, after: await applyToCrm(ctx, { call: { ...call, outcome }, w, kept }, now) };
+    const after = await applyToCrm(ctx, { call: { ...call, outcome }, w, kept }, now);
+    if (item) await finishTask(ctx, item, { ...call, outcome }, now);
+    return { call: { ...call, outcome }, after };
   });
   if (!effects) return false;
   await ctx.event(effects.call, "ended", "ended", { status, outcome: effects.call.outcome }, now);
@@ -478,7 +497,9 @@ export async function completeLate(ctx, callId, result, now = Date.now()) {
     const w = await ctx.workspace(call.workspace_id);
     await s.insert("voice_summaries", { call_id: callId, workspace_id: call.workspace_id, summary: result.summary, generated_by: result.summary.engine === "model" ? "language model with source checks" : "dialogue rules", updated_at: now });
     if (call.campaign_id) await s.run("UPDATE voice_campaign_leads SET outcome=? WHERE campaign_id=? AND lead_id=?", result.outcome, call.campaign_id, call.lead_id);
-    return { after: await applyToCrm(ctx, { call, w, kept: result }, now) };
+    const after = await applyToCrm(ctx, { call, w, kept: result }, now), item = call.queue_id && (await s.one("SELECT * FROM voice_call_queue WHERE id=?", call.queue_id));
+    if (item) await finishTask(ctx, item, call, now);
+    return { after };
   });
   await effects?.after?.();
   return !!effects;
@@ -642,6 +663,7 @@ export async function retention(env, now = Date.now()) {
 export async function tick(env) {
   const now = Date.now(), ctx = context(env);
   // Serverless hosts cannot hold a call open, so they leave live work for the dedicated server.
+  await scanDue(env, now);
   const results = await runQueue(env, { now, mode: env.MEDIA_AVAILABLE ? null : "simulation" });
   await reconcile(env, now);
   const due = await ctx.s.one("INSERT INTO maintenance(job,updated) VALUES('voice-retention',?) ON CONFLICT(job) DO UPDATE SET updated=excluded.updated WHERE maintenance.updated<? RETURNING job", now, now - 3600000);

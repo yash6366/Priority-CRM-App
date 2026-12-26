@@ -22,7 +22,7 @@ Run all SQL migrations in [`drizzle/`](file:///d:/Priority/Priority-CRM/drizzle/
 5. `0004_shared_rate_limits.sql` — shared rate limits
 6. `0005_recording_retention.sql` — recording retention
 7. `0006_android_sync_journal.sql` and `0007_sync_commit_order.sql` — Android sync
-8. `0008_ai_voice.sql` and `0009_voice_engine.sql` — AI Voice (see [the AI Voice guide](VOICE-DEPLOYMENT-GUIDE.md))
+8. `0008_ai_voice.sql`, `0009_voice_engine.sql` and `0010_automatic_calling.sql` — AI Voice (see [the AI Voice guide](VOICE-DEPLOYMENT-GUIDE.md))
 
 Migrations are automatically applied at startup by [`server/storage.mjs`](file:///d:/Priority/Priority-CRM/server/storage.mjs) when connecting to PostgreSQL.
 

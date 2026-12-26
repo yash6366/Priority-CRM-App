@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BadgeIndianRupee, BookOpen, Bot, CalendarCheck2, ChartNoAxesCombined, FileAudio, Gauge, FileText, Hash, History, Layers, Megaphone, Mic, Plug, Radio, ScanSearch, Settings } from "lucide-react";
+import { BadgeIndianRupee, BookOpen, Bot, CalendarCheck2, ChartNoAxesCombined, FileAudio, Gauge, FileText, Hash, History, Layers, Megaphone, Mic, PhoneForwarded, Plug, Radio, ScanSearch, Settings } from "lucide-react";
 import { useCRM, Page, Select } from "./ui";
 import { Guard, Voice } from "./aivoice/kit";
 import { Playground } from "./aivoice/playground";
 import { Overview, LiveCalls, CallHistory, Recordings, Transcripts, Intelligence, Appointments, Analytics } from "./aivoice/monitor";
 import { Agents, AgentVersions, Knowledge, Campaigns } from "./aivoice/build";
+import { AutomaticCalling } from "./aivoice/auto";
 import { Numbers, Integrations, Costs, VoiceSettings } from "./aivoice/admin";
 
 const SECTIONS = [
@@ -14,6 +15,7 @@ const SECTIONS = [
   ["Agent Versions", Layers, "view", AgentVersions],
   ["Knowledge Base", BookOpen, "knowledge", Knowledge],
   ["Campaigns", Megaphone, "view", Campaigns],
+  ["Automatic Calling", PhoneForwarded, "settings", AutomaticCalling],
   ["Live Calls", Radio, "view", LiveCalls],
   ["Call History", History, "view", CallHistory],
   ["Recordings", FileAudio, "recordings", Recordings],

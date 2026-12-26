@@ -20983,6 +20983,16 @@ function normalizeVoiceFlags(raw, role) {
 }
 var LANGUAGES = ["Kannada", "Kannada-English", "English", "Hindi", "Telugu", "Tamil", "Malayalam", "Marathi"];
 var LANGUAGE_CODES = { Kannada: "kn", "Kannada-English": "kn", English: "en", Hindi: "hi", Telugu: "te", Tamil: "ta", Malayalam: "ml", Marathi: "mr" };
+var NOTICES = {
+  English: { ai: "You are speaking with an AI assistant.", recorded: "This call is recorded, as you agreed." },
+  Kannada: { ai: "\u0CA8\u0CBE\u0CA8\u0CC1 AI \u0CB8\u0CB9\u0CBE\u0CAF\u0C95\u0CBF, \u0CAE\u0CA8\u0CC1\u0CB7\u0CCD\u0CAF \u0C85\u0CB2\u0CCD\u0CB2.", recorded: "\u0CA8\u0CC0\u0CB5\u0CC1 \u0C92\u0CAA\u0CCD\u0CAA\u0CBF\u0CB0\u0CC1\u0CB5\u0C82\u0CA4\u0CC6 \u0C88 \u0C95\u0CB0\u0CC6 \u0CB0\u0CC6\u0C95\u0CBE\u0CB0\u0CCD\u0CA1\u0CCD \u0C86\u0C97\u0CC1\u0CA4\u0CCD\u0CA4\u0CBF\u0CA6\u0CC6." },
+  "Kannada-English": { ai: "\u0CA8\u0CBE\u0CA8\u0CC1 AI assistant.", recorded: "\u0CA8\u0CC0\u0CB5\u0CC1 \u0C92\u0CAA\u0CCD\u0CAA\u0CBF\u0CB0\u0CCB \u0CB9\u0CBE\u0C97\u0CC6 \u0C88 call record \u0C86\u0C97\u0CCD\u0CA4\u0CBF\u0CA6\u0CC6." },
+  Hindi: { ai: "\u092E\u0948\u0902 \u090F\u0915 \u090F\u0906\u0908 \u0938\u0939\u093E\u092F\u0915 \u0939\u0942\u0901\u0964", recorded: "\u0906\u092A\u0915\u0940 \u0938\u0939\u092E\u0924\u093F \u0915\u0947 \u0905\u0928\u0941\u0938\u093E\u0930 \u092F\u0939 \u0915\u0949\u0932 \u0930\u093F\u0915\u0949\u0930\u094D\u0921 \u0915\u0940 \u091C\u093E \u0930\u0939\u0940 \u0939\u0948\u0964" },
+  Telugu: { ai: "\u0C28\u0C47\u0C28\u0C41 AI \u0C05\u0C38\u0C3F\u0C38\u0C4D\u0C1F\u0C46\u0C02\u0C1F\u0C4D\u200C\u0C28\u0C3F.", recorded: "\u0C2E\u0C40\u0C30\u0C41 \u0C05\u0C02\u0C17\u0C40\u0C15\u0C30\u0C3F\u0C02\u0C1A\u0C3F\u0C28\u0C1F\u0C4D\u0C32\u0C41 \u0C08 \u0C15\u0C3E\u0C32\u0C4D \u0C30\u0C3F\u0C15\u0C3E\u0C30\u0C4D\u0C21\u0C4D \u0C05\u0C35\u0C41\u0C24\u0C4B\u0C02\u0C26\u0C3F." },
+  Tamil: { ai: "\u0BA8\u0BBE\u0BA9\u0BCD AI \u0B89\u0BA4\u0BB5\u0BBF\u0BAF\u0BBE\u0BB3\u0BB0\u0BCD.", recorded: "\u0BA8\u0BC0\u0B99\u0BCD\u0B95\u0BB3\u0BCD \u0B92\u0BAA\u0BCD\u0BAA\u0BC1\u0B95\u0BCD\u0B95\u0BCA\u0BA3\u0BCD\u0B9F\u0BAA\u0B9F\u0BBF \u0B87\u0BA8\u0BCD\u0BA4 \u0B85\u0BB4\u0BC8\u0BAA\u0BCD\u0BAA\u0BC1 \u0BAA\u0BA4\u0BBF\u0BB5\u0BC1 \u0B9A\u0BC6\u0BAF\u0BCD\u0BAF\u0BAA\u0BCD\u0BAA\u0B9F\u0BC1\u0B95\u0BBF\u0BB1\u0BA4\u0BC1." },
+  Malayalam: { ai: "\u0D1E\u0D3E\u0D7B AI \u0D05\u0D38\u0D3F\u0D38\u0D4D\u0D31\u0D4D\u0D31\u0D28\u0D4D\u0D31\u0D4D \u0D06\u0D23\u0D4D.", recorded: "\u0D28\u0D3F\u0D19\u0D4D\u0D19\u0D7E \u0D38\u0D2E\u0D4D\u0D2E\u0D24\u0D3F\u0D1A\u0D4D\u0D1A\u0D24\u0D41\u0D2A\u0D4B\u0D32\u0D46 \u0D08 \u0D15\u0D4B\u0D7E \u0D31\u0D46\u0D15\u0D4D\u0D15\u0D4B\u0D7C\u0D21\u0D4D \u0D1A\u0D46\u0D2F\u0D4D\u0D2F\u0D41\u0D28\u0D4D\u0D28\u0D41\u0D23\u0D4D\u0D1F\u0D4D." },
+  Marathi: { ai: "\u092E\u0940 \u090F\u0906\u092F \u0938\u0939\u093E\u092F\u094D\u092F\u0915 \u0906\u0939\u0947.", recorded: "\u0924\u0941\u092E\u094D\u0939\u0940 \u0938\u0902\u092E\u0924\u0940 \u0926\u093F\u0932\u094D\u092F\u093E\u092A\u094D\u0930\u092E\u093E\u0923\u0947 \u0939\u093E \u0915\u0949\u0932 \u0930\u0947\u0915\u0949\u0930\u094D\u0921 \u0939\u094B\u0924 \u0906\u0939\u0947." }
+};
 var LINES = {
   English: {
     greeting: "Hi, I\u2019m {agent}, the AI assistant at {business}. Is now a good time to talk about your enquiry?",
@@ -21211,6 +21221,22 @@ function kavyaAgent() {
   };
 }
 var AI_KINDS = { stt: "Speech recognition", llm: "Language model", tts: "Speech output", embedding: "Knowledge search" };
+var AUTO_TRIGGERS = {
+  new_lead: { label: "New lead added in the CRM", note: "A person adds a lead by hand. Imported lists never start calls; use a campaign for those." },
+  meta_lead: { label: "Meta lead received", note: "A Facebook or Instagram lead form sends a lead through a Meta lead source." },
+  website: { label: "Website enquiry received", note: "A website lead source sends an enquiry, from a new or an existing customer." },
+  follow_up: { label: "Follow-up becomes due", note: "A follow-up reaches its time and was marked for the AI." },
+  appointment_callback: { label: "Customer asked for a callback", note: "In an earlier AI call the customer asked to be called again, at the time they gave." },
+  campaign: { label: "Calling campaign started", note: "Real calls of a campaign that a person has started. Simulated campaigns do not need this." },
+  missed_call: { label: "Missed call", note: "A missed incoming call is logged, or a customer rings while no agent can answer." }
+};
+var TASK_TRIGGERS = ["follow_up", "appointment_callback"];
+var AUTO_EXPIRY_DAYS = 3;
+var defaultAuto = () => ({
+  enabled: false,
+  restHours: 12,
+  triggers: Object.fromEntries(Object.keys(AUTO_TRIGGERS).map((k) => [k, k === "campaign" ? { enabled: false } : { enabled: false, agent: "", mode: "simulation", delayMinutes: k === "appointment_callback" ? 0 : 2, retries: 1, gapMinutes: 60, dailyLimit: 50, ...k === "follow_up" ? { everyTask: false } : {} }]))
+});
 var defaultWorkspaceSettings = () => ({
   enabled: true,
   branding: { name: "", accent: "" },
@@ -21224,6 +21250,7 @@ var defaultWorkspaceSettings = () => ({
   fallbacks: [],
   allowedTypes: null,
   live: { enabled: false, approvedBy: "", approvedAt: null, compliance: { registration: false, callerId: false, consent: false, hours: false }, note: "" },
+  auto: defaultAuto(),
   hours: { from: "10:00", to: "19:00" },
   recording: { enabled: false, retentionDays: 90, transcriptDays: 180, transcribe: false },
   crm: { qualifiedStage: "Qualified", contactedStage: "Contacted", assignTo: "", followUpMinutes: 60 },
@@ -22035,7 +22062,7 @@ async function voice({
 
 // server/automations.mjs
 async function runAutomations({
-  trigger,
+  trigger: trigger2,
   record: record2,
   previous,
   actorEmail,
@@ -22045,7 +22072,7 @@ async function runAutomations({
   update,
   stmt
 }) {
-  if (!record2 || !trigger) return [];
+  if (!record2 || !trigger2) return [];
   const cfgRow = await find(STUDIO_CONFIG_ID);
   const cfg = cfgRow?.kind === "studio_config" ? cfgRow.config : defaultStudioConfig();
   const rules = Array.isArray(cfg.automations) ? cfg.automations : [];
@@ -22053,7 +22080,7 @@ async function runAutomations({
   const executed = [];
   const queries = [];
   const createdRecords = [];
-  if (trigger === "lead_created" && notifPrefs.leadAssigned && record2.owner && record2.owner !== "me") {
+  if (trigger2 === "lead_created" && notifPrefs.leadAssigned && record2.owner && record2.owner !== "me") {
     const nRec = {
       id: "notif_" + crypto.randomUUID(),
       kind: "notification",
@@ -22067,7 +22094,7 @@ async function runAutomations({
     };
     queries.push(insert(nRec));
     createdRecords.push({ ...nRec, rev: 1 });
-  } else if (trigger === "stage_changed" && notifPrefs.stageChanged && record2.owner && record2.owner !== "me" && previous?.stage !== record2.stage) {
+  } else if (trigger2 === "stage_changed" && notifPrefs.stageChanged && record2.owner && record2.owner !== "me" && previous?.stage !== record2.stage) {
     const nRec = {
       id: "notif_" + crypto.randomUUID(),
       kind: "notification",
@@ -22083,7 +22110,7 @@ async function runAutomations({
     createdRecords.push({ ...nRec, rev: 1 });
   }
   for (const rule of rules) {
-    if (!rule?.enabled || rule.trigger !== trigger) continue;
+    if (!rule?.enabled || rule.trigger !== trigger2) continue;
     if (rule.conditionStage && record2.stage !== rule.conditionStage) continue;
     if (rule.conditionService && record2.service !== rule.conditionService) continue;
     if (rule.actionTarget && rule.actionTarget !== "me" && rule.action !== "set_stage") {
@@ -22091,7 +22118,7 @@ async function runAutomations({
       if (target?.kind === "member" && workspaceOf(target) !== workspaceOf(record2)) continue;
     }
     const rev = record2.rev || 1;
-    const dedupeKey = `${rule.id}:${record2.id}:${trigger}:${trigger === "task_overdue" ? "once" : rev}`;
+    const dedupeKey = `${rule.id}:${record2.id}:${trigger2}:${trigger2 === "task_overdue" ? "once" : rev}`;
     const runId = "run_" + crypto.randomUUID();
     let detail = "";
     let status = "ok";
@@ -22516,30 +22543,30 @@ var exotel = {
   fields: [
     field("sid", "Account SID", { pattern: "^[a-zA-Z0-9_-]{1,100}$" }),
     field("region", "Region", { options: ["Mumbai", "Singapore"] }),
-    field("flow", "Voicebot flow (app) ID", { pattern: "^\\d{1,20}$", help: "The App Bazaar flow that contains the Voicebot applet." }),
-    field("streaming", "Exotel has enabled Voicebot streaming on this account", { type: "checkbox", required: false }),
+    field("flow", "Voicebot flow (app) ID", { required: false, pattern: "^\\d{1,20}$", help: "Leave empty to connect calls straight to this CRM. Fill it in only to use a flow with the Voicebot applet." }),
+    field("streaming", "Exotel has enabled AgentStream (Voicebot) on this account", { type: "checkbox", required: false }),
     field("key", "API key", { secret: true }),
     field("token", "API token", { secret: true })
   ],
   capabilities: caps(["outbound", "inbound", "conversation", "statusWebhooks", "statusLookup", "recording", "hangup"], {
-    conversation: "Needs the Voicebot applet, which Exotel enables per account.",
+    conversation: "Needs AgentStream enabled on the Exotel account and an ExoPhone. Incoming calls need a flow with the Voicebot applet.",
     signedWebhooks: "Exotel does not document signed status callbacks. Each callback uses a private address and the result is confirmed with Exotel\u2019s Call Details API.",
     transfer: "Exotel transfers calls inside its flow builder, not through this connection. The CRM alerts your team instead.",
     recording: "Recording is also controlled by the flow in Exotel. Keep it off there unless consent is recorded."
   }),
-  ready: (c) => c.streaming ? null : "Confirm that Exotel has enabled Voicebot streaming on this account.",
+  ready: (c) => c.streaming ? null : "Confirm that Exotel has enabled AgentStream (Voicebot) on this account.",
   async test({ config: config2, secret: secret2 }) {
     const r = await exotelRequest(config2, secret2, "Balance.json");
     if (!Object.keys(r).length) throw new Rejected("Exotel returned no account details.");
     return "Account reached.";
   },
-  async place({ config: config2, secret: secret2, to, from, callId, hookUrl, seconds, ring }) {
+  async place({ config: config2, secret: secret2, to, from, callId, hookUrl, mediaUrl: mediaUrl2, record: record2, seconds, ring }) {
     const r = await exotelRequest(config2, secret2, "Calls/connect.json", {
       From: e1643(to),
       CallerId: from,
-      Url: `http://my.exotel.com/${config2.sid}/exoml/start_voice/${config2.flow}`,
+      // Without a flow the audio goes to an address that is valid for this one call only.
+      ...config2.flow ? { Url: `http://my.exotel.com/${config2.sid}/exoml/start_voice/${config2.flow}`, TimeOut: ring } : { StreamUrl: mediaUrl2, StreamType: "bidirectional", Record: record2 ? "true" : "false", "StatusCallbackEvents[]": ["terminal", "answered"] },
       TimeLimit: seconds,
-      TimeOut: ring,
       StatusCallback: hookUrl,
       StatusCallbackContentType: "application/json",
       CustomField: callId
@@ -22803,6 +22830,10 @@ function splitSettings(adapter, values = {}, existing = {}) {
       continue;
     }
     v = typeof v === "string" ? v.trim() : "";
+    if (!v && !f.secret && f.required === false && Object.hasOwn(values, f.key)) {
+      config2[f.key] = f.fallback ?? "";
+      continue;
+    }
     if (!v) v = f.secret ? "" : existing[f.key] ?? f.fallback ?? "";
     if (f.secret && !v) continue;
     check2(v || !f.required, "Enter " + f.label + ".");
@@ -23344,7 +23375,11 @@ var say = (s, text2, at2, extra = {}) => {
   s.turns.push({ who: "agent", text: spoken, at: at2, ...extra });
   return spoken;
 };
-var open2 = (s, now) => say(s, line(s, "greeting"), now);
+var saysAi = /\bAI\b|\bA\.I\.|artificial|एआई|एआय|ಎಐ|ఏఐ|ஏஐ|എഐ/i;
+var open2 = (s, now, { recorded = false } = {}) => {
+  const greeting = line(s, "greeting"), first = [!saysAi.test(greeting) && NOTICES[s.lang].ai, recorded && NOTICES[s.lang].recorded].filter(Boolean);
+  return say(s, [...first, greeting].join(" "), now);
+};
 var tool = (s, name) => s.config.tools.includes(name);
 var finish = (s, outcome, key2, now, extra) => {
   s.outcome = outcome;
@@ -23494,6 +23529,9 @@ function result(s) {
   if (tool(s, "update_lead")) {
     for (const a of answers) if (a.field && s.config.fields.includes(a.field)) fields[a.field] = a.answer.slice(0, 120);
   }
+  if (tool(s, "save_requirements")) {
+    for (const k of ["service", "city", "company"]) if (saved[k] && s.config.fields.includes(k)) fields[k] ||= String(saved[k]).slice(0, 120);
+  }
   return {
     outcome,
     language: s.lang,
@@ -23502,7 +23540,7 @@ function result(s) {
     fields,
     slot: s.slot,
     summary: {
-      requirement: answers[0]?.answer || saved.notes || "",
+      requirement: answers[0]?.answer || saved.service || saved.notes || "",
       ...s.requirements ? { requirements: saved } : {},
       answers,
       objections: s.turns.filter((t) => t.who === "customer" && s.config.objections.some((o) => o.when && terms(o.when).every((w) => terms(t.text).includes(w)))).map((t) => t.text).slice(0, 5),
@@ -23981,7 +24019,7 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
   const passages = await ctx.passages(agent.id), find = finder(agent, passages, (q) => embedQuery(ctx, w, agent.id, q));
   const facts = [], began = Date.now(), latency = [];
   const stats = { interruptions: 0, errors: 0, usage: {} };
-  const greeting = open2(talk, began);
+  const greeting = open2(talk, began, { recorded: !!call2?.recording_consent_id });
   talk.turns.length = 0;
   const setup = {
     v: 1,
@@ -24410,6 +24448,107 @@ async function tidySessions(ctx, now) {
   return ctx.s.run("DELETE FROM voice_sessions WHERE expires_at<? OR (status='waiting' AND token_expires_at<?)", now, now - HOUR);
 }
 
+// server/aivoice/auto.mjs
+var DAY2 = 864e5;
+var REACHED = ["qualified", "appointment", "callback", "handoff", "enquiry", "not_interested", "opted_out"];
+var MAX_CALLBACKS = 3;
+function ruleFor(w, key2) {
+  const a = w.settings.auto, rule = a.triggers[key2];
+  return w.status === "active" && w.settings.enabled && a.enabled && rule?.enabled ? rule : null;
+}
+async function trigger(ctx, key2, lead, { ref, at: at2 = Date.now(), by = "automation", final = false, sourceRef = "" }) {
+  const w = await ctx.workspace(workspaceOf(lead)), rule = w && ruleFor(w, key2);
+  if (!rule?.agent) return null;
+  const agent = await ctx.agent(rule.agent, w.id), now = Date.now(), id4 = key2 + ":" + ref;
+  if (!agent) return null;
+  const row = { workspace: w, lead, agentId: agent.id, mode: rule.mode, runAt: at2 + rule.delayMinutes * 6e4, by, maxAttempts: rule.retries + 1, trigger: key2, ref: sourceRef || ref, gapMinutes: rule.gapMinutes, expiresAt: at2 + AUTO_EXPIRY_DAYS * DAY2, now: at2 };
+  const who = await personBlock(ctx, w, lead, now);
+  const blocked = who.reason || (rule.mode === "live" && lead.demo ? "Demo leads are never called." : "") || (agent.status !== "published" ? "The agent is not published." : "");
+  if (blocked) {
+    await enqueue(ctx, { ...row, key: final ? id4 : id4 + ":blocked", blocked });
+    return { blocked };
+  }
+  if (await enqueue(ctx, { ...row, key: id4 })) return { queued: true };
+  const waiting = "A call to this customer was already waiting.";
+  return await enqueue(ctx, { ...row, key: id4, blocked: waiting }) ? { blocked: waiting } : { duplicate: true };
+}
+async function leadsArrived(env, leads, by, { key: key2 = "new_lead", ref = null } = {}) {
+  await enrolNewLeads(env, leads, by);
+  const ctx = context2(env);
+  for (const lead of leads) await trigger(ctx, key2, lead, { ref: ref || lead.id, by });
+}
+async function consentArrived(ctx, lead, by, now = Date.now()) {
+  if (!(lead.created > now - AUTO_EXPIRY_DAYS * DAY2)) return null;
+  const r = await ctx.s.one("SELECT r.source_id,r.external_id,s.kind FROM voice_lead_receipts r JOIN voice_lead_sources s ON s.id=r.source_id WHERE r.lead_id=? ORDER BY r.at DESC LIMIT 1", lead.id);
+  return r ? trigger(ctx, sourceTrigger(r.kind), lead, { ref: r.source_id + ":" + r.external_id, by }) : trigger(ctx, "new_lead", lead, { ref: lead.id, by });
+}
+var sourceTrigger = (kind) => ({ meta: "meta_lead", website: "website" })[kind] || "new_lead";
+var isMissed = (r) => r.kind === "call" && r.direction === "Incoming" && /^\s*(missed|not answered|unanswered)/i.test(r.outcome || "") && !r.voiceCall;
+async function missedCall(env, leadId, ref, by) {
+  const ctx = context2(env), lead = await ctx.crm.find(leadId);
+  return lead ? trigger(ctx, "missed_call", lead, { ref, by }) : null;
+}
+async function scanDue(env, now = Date.now()) {
+  const ctx = context2(env), { s, crm } = ctx;
+  let queued = 0;
+  for (const { id: ws } of await s.all("SELECT id FROM voice_workspaces WHERE status='active' AND (settings->'auto'->>'enabled')='true'")) {
+    const w = await ctx.workspace(ws), keys2 = TASK_TRIGGERS.filter((k) => ruleFor(w, k)?.agent);
+    if (!keys2.length) continue;
+    const rows = await s.all(
+      `SELECT t.* FROM (SELECT id,kind,rev,data,CASE WHEN json_extract(data,'$.due') ~ '^[0-9]{1,15}$' THEN (json_extract(data,'$.due'))::bigint END AS due_at FROM records WHERE kind='task' AND coalesce(json_extract(data,'$.done'),'false')<>'true' AND coalesce(json_extract(data,'$.lead'),'')<>'' AND coalesce(json_extract(data,'$.workspace'),'main')=?) t
+       WHERE t.due_at<=? AND t.due_at>? AND NOT EXISTS (SELECT 1 FROM voice_call_queue q WHERE q.workspace_id=? AND q.source_ref=t.id AND q.idempotency_key LIKE '%:'||t.due_at) ORDER BY t.due_at LIMIT 100`,
+      ws,
+      now,
+      now - DAY2,
+      ws
+    );
+    for (const row of rows) {
+      const task2 = { ...JSON.parse(row.data), id: row.id }, call2 = task2.voiceCall ? await s.one("SELECT outcome FROM voice_calls WHERE id=?", task2.voiceCall) : null;
+      const key2 = call2 ? call2.outcome === "callback" ? "appointment_callback" : null : "follow_up", rule = key2 && keys2.includes(key2) && ruleFor(w, key2);
+      if (!rule || key2 === "follow_up" && !task2.aiCall && !rule.everyTask) continue;
+      const lead = await crm.find(task2.lead);
+      if (!lead || workspaceOf(lead) !== ws) continue;
+      const recent = key2 === "appointment_callback" && (await s.one("SELECT count(*) AS c_n FROM voice_call_queue WHERE workspace_id=? AND lead_id=? AND trigger=? AND attempts>0 AND created_at>?", ws, lead.id, key2, now - 7 * DAY2)).c_n;
+      const ref = task2.id + ":" + row.due_at;
+      const r = recent >= MAX_CALLBACKS ? { blocked: "Asked for a callback " + MAX_CALLBACKS + " times this week. A person should call." } : await trigger(ctx, key2, lead, { ref, at: now, final: true, sourceRef: task2.id });
+      if (recent >= MAX_CALLBACKS) await enqueue(ctx, { workspace: w, lead, agentId: rule.agent, mode: rule.mode, runAt: now, key: key2 + ":" + ref, by: "automation", trigger: key2, ref: task2.id, blocked: r.blocked, now });
+      if (r?.queued) queued++;
+      if (r?.blocked && rule.mode === "live") await ctx.notify(task2.owner, "Please make this call yourself", task2.title + ". The AI did not call: " + r.blocked, "lead", lead.id, now);
+    }
+  }
+  return queued;
+}
+async function autoHold(ctx, w, item, now) {
+  const { s, crm } = ctx;
+  if (item.trigger === "manual" || item.trigger === "campaign" && item.mode === "simulation") return null;
+  const a = w.settings.auto, rule = a.triggers[item.trigger];
+  if (!a.enabled) return { reason: "Automatic calling is switched off.", hold: true };
+  if (!rule?.enabled) return { reason: "Automatic calls for \u201C" + AUTO_TRIGGERS[item.trigger].label + "\u201D are switched off.", hold: true };
+  if (item.trigger === "campaign") return null;
+  if (rule.mode !== item.mode) return { reason: "This rule was changed to " + (rule.mode === "live" ? "real calls" : "simulation") + " after the call was queued." };
+  if (item.attempts === 0 && item.expires_at && now > item.expires_at) return { reason: "Too late: it waited more than " + AUTO_EXPIRY_DAYS + " days." };
+  if (TASK_TRIGGERS.includes(item.trigger)) {
+    const task2 = await crm.find(item.source_ref);
+    if (!task2 || task2.done) return { reason: "The follow-up was finished or removed." };
+    if (item.attempts === 0 && !item.idempotency_key.endsWith(":" + task2.due)) return { reason: "The follow-up was moved to another time." };
+  }
+  if (item.attempts === 0 && item.trigger !== "appointment_callback" && a.restHours) {
+    const last = await s.one("SELECT 1 AS x FROM voice_calls WHERE workspace_id=? AND phone=? AND mode=? AND status<>'failed' AND started_at>? LIMIT 1", w.id, item.phone, item.mode, now - a.restHours * 36e5);
+    if (last) return { reason: "This customer was already called in the last " + a.restHours + " hours." };
+  }
+  const day = startOfLocalDay(now, DEFAULT_ZONE);
+  const today2 = await s.one("SELECT count(*) AS c_n FROM voice_calls c JOIN voice_call_queue q ON q.id=c.queue_id WHERE c.workspace_id=? AND q.trigger=? AND c.mode=? AND c.started_at>=?", w.id, item.trigger, item.mode, day);
+  if (today2.c_n >= rule.dailyLimit) return { reason: "Daily limit for this rule reached.", at: day + DAY2 };
+  return null;
+}
+async function finishTask(ctx, item, call2, now) {
+  if (!TASK_TRIGGERS.includes(item.trigger)) return;
+  const task2 = await ctx.crm.find(item.source_ref), lead = await ctx.crm.find(item.lead_id);
+  if (!task2 || task2.done || !lead || call2.mode === "simulation" && !lead.demo) return;
+  if (REACHED.includes(call2.outcome)) await ctx.crm.update({ ...task2, done: true, updated: now, doneBy: "aivoice", doneCall: call2.id }, now);
+  else if (call2.outcome === "no_answer" && item.attempts >= item.max_attempts) await ctx.notify(task2.owner, "The AI could not reach " + lead.name, task2.title + " is still open.", "lead", lead.id, now);
+}
+
 // server/aivoice/calls.mjs
 var ACTIVE = activeStatuses.map((s) => `'${s}'`).join(",");
 var LEASE = 12e4;
@@ -24533,8 +24672,8 @@ function workspaceBlocks(ctx, w) {
 }
 async function spending(s, workspace, now, campaignId) {
   const month = await s.one("SELECT coalesce(sum(cost_minor),0) AS t_minor FROM voice_usage WHERE workspace_id=? AND period=? AND mode='live'", workspace, period(now));
-  const held = await s.one(`SELECT coalesce(sum(reserved_minor),0) AS t_minor FROM voice_calls WHERE workspace_id=? AND mode='live' AND status IN (${ACTIVE})`, workspace);
-  const out = { month: month.t_minor + held.t_minor };
+  const held2 = await s.one(`SELECT coalesce(sum(reserved_minor),0) AS t_minor FROM voice_calls WHERE workspace_id=? AND mode='live' AND status IN (${ACTIVE})`, workspace);
+  const out = { month: month.t_minor + held2.t_minor };
   if (campaignId) {
     const c = await s.one(`SELECT (SELECT coalesce(sum(cost_minor),0) FROM voice_usage WHERE campaign_id=?) + (SELECT coalesce(sum(reserved_minor),0) FROM voice_calls WHERE campaign_id=? AND status IN (${ACTIVE})) AS t_minor`, campaignId, campaignId);
     out.campaign = c.t_minor;
@@ -24581,10 +24720,10 @@ async function readyProvider(ctx, workspace, choice, now) {
   const spent = await providerSpent(ctx.s, p.id, now);
   return { provider: p, paid: adapters[p.type].paid || adapter.paid, connection: row, adapter, number: number4, trunk, spent };
 }
-async function enqueue(ctx, { workspace, lead, agentId, campaign, mode, runAt, key: key2, by, maxAttempts = 1, now }) {
+async function enqueue(ctx, { workspace, lead, agentId, campaign, mode, runAt, key: key2, by, maxAttempts = 1, trigger: trigger2 = campaign ? "campaign" : "manual", ref = "", gapMinutes = null, expiresAt = null, blocked = "", now }) {
   return ctx.s.run(
-    `INSERT INTO voice_call_queue(id,workspace_id,campaign_id,lead_id,agent_id,mode,phone,idempotency_key,run_at,max_attempts,created_by,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
+    `INSERT INTO voice_call_queue(id,workspace_id,campaign_id,lead_id,agent_id,mode,phone,idempotency_key,run_at,max_attempts,created_by,created_at,updated_at,trigger,source_ref,gap_minutes,expires_at,state,reason)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
     uid("vq"),
     workspace.id,
     campaign?.id || null,
@@ -24597,7 +24736,13 @@ async function enqueue(ctx, { workspace, lead, agentId, campaign, mode, runAt, k
     maxAttempts,
     by,
     now,
-    now
+    now,
+    trigger2,
+    String(ref).slice(0, 200),
+    gapMinutes,
+    expiresAt,
+    blocked ? "cancelled" : "queued",
+    String(blocked).slice(0, 300)
   );
 }
 var closeQueue = (ctx, item, state, reason, now) => ctx.s.run("UPDATE voice_call_queue SET state=?,reason=?,lease_token=NULL,updated_at=? WHERE id=?", state, String(reason).slice(0, 300), now, item.id);
@@ -24621,7 +24766,7 @@ async function runQueue(env, { limit = 10, workspace = null, campaign = null, mo
   const results = [];
   for (const item of items.sort((a, b) => a.run_at - b.run_at || (a.id < b.id ? -1 : 1))) {
     try {
-      results.push(await (item.mode === "simulation" ? runSimulated : runLive)(ctx, item, now));
+      results.push(await held(ctx, await ctx.workspace(item.workspace_id), item, now) || await (item.mode === "simulation" ? runSimulated : runLive)(ctx, item, now));
     } catch (e) {
       console.error("Voice queue item failed", { id: item.id, name: e.name, message: e.message });
       await s.run("UPDATE voice_call_queue SET state='queued',requeues=requeues+1,run_at=?,lease_token=NULL,reason='Interrupted; retrying',updated_at=? WHERE id=? AND state='leased' AND lease_token=?", now + 6e4, now, item.id, lease);
@@ -24630,6 +24775,14 @@ async function runQueue(env, { limit = 10, workspace = null, campaign = null, mo
   }
   if (items.length) await completeCampaigns(ctx, now);
   return results;
+}
+async function held(ctx, w, item, now) {
+  const no = await autoHold(ctx, w, item, now);
+  if (!no) return null;
+  if (no.at) return wait(ctx, item, no.at, no.reason, now);
+  if (no.hold) return suspend(ctx, item, no.reason, now);
+  await closeQueue(ctx, item, "cancelled", no.reason, now);
+  return { id: item.id, skipped: no.reason };
 }
 async function recover(ctx, now) {
   const { s } = ctx;
@@ -24762,6 +24915,8 @@ async function runLive(ctx, item, now) {
       }
       const current = await ctx.workspace(w.id), limits = current.settings.limits;
       if (workspaceBlocks(ctx, current).length) return { stop: await suspend(ctx, item, workspaceBlocks(ctx, current)[0], now) };
+      const off = await held(ctx, current, item, now);
+      if (off) return { stop: off };
       const count = async (sql, ...a) => (await s.one("SELECT count(*) AS c_n FROM voice_calls WHERE mode='live' AND " + sql, ...a)).c_n;
       const dayStart = startOfLocalDay(now, zone);
       if (await count("workspace_id=? AND started_at>=?", w.id, dayStart) >= limits.dailyCalls || campaign?.config.dailyLimit && await count("campaign_id=? AND started_at>=?", campaign.id, dayStart) >= campaign.config.dailyLimit)
@@ -24835,6 +24990,10 @@ async function runLive(ctx, item, now) {
     }
     await s.run("UPDATE voice_calls SET status='failed',ended_at=?,reserved_minor=0,error=?,updated_at=? WHERE id=?", Date.now(), failure2.message, Date.now(), call2.id);
     await ctx.event(call2, "rejected", "rejected", { message: failure2.message });
+    if (failure2.status === 429) {
+      await s.run("UPDATE voice_call_queue SET state='leased',lease_until_at=?,updated_at=? WHERE id=? AND state='dialing'", Date.now() + LEASE, Date.now(), item.id);
+      return wait(ctx, item, now + 6e4, r.provider.name + " asked for fewer calls a minute.", now);
+    }
     await s.run("UPDATE voice_providers SET failures=failures+1,health=CASE WHEN failures>=2 THEN 'failing' ELSE health END,health_note=?,health_at=? WHERE id=?", failure2.message, Date.now(), r.provider.id);
     await s.run("UPDATE voice_call_queue SET state='leased',lease_until_at=?,updated_at=? WHERE id=? AND state='dialing'", Date.now() + LEASE, Date.now(), item.id);
     reason = r.provider.name + ": " + failure2.message;
@@ -24866,7 +25025,7 @@ async function complete(ctx, callId, { status, seconds = 0, costMinor = null, re
     if (item && ["dialing", "check"].includes(item.state)) {
       const again = outcome === "no_answer" && item.attempts < item.max_attempts;
       const campaign = item.campaign_id ? await s.one("SELECT config,status FROM voice_campaigns WHERE id=?", item.campaign_id) : null;
-      const gap = (campaign?.config.gapMinutes || 60) * 6e4;
+      const gap = (item.gap_minutes || campaign?.config.gapMinutes || 60) * 6e4;
       if (again && campaign?.status !== "cancelled") {
         await s.run("UPDATE voice_call_queue SET state='queued',run_at=?,reason='No answer; retry due',updated_at=? WHERE id=?", call2.mode === "simulation" ? now : now + gap, now, item.id);
         await leadState(ctx, item, "retry", outcome, now, item.attempts);
@@ -24875,7 +25034,9 @@ async function complete(ctx, callId, { status, seconds = 0, costMinor = null, re
         await leadState(ctx, item, "done", outcome || "failed", now, item.attempts);
       }
     }
-    return { call: { ...call2, outcome }, after: await applyToCrm(ctx, { call: { ...call2, outcome }, w, kept }, now) };
+    const after = await applyToCrm(ctx, { call: { ...call2, outcome }, w, kept }, now);
+    if (item) await finishTask(ctx, item, { ...call2, outcome }, now);
+    return { call: { ...call2, outcome }, after };
   });
   if (!effects) return false;
   await ctx.event(effects.call, "ended", "ended", { status, outcome: effects.call.outcome }, now);
@@ -24890,7 +25051,9 @@ async function completeLate(ctx, callId, result2, now = Date.now()) {
     const w = await ctx.workspace(call2.workspace_id);
     await s.insert("voice_summaries", { call_id: callId, workspace_id: call2.workspace_id, summary: result2.summary, generated_by: result2.summary.engine === "model" ? "language model with source checks" : "dialogue rules", updated_at: now });
     if (call2.campaign_id) await s.run("UPDATE voice_campaign_leads SET outcome=? WHERE campaign_id=? AND lead_id=?", result2.outcome, call2.campaign_id, call2.lead_id);
-    return { after: await applyToCrm(ctx, { call: call2, w, kept: result2 }, now) };
+    const after = await applyToCrm(ctx, { call: call2, w, kept: result2 }, now), item = call2.queue_id && await s.one("SELECT * FROM voice_call_queue WHERE id=?", call2.queue_id);
+    if (item) await finishTask(ctx, item, call2, now);
+    return { after };
   });
   await effects?.after?.();
   return !!effects;
@@ -24964,10 +25127,10 @@ async function applyToCrm(ctx, { call: call2, w, kept }, now) {
   if (follow) await ctx.notify(owner, { appointment: "Appointment requested", callback: "Callback requested", handoff: "Customer wants a person", qualified: "Qualified lead" }[call2.outcome] || "Question to answer", lead.name + (kept.summary.requirement ? ": " + kept.summary.requirement : "") + (sim ? " (simulation)" : ""), "lead", lead.id, now);
   return after;
 }
-function automate(ctx, trigger, record2, previous, now) {
+function automate(ctx, trigger2, record2, previous, now) {
   const { crm, env } = ctx;
   const later = (fn) => ({ run: fn });
-  return runAutomations({ trigger, record: record2, previous, actorEmail: "AI Voice", now, find: crm.find, insert: (r) => later(() => crm.insert(r, now)), update: (r) => later(() => crm.update(r, now)), stmt: (q, ...a) => env.DB.prepare(q).bind(...a) }).catch((e) => console.error("Voice automation failed", e.message));
+  return runAutomations({ trigger: trigger2, record: record2, previous, actorEmail: "AI Voice", now, find: crm.find, insert: (r) => later(() => crm.insert(r, now)), update: (r) => later(() => crm.update(r, now)), stmt: (q, ...a) => env.DB.prepare(q).bind(...a) }).catch((e) => console.error("Voice automation failed", e.message));
 }
 async function suppress(ctx, { workspace, phone: phone2, lead, reason, source, by, now }) {
   const { s } = ctx;
@@ -25038,6 +25201,7 @@ async function retention(env, now = Date.now()) {
 }
 async function tick(env) {
   const now = Date.now(), ctx = context2(env);
+  await scanDue(env, now);
   const results = await runQueue(env, { now, mode: env.MEDIA_AVAILABLE ? null : "simulation" });
   await reconcile(env, now);
   const due = await ctx.s.one("INSERT INTO maintenance(job,updated) VALUES('voice-retention',?) ON CONFLICT(job) DO UPDATE SET updated=excluded.updated WHERE maintenance.updated<? RETURNING job", now, now - 36e5);
@@ -25086,6 +25250,7 @@ async function handleHook(env, { method, path, url: url3, headers, raw, source }
   }
   if (env.RATE_LIMIT && !await env.RATE_LIMIT("hook:" + area + ":" + (first || "") + ":" + source, 600, 6e4)) return reply(429, { error: "Too many requests." });
   if (area === "lead" && method === "POST") return leadHook(ctx, first, headers, raw);
+  if (area === "lead" && method === "GET") return metaHello(ctx, first, new URL(url3).searchParams);
   if (area === "voice" && first && second) return voiceHook(ctx, { id: first, key: second, action: third || "", method, url: url3, headers, raw });
   return reply(404, { error: "Not found." });
 }
@@ -25189,6 +25354,14 @@ async function route(ctx, w, { number: number4, phone: phone2, at: at2 }) {
   return { why: "No published agent is set to answer." };
 }
 async function inbound(ctx, p, event) {
+  const r = await takeCall(ctx, p, event);
+  if (r.missed) {
+    const lead = await ctx.crm.byPhone(p.row.workspace_id, phone(event.from));
+    if (lead && (await ctx.studio()).modules.aivoice.enabled) await missedCall(ctx.env, lead.id, "ring:" + event.id, "caller").catch((e) => console.error("Missed call was not queued", e.message));
+  }
+  return r;
+}
+async function takeCall(ctx, p, event) {
   const { s, crm } = ctx, now = Date.now();
   const no = { message: UNAVAILABLE };
   const from = phone(event.from), to = phone(event.to), w = await ctx.workspace(p.row.workspace_id);
@@ -25196,6 +25369,7 @@ async function inbound(ctx, p, event) {
   const numbers = await s.all("SELECT n.* FROM voice_phone_numbers n JOIN voice_providers v ON v.id=n.provider_id WHERE n.workspace_id=? AND n.inbound AND n.authorised AND (v.id=? OR (v.type='sip' AND v.enabled AND v.config->>'via'=?))", w.id, p.row.id, p.row.id);
   const number4 = numbers.find((n) => phone(n.number) === to);
   if (!number4) return no;
+  no.missed = true;
   const payer = await ctx.provider(number4.provider_id, w.id);
   if (!payer.enabled || !payer.approved_at || !await ctx.typeAllowed(payer.type, w)) return no;
   const r = await route(ctx, w, { number: number4, phone: from, at: now });
@@ -25240,10 +25414,61 @@ var incoming = external_exports.object({
   callConsent: external_exports.object({ text: external_exports.string().trim().min(5).max(500), at: external_exports.number().int().positive() }).optional()
 });
 var leadSignature = (secret2, at2, raw) => createHmac2("sha256", secret2).update(at2 + ".").update(raw).digest("hex");
+var leadSource = (ctx, key2) => ctx.s.one("SELECT * FROM voice_lead_sources WHERE hook_hash=? AND enabled", digest2(key2 || ""));
+async function metaHello(ctx, key2, q) {
+  const src = await leadSource(ctx, key2);
+  if (src?.kind !== "meta" || q.get("hub.mode") !== "subscribe" || !same2(q.get("hub.verify_token"), (await ctx.secrets(src)).secret)) return reply(403, { error: "Not allowed." });
+  return reply(200, String(q.get("hub.challenge") || "").replace(/[^\w-]/g, "").slice(0, 200), "text/plain; charset=utf-8");
+}
+function metaLead(entry, config2) {
+  const get = (...names) => String((entry.field_data || []).find((f) => names.includes(String(f.name).toLowerCase()))?.values?.[0] ?? "").trim();
+  const ticked = (entry.custom_disclaimer_responses || []).some((r) => r.checkbox_key === config2.consentKey && ["1", "true"].includes(String(r.is_checked)));
+  const at2 = Date.parse(entry.created_time) || Date.now();
+  const d = incoming.safeParse({
+    id: String(entry.id),
+    phone: get("phone_number", "phone", "work_phone_number", "whatsapp_number"),
+    email: get("email", "work_email"),
+    city: get("city"),
+    company: get("company_name"),
+    name: get("full_name") || [get("first_name"), get("last_name")].filter(Boolean).join(" ") || "Meta lead",
+    // Only the box the owner named counts as consent to be called. Sending the form does not.
+    ...config2.consentKey && ticked ? { callConsent: { text: "Ticked on the Meta form: " + config2.consentText, at: at2 } } : {}
+  });
+  return d.success && /^\d{8,15}$/.test(phone(d.data.phone)) ? d.data : null;
+}
+async function metaHook(ctx, src, headers, raw) {
+  const { s, env } = ctx, secret2 = await ctx.secrets(src);
+  const sum2 = "sha256=" + createHmac2("sha256", secret2.appSecret).update(raw).digest("hex");
+  if (!same2(headers["x-hub-signature-256"], sum2)) return reply(403, { error: "Signature check failed." });
+  const w = await ctx.workspace(src.workspace_id);
+  if (w.status !== "active") return reply(403, { error: "Workspace suspended." });
+  if (!env.EXTERNAL) return reply(503, { error: "External services are switched off." });
+  let ids;
+  try {
+    ids = [...new Set((JSON.parse(raw.toString("utf8")).entry || []).flatMap((e) => e.changes || []).filter((c) => c.field === "leadgen").map((c) => String(c.value?.leadgen_id)))].filter((v) => /^\d{5,32}$/.test(v)).slice(0, 100);
+  } catch {
+    return reply(400, { error: "Unreadable request." });
+  }
+  let failed = 0;
+  for (const id4 of ids) {
+    if (await s.one("SELECT 1 AS x FROM voice_lead_receipts WHERE source_id=? AND external_id=?", src.id, id4)) continue;
+    try {
+      const entry = await graph(secret2.pageToken, id4, { fields: "id,created_time,form_id,field_data,custom_disclaimer_responses" });
+      const d = String(entry.id) === id4 && metaLead(entry, src.config);
+      if (d) await acceptLead(ctx, src, w, d);
+      else if (await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, id4, Date.now()))
+        await ctx.notify(src.owner, "A Meta lead has no usable phone number", "Open it in Meta\u2019s Leads Centre. Lead " + id4 + " from " + src.name + ".", "", "", Date.now());
+    } catch (e) {
+      failed++;
+      console.error("Meta lead could not be read", { source: src.id, message: e.safe ? e.message : e.name });
+    }
+  }
+  return failed ? reply(503, { error: "Try again later." }) : reply(200, { ok: true });
+}
 async function leadHook(ctx, key2, headers, raw) {
-  const { s, crm, env } = ctx, now = Date.now();
-  const src = await s.one("SELECT * FROM voice_lead_sources WHERE hook_hash=? AND enabled", digest2(key2 || ""));
+  const now = Date.now(), src = await leadSource(ctx, key2);
   if (!src) return reply(404, { error: "Not found." });
+  if (src.kind === "meta") return metaHook(ctx, src, headers, raw);
   const w = await ctx.workspace(src.workspace_id);
   const { secret: secret2 } = await ctx.secrets(src);
   const at2 = Number(headers["x-priority-timestamp"]);
@@ -25257,16 +25482,19 @@ async function leadHook(ctx, key2, headers, raw) {
   }
   const phone2 = phone(d.phone);
   if (!/^\d{8,15}$/.test(phone2)) return reply(400, { error: "Send a valid phone number." });
-  const studio2 = await ctx.studio();
-  const tag3 = w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
   if (d.callConsent?.at > now + 3e5) return reply(400, { error: "The consent time is in the future." });
+  return acceptLead(ctx, src, w, d);
+}
+async function acceptLead(ctx, src, w, d) {
+  const { s, crm, env } = ctx, now = Date.now(), phone2 = phone(d.phone), studio2 = await ctx.studio();
+  const tag3 = w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
   const r = await s.tx(async () => {
     await s.lock(w.id);
     if (!await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, d.id, now)) return { duplicate: true };
     let lead = await crm.byPhone(w.id, phone2), created = false;
     if (!lead) {
       created = true;
-      lead = { id: uid("l"), kind: "lead", name: d.name, phone: "+" + phone2, normalized: phone2, email: d.email, city: d.city, company: d.company, service: d.service || src.service, channel: "Other", stage: studio2.pipelines[0].stages[0].name, value: 0, owner: src.owner, permission: "Unknown", archived: false, tags: src.name, created: now, stageHistory: [], ...d.language ? { language: d.language } : {}, ...tag3 };
+      lead = { id: uid("l"), kind: "lead", name: d.name, phone: "+" + phone2, normalized: phone2, email: d.email, city: d.city, company: d.company, service: d.service || src.service, channel: src.kind === "meta" ? "Facebook" : "Other", stage: studio2.pipelines[0].stages[0].name, value: 0, owner: src.owner, permission: "Unknown", archived: false, tags: src.name, created: now, stageHistory: [], ...d.language ? { language: d.language } : {}, ...tag3 };
       await crm.insert(lead, now);
     }
     if (d.callConsent && lead.permission !== "Opted out" && !await s.one("SELECT 1 AS x FROM voice_suppression_list WHERE workspace_id=? AND phone=?", w.id, phone2))
@@ -25277,7 +25505,7 @@ async function leadHook(ctx, key2, headers, raw) {
   });
   if (r.duplicate) return reply(200, { ok: true, duplicate: true });
   if (r.created) await automate(ctx, "lead_created", r.lead, null, now);
-  if (studio2.modules.aivoice.enabled) await enrolNewLeads(env, [r.lead], "source:" + src.id);
+  if (studio2.modules.aivoice.enabled) await leadsArrived(env, [r.lead], "source:" + src.id, { key: sourceTrigger(src.kind), ref: src.id + ":" + d.id });
   return reply(200, { ok: true, created: r.created });
 }
 
@@ -25486,11 +25714,11 @@ async function settle2(ctx, ws, call2, { talk, result: result2, metrics, save, w
 var FRAME = 4800;
 async function engineBridge(ctx, ws, format, call2, { w, agent, lead, ready, queue }) {
   const { s } = ctx, now = () => Date.now();
-  let stream = null, held = Buffer.alloc(0), tail = null, talk = null;
+  let stream = null, held2 = Buffer.alloc(0), tail = null, talk = null;
   const push = (pcm) => ws.open && ws.send(format.play(stream, resample(pcm, 24e3, format.rate)));
   const flush = () => {
-    if (held.length) push(Buffer.concat([held, Buffer.alloc(FRAME - held.length)]));
-    held = Buffer.alloc(0);
+    if (held2.length) push(Buffer.concat([held2, Buffer.alloc(FRAME - held2.length)]));
+    held2 = Buffer.alloc(0);
   };
   await s.run("UPDATE voice_calls SET status='in_progress',answered_at=coalesce(answered_at,?),updated_at=? WHERE id=? AND status IN ('placing','ringing','unknown','in_progress')", now(), now(), call2.id);
   live.set(call2.id, { end: (why) => talk?.stop(why) });
@@ -25527,15 +25755,15 @@ async function engineBridge(ctx, ws, format, call2, { w, agent, lead, ready, que
       },
       play: (pcm) => {
         clearTimeout(tail);
-        held = Buffer.concat([held, pcm]);
-        while (held.length >= FRAME) {
-          push(held.subarray(0, FRAME));
-          held = held.subarray(FRAME);
+        held2 = Buffer.concat([held2, pcm]);
+        while (held2.length >= FRAME) {
+          push(held2.subarray(0, FRAME));
+          held2 = held2.subarray(FRAME);
         }
         tail = setTimeout(flush, 150);
       },
       clear: () => {
-        held = Buffer.alloc(0);
+        held2 = Buffer.alloc(0);
         const stop2 = format.clear(stream);
         if (stop2 && ws.open) ws.send(stop2);
       }
@@ -25681,7 +25909,7 @@ async function bridge(ctx, ws, format, call2, early = []) {
       if (!greeted) {
         greeted = true;
         busy2 = busy2.then(async () => {
-          await speak(open2(talk, now()));
+          await speak(open2(talk, now(), { recorded: !!call2.recording_consent_id }));
           await save();
         });
       }
@@ -25757,6 +25985,8 @@ var settingsSchema = external_exports.object({
   crm: external_exports.object({ qualifiedStage: text(40), contactedStage: text(40), assignTo: optionalId, followUpMinutes: external_exports.number().int().min(5).max(10080) }),
   inbound: external_exports.object({ defaultAgent: optionalId, unanswered: external_exports.literal("message") })
 }).partial();
+var autoRule = external_exports.object({ enabled: external_exports.boolean(), agent: optionalId, mode: external_exports.enum(["simulation", "live"]), delayMinutes: external_exports.number().int().min(0).max(1440), retries: external_exports.number().int().min(0).max(5), gapMinutes: external_exports.number().int().min(5).max(10080), dailyLimit: external_exports.number().int().min(1).max(5e3), everyTask: external_exports.boolean().optional() });
+var autoSchema = external_exports.object({ enabled: external_exports.boolean(), restHours: external_exports.number().int().min(0).max(720), triggers: external_exports.object(Object.fromEntries(Object.keys(AUTO_TRIGGERS).map((k) => [k, k === "campaign" ? external_exports.object({ enabled: external_exports.boolean() }) : autoRule]))) });
 var limitSchema = external_exports.object({
   limits: external_exports.object({ agents: external_exports.number().int().min(1).max(500), dailyCalls: external_exports.number().int().min(1).max(2e4), concurrentCalls: external_exports.number().int().min(1).max(100), monthlySpendMinor: rupees, aiDailyMinor: rupees.default(0), aiMonthlyMinor: rupees.default(0) }),
   billing: external_exports.object({ plan: text(60, 1), license: external_exports.enum(["internal", "subscription", "one-time"]), monthlyMinor: rupees, includedMinutes: external_exports.number().int().min(0).max(1e7), overageMinor: rupees }),
@@ -25847,6 +26077,9 @@ var actions = {
   language_check: "settings",
   live_approve: "settings",
   live_stop: "settings",
+  auto_get: "settings",
+  auto_save: "settings",
+  auto_cancel: "settings",
   ai_switch: "settings",
   audit: "settings",
   ai_usage: "billing",
@@ -26375,6 +26608,7 @@ var handlers = {
     const agent = await ctx.agent(k.agent_id, c.ws), leads = (await s.one("SELECT count(*) AS c_n FROM voice_call_queue WHERE campaign_id=? AND state IN ('queued','suspended')", k.id)).c_n;
     if (k.mode === "simulation") return { blocks: [], leads, estimateMinor: 0, note: "Simulation: nothing is dialled and nothing is charged." };
     const blocks = workspaceBlocks(ctx, w), options = await candidates(ctx, w, agent, k), found = [];
+    if (!ruleFor(w, "campaign")) blocks.push("Automatic calling for campaigns is switched off. Turn it on under Automatic Calling.");
     for (const o of options) found.push(await readyProvider(ctx, w, o, now));
     const first = found.find((r) => !r.reason);
     if (!first) blocks.push(found[0]?.reason || "No calling provider is selected.");
@@ -26529,7 +26763,7 @@ var handlers = {
     const queue = (await s.all("SELECT q.*,p.name AS campaign_name FROM voice_call_queue q LEFT JOIN voice_campaigns p ON p.id=q.campaign_id WHERE q.workspace_id=? AND q.state IN ('queued','leased','suspended','check') ORDER BY q.state='check' DESC,q.run_at LIMIT 300", ws)).filter((q) => leads.has(q.lead_id));
     return {
       calls: active.map((r) => publicCall(c, r, leads)),
-      queue: queue.map((q) => ({ id: q.id, lead: q.lead_id, leadName: leads.get(q.lead_id).name, campaignName: q.campaign_name || "Single call", mode: q.mode, state: q.state, runAt: q.run_at, reason: q.reason, attempts: q.attempts })),
+      queue: queue.map((q) => ({ id: q.id, lead: q.lead_id, leadName: leads.get(q.lead_id).name, campaignName: q.campaign_name || (q.trigger === "manual" ? "Single call" : AUTO_TRIGGERS[q.trigger].label), mode: q.mode, state: q.state, runAt: q.run_at, reason: q.reason, attempts: q.attempts })),
       handoffs: (await s.all(CALLS + " WHERE c.workspace_id=? AND c.handoff_status IN ('requested','accepted') ORDER BY c.started_at DESC LIMIT 100", ws)).filter((r) => maySeeCall(c, r, leads)).map((r) => publicCall(c, r, leads))
     };
   },
@@ -26688,7 +26922,8 @@ var handlers = {
       for (const kind of new Set(d.kinds)) await s.insert("voice_consents", { id: uid("vn"), workspace_id: c.ws, lead_id: lead.id, phone: phone2, kind, status: "granted", source: d.source, evidence: d.evidence, recorded_by: c.email, recorded_at: now, expires_at: d.expiresAt });
       await c.audit("Recorded consent", lead.id, { kinds: d.kinds });
     });
-    return { ok: true };
+    const auto = d.kinds.includes("call") ? await consentArrived(c.ctx, lead, c.email, now) : null;
+    return { ok: true, queued: !!auto?.queued };
   },
   async consent_withdraw(c) {
     const { s, now, ctx } = c, lead = await leadFor(c, c.x.lead), kinds = external_exports.array(external_exports.enum(["call", "recording"])).min(1).parse(c.x.kinds), phone2 = leadPhone(lead);
@@ -26831,7 +27066,7 @@ var handlers = {
       blocks: await liveBlocks(c),
       external: !!env.EXTERNAL,
       streaming: !!env.MEDIA_AVAILABLE,
-      sources: (await s.all("SELECT * FROM voice_lead_sources WHERE workspace_id=? ORDER BY created_at", ws)).map((r) => ({ id: r.id, name: r.name, enabled: r.enabled, owner: r.owner, service: r.service, received: r.received, lastAt: r.last_at }))
+      sources: (await s.all("SELECT * FROM voice_lead_sources WHERE workspace_id=? ORDER BY created_at", ws)).map((r) => ({ id: r.id, name: r.name, enabled: r.enabled, owner: r.owner, service: r.service, kind: r.kind, ...r.config, received: r.received, lastAt: r.last_at }))
     };
   },
   async provider_save(c) {
@@ -26935,21 +27170,24 @@ var handlers = {
   },
   async source_save(c) {
     const { s, ws, now, ctx, env } = c;
-    const d = external_exports.object({ id: id2.optional(), name: text(60, 1), enabled: external_exports.boolean().default(true), owner: optionalId, service: text(120, 1), rotate: external_exports.boolean().default(false) }).parse(c.x.data);
+    const d = external_exports.object({ id: id2.optional(), name: text(60, 1), enabled: external_exports.boolean().default(true), owner: optionalId, service: text(120, 1), rotate: external_exports.boolean().default(false), kind: external_exports.enum(["website", "meta", "other"]).default("website"), appSecret: text(200).default(""), pageToken: text(1e3).default(""), consentKey: text(100).default(""), consentText: text(400).default("") }).parse(c.x.data);
+    const saved = d.id ? await mine2(c, "voice_lead_sources", d.id, "Source") : null, meta3 = d.kind === "meta";
+    check2(!saved || saved.kind === "meta" === meta3, "Add a new source to change between Meta and other sources.");
+    check2(!d.consentKey || d.consentText.length >= 5, "Enter the consent wording shown beside that box.");
+    const known = saved ? await ctx.secrets(saved) : {}, access = meta3 ? { appSecret: d.appSecret || known.appSecret || "", pageToken: d.pageToken || known.pageToken || "" } : {}, config2 = meta3 ? { consentKey: d.consentKey, consentText: d.consentText } : {};
+    check2(!meta3 || access.appSecret && access.pageToken, "Enter the Meta app secret and the Page access token.");
     const owner = await memberHere(c, d.owner) || "me";
     if (d.id && !d.rotate) {
-      await mine2(c, "voice_lead_sources", d.id, "Source");
-      await s.run("UPDATE voice_lead_sources SET name=?,enabled=?,owner=?,service=? WHERE id=?", d.name, d.enabled, owner, d.service, d.id);
+      await s.run("UPDATE voice_lead_sources SET name=?,enabled=?,owner=?,service=?,kind=?,config=?,secret=? WHERE id=?", d.name, d.enabled, owner, d.service, d.kind, JSON.stringify(config2), meta3 ? await ctx.seal(d.id, { ...known, ...access }) : saved.secret, d.id);
       await c.audit("Edited lead source", d.name);
       return { id: d.id };
     }
-    const key2 = d.id || uid("vl"), hook = token(), secret2 = token(), sealed = await ctx.seal(key2, { secret: secret2 });
+    const key2 = d.id || uid("vl"), hook = token(), secret2 = token(), sealed = await ctx.seal(key2, { secret: secret2, ...access });
     if (d.id) {
-      await mine2(c, "voice_lead_sources", d.id, "Source");
-      await s.run("UPDATE voice_lead_sources SET name=?,enabled=?,owner=?,service=?,hook_hash=?,secret=? WHERE id=?", d.name, d.enabled, owner, d.service, digest2(hook), sealed, d.id);
-    } else await s.insert("voice_lead_sources", { id: key2, workspace_id: ws, name: d.name, secret: sealed, hook_hash: digest2(hook), enabled: d.enabled, owner, service: d.service, created_at: now });
+      await s.run("UPDATE voice_lead_sources SET name=?,enabled=?,owner=?,service=?,kind=?,config=?,hook_hash=?,secret=? WHERE id=?", d.name, d.enabled, owner, d.service, d.kind, JSON.stringify(config2), digest2(hook), sealed, d.id);
+    } else await s.insert("voice_lead_sources", { id: key2, workspace_id: ws, name: d.name, secret: sealed, hook_hash: digest2(hook), enabled: d.enabled, owner, service: d.service, kind: d.kind, config: config2, created_at: now });
     await c.audit(d.id ? "Rotated lead source key" : "Added lead source", d.name);
-    return { id: key2, address: (env.PUBLIC_ORIGIN || "") + "/api/hooks/lead/" + hook, signingKey: secret2 };
+    return { id: key2, address: (env.PUBLIC_ORIGIN || "") + "/api/hooks/lead/" + hook, signingKey: secret2, kind: d.kind };
   },
   /* ------------------------------------------------------------- workspace */
   async workspace_get(c) {
@@ -26986,10 +27224,57 @@ var handlers = {
     await c.audit("Approved real calls", c.ws, { note: d.data.note });
     return { ok: true };
   },
+  /* ---------------------------------------------------- automatic calling */
+  async auto_get(c) {
+    const { s, ws, w, now } = c, leads = await visibleLeads(c), day = startOfLocalDay(now);
+    const counts = Object.fromEntries((await s.all("SELECT q.trigger,count(DISTINCT q.id) AS queued_n,count(DISTINCT v.id) AS calls_n FROM voice_call_queue q LEFT JOIN voice_calls v ON v.queue_id=q.id AND v.started_at>=? WHERE q.workspace_id=? AND (q.created_at>=? OR v.id IS NOT NULL) GROUP BY q.trigger", day, ws, day)).map((r) => [r.trigger, { events: r.queued_n, calls: r.calls_n }]));
+    const waiting = await s.one("SELECT count(*) FILTER (WHERE state='queued') AS queued_n,count(*) FILTER (WHERE state='suspended') AS held_n FROM voice_call_queue WHERE workspace_id=? AND trigger NOT IN ('manual','campaign')", ws);
+    const rows = await s.all("SELECT q.*,a.name AS agent_name,(SELECT v.id FROM voice_calls v WHERE v.queue_id=q.id ORDER BY v.attempt DESC LIMIT 1) AS call_id FROM voice_call_queue q JOIN voice_agents a ON a.id=q.agent_id WHERE q.workspace_id=? AND q.trigger NOT IN ('manual','campaign') ORDER BY q.updated_at DESC,q.id LIMIT 60", ws);
+    return {
+      rev: w.rev,
+      auto: w.settings.auto,
+      on: w.settings.auto.enabled && w.settings.enabled,
+      voiceOn: w.settings.enabled,
+      today: counts,
+      waiting: { queued: waiting.queued_n, held: waiting.held_n },
+      limits: w.settings.limits,
+      hours: w.settings.hours,
+      live: w.settings.live.enabled,
+      blocks: await liveBlocks(c),
+      approver: c.owner || c.role === "Business Owner",
+      agents: await s.all("SELECT id,name,active FROM voice_agents WHERE workspace_id=? AND status='published' ORDER BY lower(name)", ws),
+      recent: rows.filter((q) => leads.has(q.lead_id)).map((q) => ({ id: q.id, trigger: q.trigger, lead: q.lead_id, leadName: leads.get(q.lead_id).name, agentName: q.agent_name, mode: q.mode, state: q.state, reason: q.reason, runAt: q.run_at, attempts: q.attempts, maxAttempts: q.max_attempts, call: q.call_id, at: q.updated_at }))
+    };
+  },
+  async auto_save(c) {
+    const d = autoSchema.parse(c.x.data), old = c.w.settings.auto;
+    for (const [key2, rule] of Object.entries(d.triggers)) if (rule.enabled && key2 !== "campaign") {
+      const agent = rule.agent && await c.ctx.agent(rule.agent, c.ws);
+      check2(agent?.status === "published", "Choose a published agent for \u201C" + AUTO_TRIGGERS[key2].label + "\u201D.");
+    }
+    const real = (a) => a.enabled ? Object.keys(a.triggers).filter((k) => a.triggers[k].enabled && (k === "campaign" || a.triggers[k].mode === "live")) : [];
+    const before = real(old), added = real(d).filter((k) => !before.includes(k) || k !== "campaign" && old.triggers[k].agent !== d.triggers[k].agent);
+    if (added.length) {
+      check2(c.owner || c.role === "Business Owner", "Only the business owner can start real automatic calls.");
+      const blocks = await liveBlocks(c);
+      check2(!blocks.length, "Real automatic calls are not possible yet: " + blocks[0]);
+      check2(c.x.confirm === "CALL AUTOMATICALLY", "Confirm that these events place real calls without asking.");
+    }
+    await saveSettings(c, { ...c.w.settings, auto: d }, c.x.rev);
+    await c.audit(d.enabled !== old.enabled ? "Switched automatic calling " + (d.enabled ? "on" : "off") : "Changed automatic calling", c.ws, { on: Object.keys(d.triggers).filter((k) => d.triggers[k].enabled), real: real(d) });
+    return { ok: true };
+  },
+  /** Drops every automatic call that has not started. Campaigns and single calls stay. */
+  async auto_cancel(c) {
+    const n = await c.s.run("UPDATE voice_call_queue SET state='cancelled',reason='Cancelled by hand',lease_token=NULL,updated_at=? WHERE workspace_id=? AND trigger NOT IN ('manual','campaign') AND state IN ('queued','leased','suspended')", c.now, c.ws);
+    await c.audit("Cancelled waiting automatic calls", c.ws, { calls: n });
+    return { cancelled: n };
+  },
   /** Emergency switch: always available to anyone who manages settings. */
   async live_stop(c) {
     await c.s.tx(async () => {
-      await c.s.run("UPDATE voice_workspaces SET settings=jsonb_set(settings,'{live}',?::jsonb),rev=rev+1,updated_at=? WHERE id=?", JSON.stringify({ ...defaultWorkspaceSettings().live }), c.now, c.ws);
+      await c.s.run("UPDATE voice_workspaces SET settings=jsonb_set(jsonb_set(settings,'{live}',?::jsonb),'{auto,enabled}','false'::jsonb),rev=rev+1,updated_at=? WHERE id=?", JSON.stringify({ ...defaultWorkspaceSettings().live }), c.now, c.ws);
+      await c.s.run("UPDATE voice_campaigns SET status='paused',stop_reason='Real calls were switched off',rev=rev+1,updated_at=? WHERE workspace_id=? AND mode='live' AND status='running'", c.now, c.ws);
       await c.s.run("UPDATE voice_call_queue SET state='suspended',reason='Real calls were switched off',lease_token=NULL,updated_at=? WHERE workspace_id=? AND mode='live' AND state IN ('queued','leased')", c.now, c.ws);
       await c.audit("Switched off real calls", c.ws);
     });
@@ -27000,12 +27285,13 @@ var handlers = {
   },
   /** Master switches. Switching something off always works and also ends what is running. */
   async ai_switch(c) {
-    const d = external_exports.object({ what: external_exports.enum(["all", "external", "playground"]), on: external_exports.boolean() }).parse(c.x.data), old = c.w.settings;
-    const change = d.what === "all" ? { enabled: d.on } : { ai: { ...old.ai, [d.what]: d.on } };
+    const d = external_exports.object({ what: external_exports.enum(["all", "auto", "external", "playground"]), on: external_exports.boolean() }).parse(c.x.data), old = c.w.settings;
+    check2(d.what !== "auto" || !d.on, "Switch this on under Automatic Calling, where its rules are shown.");
+    const change = d.what === "auto" ? { auto: { ...old.auto, enabled: false } } : d.what === "all" ? { enabled: d.on } : { ai: { ...old.ai, [d.what]: d.on } };
     await saveSettings(c, { ...old, ...change }, c.w.rev);
-    await c.audit((d.on ? "Switched on " : "Switched off ") + { all: "AI Voice", external: "outside AI services", playground: "the live playground" }[d.what], c.ws);
+    await c.audit((d.on ? "Switched on " : "Switched off ") + { all: "AI Voice", auto: "automatic calling", external: "outside AI services", playground: "the live playground" }[d.what], c.ws);
     let ended = 0;
-    if (!d.on) {
+    if (!d.on && d.what !== "auto") {
       ended = stopTalks(c.ws, "switched off");
       if (d.what !== "playground") {
         const calls = await c.s.all("SELECT * FROM voice_calls WHERE workspace_id=? AND mode='live' AND status IN ('ringing','in_progress') AND provider_call_id IS NOT NULL", c.ws);
@@ -27214,6 +27500,7 @@ async function voiceState(c) {
   const times = done.map((r) => r.metrics?.medianReplyMs).filter((n) => n > 0).sort((a, b) => a - b);
   return {
     enabled: w.settings.enabled,
+    automatic: w.settings.auto.enabled,
     outsideAi: w.settings.ai.external && !!env.EXTERNAL,
     playground: w.settings.ai.playground,
     realCalls: w.settings.live.enabled,
@@ -27477,7 +27764,8 @@ var schemas = {
     due: time3,
     done: external_exports.boolean(),
     lead: str,
-    owner: str
+    owner: str,
+    aiCall: external_exports.boolean().optional()
   }),
   call: external_exports.object({
     lead: id3,
@@ -28036,8 +28324,8 @@ async function handle(env, user, x) {
     if (x.op === "save" && saved.length === 1) {
       const rec = saved[0];
       if (rec.kind === "lead") {
-        const trigger = rows[0].rev ? "stage_changed" : "lead_created";
-        const autoRes = await runAutomations({ trigger, record: rec, previous: null, actorEmail: email4, now, find, insert, update, stmt });
+        const trigger2 = rows[0].rev ? "stage_changed" : "lead_created";
+        const autoRes = await runAutomations({ trigger: trigger2, record: rec, previous: null, actorEmail: email4, now, find, insert, update, stmt });
         if (autoRes?.createdRecords?.length) saved.push(...autoRes.createdRecords);
       } else if (rec.kind === "call") {
         const autoRes = await runAutomations({ trigger: "call_logged", record: rec, previous: null, actorEmail: email4, now, find, insert, update, stmt });
@@ -28045,8 +28333,12 @@ async function handle(env, user, x) {
       }
     }
     const newLeads = saved.filter((r) => r.kind === "lead" && r.rev === 1);
-    if (newLeads.length && studioConfig.modules?.aivoice?.enabled === true)
-      await enrolNewLeads(env, newLeads, email4);
+    if (studioConfig.modules?.aivoice?.enabled === true) {
+      if (newLeads.length) await (x.op === "save" ? leadsArrived : enrolNewLeads)(env, newLeads, email4);
+      if (x.op === "save") {
+        for (const r of saved) if (r.rev === 1 && isMissed(r)) await missedCall(env, r.lead, r.id, email4);
+      }
+    }
     return { saved };
   }
   if (x.op === "remove") {

@@ -402,7 +402,7 @@ export async function bridge(ctx, ws, format, call, early = []) {
       if (!greeted) {
         greeted = true;
         busy = busy.then(async () => {
-          await speak(engine.open(talk, now()));
+          await speak(engine.open(talk, now(), { recorded: !!call.recording_consent_id }));
           await save();
         });
       }

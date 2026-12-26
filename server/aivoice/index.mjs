@@ -25,6 +25,8 @@ import { finder } from "./tools.mjs";
 import { embedQuery, embedder, index } from "./vectors.mjs";
 import { RATES, aiBlock, aiSpent, recordOne } from "./usage.mjs";
 export { enrolNewLeads };
+import { consentArrived, ruleFor } from "./auto.mjs";
+import { AUTO_TRIGGERS } from "../../app/voice-config.mjs";
 
 const text = (max, min = 0) => z.string().trim().min(min).max(max);
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
@@ -86,6 +88,8 @@ const settingsSchema = z.object({
   crm: z.object({ qualifiedStage: text(40), contactedStage: text(40), assignTo: optionalId, followUpMinutes: z.number().int().min(5).max(10080) }),
   inbound: z.object({ defaultAgent: optionalId, unanswered: z.literal("message") }),
 }).partial();
+const autoRule = z.object({ enabled: z.boolean(), agent: optionalId, mode: z.enum(["simulation", "live"]), delayMinutes: z.number().int().min(0).max(1440), retries: z.number().int().min(0).max(5), gapMinutes: z.number().int().min(5).max(10080), dailyLimit: z.number().int().min(1).max(5000), everyTask: z.boolean().optional() });
+const autoSchema = z.object({ enabled: z.boolean(), restHours: z.number().int().min(0).max(720), triggers: z.object(Object.fromEntries(Object.keys(AUTO_TRIGGERS).map((k) => [k, k === "campaign" ? z.object({ enabled: z.boolean() }) : autoRule]))) });
 /** Commercial limits: only the Super Admin sets these for a business. */
 const limitSchema = z.object({
   limits: z.object({ agents: z.number().int().min(1).max(500), dailyCalls: z.number().int().min(1).max(20000), concurrentCalls: z.number().int().min(1).max(100), monthlySpendMinor: rupees, aiDailyMinor: rupees.default(0), aiMonthlyMinor: rupees.default(0) }),
@@ -107,7 +111,7 @@ const actions = {
   analytics: "reports",
   numbers: "settings", number_save: "settings", number_delete: "settings", inbound_test: "settings",
   integrations: "settings", provider_save: "settings", provider_test: "settings", provider_approve: "settings", provider_enable: "settings", provider_disable: "settings", campaigns_stop: "campaigns", source_save: "settings",
-  workspace_get: "settings", workspace_settings: "settings", language_check: "settings", live_approve: "settings", live_stop: "settings", ai_switch: "settings", audit: "settings",
+  workspace_get: "settings", workspace_settings: "settings", language_check: "settings", live_approve: "settings", live_stop: "settings", auto_get: "settings", auto_save: "settings", auto_cancel: "settings", ai_switch: "settings", audit: "settings",
   ai_usage: "billing", billing: "billing", invoice_save: "billingManage", payment_add: "billingManage",
   workspaces: "settings", workspace_create: "settings", workspace_limits: "settings", workspace_status: "settings", provider_policy: "settings", import_priority_voice: "settings",
 };
@@ -594,6 +598,7 @@ const handlers = {
     const agent = await ctx.agent(k.agent_id, c.ws), leads = (await s.one("SELECT count(*) AS c_n FROM voice_call_queue WHERE campaign_id=? AND state IN ('queued','suspended')", k.id)).c_n;
     if (k.mode === "simulation") return { blocks: [], leads, estimateMinor: 0, note: "Simulation: nothing is dialled and nothing is charged." };
     const blocks = workspaceBlocks(ctx, w), options = await candidates(ctx, w, agent, k), found = [];
+    if (!ruleFor(w, "campaign")) blocks.push("Automatic calling for campaigns is switched off. Turn it on under Automatic Calling.");
     for (const o of options) found.push(await readyProvider(ctx, w, o, now));
     const first = found.find((r) => !r.reason);
     if (!first) blocks.push(found[0]?.reason || "No calling provider is selected.");
@@ -745,7 +750,7 @@ const handlers = {
     const queue = (await s.all("SELECT q.*,p.name AS campaign_name FROM voice_call_queue q LEFT JOIN voice_campaigns p ON p.id=q.campaign_id WHERE q.workspace_id=? AND q.state IN ('queued','leased','suspended','check') ORDER BY q.state='check' DESC,q.run_at LIMIT 300", ws)).filter((q) => leads.has(q.lead_id));
     return {
       calls: active.map((r) => publicCall(c, r, leads)),
-      queue: queue.map((q) => ({ id: q.id, lead: q.lead_id, leadName: leads.get(q.lead_id).name, campaignName: q.campaign_name || "Single call", mode: q.mode, state: q.state, runAt: q.run_at, reason: q.reason, attempts: q.attempts })),
+      queue: queue.map((q) => ({ id: q.id, lead: q.lead_id, leadName: leads.get(q.lead_id).name, campaignName: q.campaign_name || (q.trigger === "manual" ? "Single call" : AUTO_TRIGGERS[q.trigger].label), mode: q.mode, state: q.state, runAt: q.run_at, reason: q.reason, attempts: q.attempts })),
       handoffs: (await s.all(CALLS + " WHERE c.workspace_id=? AND c.handoff_status IN ('requested','accepted') ORDER BY c.started_at DESC LIMIT 100", ws)).filter((r) => maySeeCall(c, r, leads)).map((r) => publicCall(c, r, leads)),
     };
   },
@@ -906,7 +911,8 @@ const handlers = {
       for (const kind of new Set(d.kinds)) await s.insert("voice_consents", { id: uid("vn"), workspace_id: c.ws, lead_id: lead.id, phone, kind, status: "granted", source: d.source, evidence: d.evidence, recorded_by: c.email, recorded_at: now, expires_at: d.expiresAt });
       await c.audit("Recorded consent", lead.id, { kinds: d.kinds });
     });
-    return { ok: true };
+    const auto = d.kinds.includes("call") ? await consentArrived(c.ctx, lead, c.email, now) : null;
+    return { ok: true, queued: !!auto?.queued };
   },
   async consent_withdraw(c) {
     const { s, now, ctx } = c, lead = await leadFor(c, c.x.lead), kinds = z.array(z.enum(["call", "recording"])).min(1).parse(c.x.kinds), phone = leadPhone(lead);
@@ -1049,7 +1055,7 @@ const handlers = {
     }
     return {
       catalogue: list, providers: views, defaults: w.settings.providers, fallbacks: w.settings.fallbacks, blocks: await liveBlocks(c), external: !!env.EXTERNAL, streaming: !!env.MEDIA_AVAILABLE,
-      sources: (await s.all("SELECT * FROM voice_lead_sources WHERE workspace_id=? ORDER BY created_at", ws)).map((r) => ({ id: r.id, name: r.name, enabled: r.enabled, owner: r.owner, service: r.service, received: r.received, lastAt: r.last_at })),
+      sources: (await s.all("SELECT * FROM voice_lead_sources WHERE workspace_id=? ORDER BY created_at", ws)).map((r) => ({ id: r.id, name: r.name, enabled: r.enabled, owner: r.owner, service: r.service, kind: r.kind, ...r.config, received: r.received, lastAt: r.last_at })),
     };
   },
   async provider_save(c) {
@@ -1157,23 +1163,26 @@ const handlers = {
   },
   async source_save(c) {
     const { s, ws, now, ctx, env } = c;
-    const d = z.object({ id: id.optional(), name: text(60, 1), enabled: z.boolean().default(true), owner: optionalId, service: text(120, 1), rotate: z.boolean().default(false) }).parse(c.x.data);
+    const d = z.object({ id: id.optional(), name: text(60, 1), enabled: z.boolean().default(true), owner: optionalId, service: text(120, 1), rotate: z.boolean().default(false), kind: z.enum(["website", "meta", "other"]).default("website"), appSecret: text(200).default(""), pageToken: text(1000).default(""), consentKey: text(100).default(""), consentText: text(400).default("") }).parse(c.x.data);
+    const saved = d.id ? await mine(c, "voice_lead_sources", d.id, "Source") : null, meta = d.kind === "meta";
+    check(!saved || (saved.kind === "meta") === meta, "Add a new source to change between Meta and other sources.");
+    check(!d.consentKey || d.consentText.length >= 5, "Enter the consent wording shown beside that box.");
+    const known = saved ? await ctx.secrets(saved) : {}, access = meta ? { appSecret: d.appSecret || known.appSecret || "", pageToken: d.pageToken || known.pageToken || "" } : {}, config = meta ? { consentKey: d.consentKey, consentText: d.consentText } : {};
+    check(!meta || (access.appSecret && access.pageToken), "Enter the Meta app secret and the Page access token.");
 
     const owner = (await memberHere(c, d.owner)) || "me";
     if (d.id && !d.rotate) {
-      await mine(c, "voice_lead_sources", d.id, "Source");
-      await s.run("UPDATE voice_lead_sources SET name=?,enabled=?,owner=?,service=? WHERE id=?", d.name, d.enabled, owner, d.service, d.id);
+      await s.run("UPDATE voice_lead_sources SET name=?,enabled=?,owner=?,service=?,kind=?,config=?,secret=? WHERE id=?", d.name, d.enabled, owner, d.service, d.kind, JSON.stringify(config), meta ? await ctx.seal(d.id, { ...known, ...access }) : saved.secret, d.id);
       await c.audit("Edited lead source", d.name);
       return { id: d.id };
     }
-    const key = d.id || uid("vl"), hook = token(), secret = token(), sealed = await ctx.seal(key, { secret });
+    const key = d.id || uid("vl"), hook = token(), secret = token(), sealed = await ctx.seal(key, { secret, ...access });
     if (d.id) {
-      await mine(c, "voice_lead_sources", d.id, "Source");
-      await s.run("UPDATE voice_lead_sources SET name=?,enabled=?,owner=?,service=?,hook_hash=?,secret=? WHERE id=?", d.name, d.enabled, owner, d.service, digest(hook), sealed, d.id);
-    } else await s.insert("voice_lead_sources", { id: key, workspace_id: ws, name: d.name, secret: sealed, hook_hash: digest(hook), enabled: d.enabled, owner, service: d.service, created_at: now });
+      await s.run("UPDATE voice_lead_sources SET name=?,enabled=?,owner=?,service=?,kind=?,config=?,hook_hash=?,secret=? WHERE id=?", d.name, d.enabled, owner, d.service, d.kind, JSON.stringify(config), digest(hook), sealed, d.id);
+    } else await s.insert("voice_lead_sources", { id: key, workspace_id: ws, name: d.name, secret: sealed, hook_hash: digest(hook), enabled: d.enabled, owner, service: d.service, kind: d.kind, config, created_at: now });
     await c.audit(d.id ? "Rotated lead source key" : "Added lead source", d.name);
     // Shown once. Only a hash of the address and the encrypted signing key are stored.
-    return { id: key, address: (env.PUBLIC_ORIGIN || "") + "/api/hooks/lead/" + hook, signingKey: secret };
+    return { id: key, address: (env.PUBLIC_ORIGIN || "") + "/api/hooks/lead/" + hook, signingKey: secret, kind: d.kind };
   },
 
   /* ------------------------------------------------------------- workspace */
@@ -1212,10 +1221,50 @@ const handlers = {
     await c.audit("Approved real calls", c.ws, { note: d.data.note });
     return { ok: true };
   },
+  /* ---------------------------------------------------- automatic calling */
+  async auto_get(c) {
+    const { s, ws, w, now } = c, leads = await visibleLeads(c), day = startOfLocalDay(now);
+    const counts = Object.fromEntries((await s.all("SELECT q.trigger,count(DISTINCT q.id) AS queued_n,count(DISTINCT v.id) AS calls_n FROM voice_call_queue q LEFT JOIN voice_calls v ON v.queue_id=q.id AND v.started_at>=? WHERE q.workspace_id=? AND (q.created_at>=? OR v.id IS NOT NULL) GROUP BY q.trigger", day, ws, day)).map((r) => [r.trigger, { events: r.queued_n, calls: r.calls_n }]));
+    const waiting = await s.one("SELECT count(*) FILTER (WHERE state='queued') AS queued_n,count(*) FILTER (WHERE state='suspended') AS held_n FROM voice_call_queue WHERE workspace_id=? AND trigger NOT IN ('manual','campaign')", ws);
+    const rows = await s.all("SELECT q.*,a.name AS agent_name,(SELECT v.id FROM voice_calls v WHERE v.queue_id=q.id ORDER BY v.attempt DESC LIMIT 1) AS call_id FROM voice_call_queue q JOIN voice_agents a ON a.id=q.agent_id WHERE q.workspace_id=? AND q.trigger NOT IN ('manual','campaign') ORDER BY q.updated_at DESC,q.id LIMIT 60", ws);
+    return {
+      rev: w.rev, auto: w.settings.auto, on: w.settings.auto.enabled && w.settings.enabled, voiceOn: w.settings.enabled, today: counts, waiting: { queued: waiting.queued_n, held: waiting.held_n },
+      limits: w.settings.limits, hours: w.settings.hours, live: w.settings.live.enabled, blocks: await liveBlocks(c), approver: c.owner || c.role === "Business Owner",
+      agents: (await s.all("SELECT id,name,active FROM voice_agents WHERE workspace_id=? AND status='published' ORDER BY lower(name)", ws)),
+      recent: rows.filter((q) => leads.has(q.lead_id)).map((q) => ({ id: q.id, trigger: q.trigger, lead: q.lead_id, leadName: leads.get(q.lead_id).name, agentName: q.agent_name, mode: q.mode, state: q.state, reason: q.reason, runAt: q.run_at, attempts: q.attempts, maxAttempts: q.max_attempts, call: q.call_id, at: q.updated_at })),
+    };
+  },
+  async auto_save(c) {
+    const d = autoSchema.parse(c.x.data), old = c.w.settings.auto;
+    for (const [key, rule] of Object.entries(d.triggers)) if (rule.enabled && key !== "campaign") {
+      const agent = rule.agent && (await c.ctx.agent(rule.agent, c.ws));
+      check(agent?.status === "published", "Choose a published agent for “" + AUTO_TRIGGERS[key].label + "”.");
+    }
+    // Switching things off is always allowed. Real automatic calls need the owner and a finished setup.
+    const real = (a) => (a.enabled ? Object.keys(a.triggers).filter((k) => a.triggers[k].enabled && (k === "campaign" || a.triggers[k].mode === "live")) : []);
+    const before = real(old), added = real(d).filter((k) => !before.includes(k) || (k !== "campaign" && old.triggers[k].agent !== d.triggers[k].agent));
+    if (added.length) {
+      check(c.owner || c.role === "Business Owner", "Only the business owner can start real automatic calls.");
+      const blocks = await liveBlocks(c);
+      check(!blocks.length, "Real automatic calls are not possible yet: " + blocks[0]);
+      check(c.x.confirm === "CALL AUTOMATICALLY", "Confirm that these events place real calls without asking.");
+    }
+    await saveSettings(c, { ...c.w.settings, auto: d }, c.x.rev);
+    await c.audit(d.enabled !== old.enabled ? "Switched automatic calling " + (d.enabled ? "on" : "off") : "Changed automatic calling", c.ws, { on: Object.keys(d.triggers).filter((k) => d.triggers[k].enabled), real: real(d) });
+    return { ok: true };
+  },
+  /** Drops every automatic call that has not started. Campaigns and single calls stay. */
+  async auto_cancel(c) {
+    const n = await c.s.run("UPDATE voice_call_queue SET state='cancelled',reason='Cancelled by hand',lease_token=NULL,updated_at=? WHERE workspace_id=? AND trigger NOT IN ('manual','campaign') AND state IN ('queued','leased','suspended')", c.now, c.ws);
+    await c.audit("Cancelled waiting automatic calls", c.ws, { calls: n });
+    return { cancelled: n };
+  },
   /** Emergency switch: always available to anyone who manages settings. */
   async live_stop(c) {
     await c.s.tx(async () => {
-      await c.s.run("UPDATE voice_workspaces SET settings=jsonb_set(settings,'{live}',?::jsonb),rev=rev+1,updated_at=? WHERE id=?", JSON.stringify({ ...defaultWorkspaceSettings().live }), c.now, c.ws);
+      // Automatic calling goes off too, so approving real calls again later does not start it by surprise.
+      await c.s.run("UPDATE voice_workspaces SET settings=jsonb_set(jsonb_set(settings,'{live}',?::jsonb),'{auto,enabled}','false'::jsonb),rev=rev+1,updated_at=? WHERE id=?", JSON.stringify({ ...defaultWorkspaceSettings().live }), c.now, c.ws);
+      await c.s.run("UPDATE voice_campaigns SET status='paused',stop_reason='Real calls were switched off',rev=rev+1,updated_at=? WHERE workspace_id=? AND mode='live' AND status='running'", c.now, c.ws);
       await c.s.run("UPDATE voice_call_queue SET state='suspended',reason='Real calls were switched off',lease_token=NULL,updated_at=? WHERE workspace_id=? AND mode='live' AND state IN ('queued','leased')", c.now, c.ws);
       await c.audit("Switched off real calls", c.ws);
     });
@@ -1226,12 +1275,13 @@ const handlers = {
   },
   /** Master switches. Switching something off always works and also ends what is running. */
   async ai_switch(c) {
-    const d = z.object({ what: z.enum(["all", "external", "playground"]), on: z.boolean() }).parse(c.x.data), old = c.w.settings;
-    const change = d.what === "all" ? { enabled: d.on } : { ai: { ...old.ai, [d.what]: d.on } };
+    const d = z.object({ what: z.enum(["all", "auto", "external", "playground"]), on: z.boolean() }).parse(c.x.data), old = c.w.settings;
+    check(d.what !== "auto" || !d.on, "Switch this on under Automatic Calling, where its rules are shown.");
+    const change = d.what === "auto" ? { auto: { ...old.auto, enabled: false } } : d.what === "all" ? { enabled: d.on } : { ai: { ...old.ai, [d.what]: d.on } };
     await saveSettings(c, { ...old, ...change }, c.w.rev);
-    await c.audit((d.on ? "Switched on " : "Switched off ") + { all: "AI Voice", external: "outside AI services", playground: "the live playground" }[d.what], c.ws);
+    await c.audit((d.on ? "Switched on " : "Switched off ") + { all: "AI Voice", auto: "automatic calling", external: "outside AI services", playground: "the live playground" }[d.what], c.ws);
     let ended = 0;
-    if (!d.on) {
+    if (!d.on && d.what !== "auto") {
       ended = stopTalks(c.ws, "switched off");
       if (d.what !== "playground") {
         const calls = await c.s.all("SELECT * FROM voice_calls WHERE workspace_id=? AND mode='live' AND status IN ('ringing','in_progress') AND provider_call_id IS NOT NULL", c.ws);
@@ -1441,7 +1491,7 @@ async function voiceState(c) {
   const done = await s.all("SELECT metrics FROM voice_sessions WHERE workspace_id=? AND status='ended' AND started_at>? UNION ALL SELECT metrics FROM voice_calls WHERE workspace_id=? AND mode='live' AND started_at>?", ws, now - 7 * 86400000, ws, now - 7 * 86400000);
   const times = done.map((r) => r.metrics?.medianReplyMs).filter((n) => n > 0).sort((a, b) => a - b);
   return {
-    enabled: w.settings.enabled, outsideAi: w.settings.ai.external && !!env.EXTERNAL, playground: w.settings.ai.playground, realCalls: w.settings.live.enabled,
+    enabled: w.settings.enabled, automatic: w.settings.auto.enabled, outsideAi: w.settings.ai.external && !!env.EXTERNAL, playground: w.settings.ai.playground, realCalls: w.settings.live.enabled,
     exotel: await s.one("SELECT enabled FROM voice_providers WHERE workspace_id=? AND type='exotel' ORDER BY enabled DESC LIMIT 1", ws).then((r) => (r ? r.enabled : null)),
     engine: { state: engine.state, message: engine.message }, talking: talking(ws),
     activeCalls: (await s.one("SELECT count(*) AS c_n FROM voice_calls WHERE workspace_id=? AND mode='live' AND status IN ('ringing','in_progress')", ws)).c_n,

@@ -68,8 +68,8 @@ If the engine cannot be reached, a phone call falls back to the simpler built-in
 
 ## Path of a call
 
-1. A call is queued by a person, a campaign or automatic enrolment. The database allows only one waiting or active queue item per phone number in a workspace.
-2. The worker leases the item and rechecks everything at that moment: consent, do-not-call list, hours, daily and concurrent limits, spending, provider approval.
+1. A call is queued by a person, a campaign or an [event](VOICE-AUTOMATIC-CALLING.md) (`auto.mjs`). Each event has a key, so it counts once. The database allows only one waiting or active queue item per phone number in a workspace.
+2. The worker leases the item and rechecks everything at that moment: switches and rules of automatic calling, consent, do-not-call list, hours, daily and concurrent limits, spending, provider approval.
 3. The call and its possible cost are reserved in one transaction before the provider is contacted.
 4. A definite refusal may move on to a fallback that the owner approved. An unclear answer stops for a person to check. It is never redialled automatically.
 5. The conversation is saved after every turn.
@@ -79,7 +79,7 @@ Simulations use the same queue and dialogue, but can only use the `simulation` p
 
 ## Database
 
-Migrations `0008_ai_voice.sql` and `0009_voice_engine.sql` only add tables, columns, functions and triggers. They change no existing record. `0009` adds `voice_sessions` (Playground), `voice_tool_calls` (every action asked for, allowed or not), `voice_ai_usage`, `voice_knowledge_versions`, and columns for prices, vectors and translations.
+Migrations `0008_ai_voice.sql`, `0009_voice_engine.sql` and `0010_automatic_calling.sql` only add tables, columns, functions and triggers. They change no existing record. `0009` adds `voice_sessions` (Playground), `voice_tool_calls` (every action asked for, allowed or not), `voice_ai_usage`, `voice_knowledge_versions`, and columns for prices, vectors and translations. `0010` adds what started a queued call, its own retry gap and expiry, and the type of a lead source.
 
 ```mermaid
 erDiagram

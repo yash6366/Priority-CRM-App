@@ -31,6 +31,9 @@ storage.CHANNEL_KEY = randomBytes(32).toString("base64");
 const auth = accounts(storage, { business: "Demo Interiors", workflows: [] });
 const server = webServer({ storage, auth, origin, dedicated: true, voiceEngine });
 await new Promise((ok) => server.listen(port, "127.0.0.1", ok));
+// Automatic simulated calls run by themselves, as on the real server. Outside services are off, so nothing is dialled.
+let busy = false;
+setInterval(async () => { if (busy) return; busy = true; try { await server.runVoiceJobs(); } catch (e) { console.error(e.message); } finally { busy = false; } }, 3000).unref();
 
 let cookie = "";
 const post = async (path, body) => {

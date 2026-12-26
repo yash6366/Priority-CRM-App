@@ -63,27 +63,29 @@ const exotel = {
   fields: [
     field("sid", "Account SID", { pattern: "^[a-zA-Z0-9_-]{1,100}$" }),
     field("region", "Region", { options: ["Mumbai", "Singapore"] }),
-    field("flow", "Voicebot flow (app) ID", { pattern: "^\\d{1,20}$", help: "The App Bazaar flow that contains the Voicebot applet." }),
-    field("streaming", "Exotel has enabled Voicebot streaming on this account", { type: "checkbox", required: false }),
+    field("flow", "Voicebot flow (app) ID", { required: false, pattern: "^\\d{1,20}$", help: "Leave empty to connect calls straight to this CRM. Fill it in only to use a flow with the Voicebot applet." }),
+    field("streaming", "Exotel has enabled AgentStream (Voicebot) on this account", { type: "checkbox", required: false }),
     field("key", "API key", { secret: true }),
     field("token", "API token", { secret: true }),
   ],
   capabilities: caps(["outbound", "inbound", "conversation", "statusWebhooks", "statusLookup", "recording", "hangup"], {
-    conversation: "Needs the Voicebot applet, which Exotel enables per account.",
+    conversation: "Needs AgentStream enabled on the Exotel account and an ExoPhone. Incoming calls need a flow with the Voicebot applet.",
     signedWebhooks: "Exotel does not document signed status callbacks. Each callback uses a private address and the result is confirmed with Exotel’s Call Details API.",
     transfer: "Exotel transfers calls inside its flow builder, not through this connection. The CRM alerts your team instead.",
     recording: "Recording is also controlled by the flow in Exotel. Keep it off there unless consent is recorded.",
   }),
-  ready: (c) => (c.streaming ? null : "Confirm that Exotel has enabled Voicebot streaming on this account."),
+  ready: (c) => (c.streaming ? null : "Confirm that Exotel has enabled AgentStream (Voicebot) on this account."),
   async test({ config, secret }) {
     const r = await exotelRequest(config, secret, "Balance.json");
     if (!Object.keys(r).length) throw new Rejected("Exotel returned no account details.");
     return "Account reached.";
   },
-  async place({ config, secret, to, from, callId, hookUrl, seconds, ring }) {
+  async place({ config, secret, to, from, callId, hookUrl, mediaUrl, record, seconds, ring }) {
     const r = await exotelRequest(config, secret, "Calls/connect.json", {
-      From: e164(to), CallerId: from, Url: `http://my.exotel.com/${config.sid}/exoml/start_voice/${config.flow}`,
-      TimeLimit: seconds, TimeOut: ring, StatusCallback: hookUrl, StatusCallbackContentType: "application/json", CustomField: callId,
+      From: e164(to), CallerId: from,
+      // Without a flow the audio goes to an address that is valid for this one call only.
+      ...(config.flow ? { Url: `http://my.exotel.com/${config.sid}/exoml/start_voice/${config.flow}`, TimeOut: ring } : { StreamUrl: mediaUrl, StreamType: "bidirectional", Record: record ? "true" : "false", "StatusCallbackEvents[]": ["terminal", "answered"] }),
+      TimeLimit: seconds, StatusCallback: hookUrl, StatusCallbackContentType: "application/json", CustomField: callId,
     });
     return /^[a-zA-Z0-9_-]{6,128}$/.test(r.Call?.Sid || "") ? r.Call.Sid : null;
   },
@@ -350,6 +352,11 @@ export function splitSettings(adapter, values = {}, existing = {}) {
       continue;
     }
     v = typeof v === "string" ? v.trim() : "";
+    // An optional setting that was sent empty is cleared; one that was not sent stays.
+    if (!v && !f.secret && f.required === false && Object.hasOwn(values, f.key)) {
+      config[f.key] = f.fallback ?? "";
+      continue;
+    }
     if (!v) v = f.secret ? "" : (existing[f.key] ?? f.fallback ?? "");
     // A blank secret keeps the stored one.
     if (f.secret && !v) continue;

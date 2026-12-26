@@ -375,6 +375,16 @@ function Edit({ kind, row, extra }) {
             </Field>
             {select("owner", "Assigned to", ownerOptions(owners))}
             {pickLead}
+            {studioConfig?.modules?.aivoice?.enabled === true && r.lead && (
+              <label className="checkbox span">
+                <input
+                  type="checkbox"
+                  checked={!!r.aiCall}
+                  onChange={(e) => field("aiCall")(e.target.checked)}
+                />
+                Let the AI call at this time, if automatic calls for follow-ups are on
+              </label>
+            )}
             <label className="checkbox span">
               <input
                 type="checkbox"

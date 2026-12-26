@@ -23,10 +23,13 @@
 - [ ] [Compliance checklist](VOICE-COMPLIANCE-CHECKLIST.md) done
 - [ ] Calling provider connected, approved, and its number authorised
 - [ ] One call to a phone you own, with recorded consent and a small limit ([steps](VOICE-TELEPHONY-GUIDE.md#steps-for-any-provider))
+- [ ] The phone number and the owner's permission for this call written down
+- [ ] Automatic calling still off
 - [ ] Audio both ways, interruption, hang-up, final status, duration and cost checked
 
 ## First customers
 
 - [ ] A small group who agreed, one call at a time, someone watching
 - [ ] Every transcript read. Mishearings, wrong statements and missed opt-outs counted
+- [ ] Automatic calling: one event, a small daily maximum, someone watching **Live Calls**
 - [ ] The owner decides whether to continue

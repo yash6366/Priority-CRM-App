@@ -7,6 +7,7 @@ AI Voice is one optional module of Priority CRM. It has no login, database or ap
 | [Feature acceptance matrix](../VOICE-FEATURE-ACCEPTANCE-MATRIX.md) | **Start here.** What works, what is untested, what blocks real calls |
 | [Playground guide](../VOICE-PLAYGROUND-GUIDE.md) | Talking to an agent with your microphone |
 | [Agent Builder guide](../AGENT-BUILDER-GUIDE.md) | Kavya, languages, documents, publishing |
+| [Automatic calling](../VOICE-AUTOMATIC-CALLING.md) | Calls that start by themselves, the rules and the stop |
 | [Speech and language services](../VOICE-PROVIDER-CONFIGURATION.md) | Choosing and connecting them |
 | [Telephony guide](../VOICE-TELEPHONY-GUIDE.md) | Exotel, Twilio, Plivo, Asterisk, FreeSWITCH, SIP |
 | [Roles](ROLES.md), [what an agent may do](../CRM-TOOL-AUTHORIZATION.md) | Permissions |

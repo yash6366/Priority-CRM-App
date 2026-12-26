@@ -2,10 +2,11 @@
 // session, so each one is authenticated here before anything is read or changed.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { phone as normal } from "../meta.mjs";
+import { graph, phone as normal } from "../meta.mjs";
+import { leadsArrived, missedCall, sourceTrigger } from "./auto.mjs";
 import { LANGUAGES, MAIN_WORKSPACE, activeStatuses } from "../../app/voice-config.mjs";
 import { adapters, fingerprint } from "./telephony.mjs";
-import { automate, complete, connection, context, enrolNewLeads, importRecording, leadPhone, providerSpent, spending, tick, windowFor, workspaceBlocks } from "./calls.mjs";
+import { automate, complete, connection, context, importRecording, leadPhone, providerSpent, spending, tick, windowFor, workspaceBlocks } from "./calls.mjs";
 import { DEFAULT_ZONE, isOpen, startOfLocalDay } from "./time.mjs";
 import { digest, token, uid } from "./store.mjs";
 
@@ -25,6 +26,7 @@ export async function handleHook(env, { method, path, url, headers, raw, source 
   }
   if (env.RATE_LIMIT && !(await env.RATE_LIMIT("hook:" + area + ":" + (first || "") + ":" + source, 600, 60000))) return reply(429, { error: "Too many requests." });
   if (area === "lead" && method === "POST") return leadHook(ctx, first, headers, raw);
+  if (area === "lead" && method === "GET") return metaHello(ctx, first, new URL(url).searchParams);
   if (area === "voice" && first && second) return voiceHook(ctx, { id: first, key: second, action: third || "", method, url, headers, raw });
   return reply(404, { error: "Not found." });
 }
@@ -136,7 +138,16 @@ export async function route(ctx, w, { number, phone, at }) {
   }
   return { why: "No published agent is set to answer." };
 }
+/** Answers a caller. When nobody can, a known customer may be called back if the owner allows it. */
 export async function inbound(ctx, p, event) {
+  const r = await takeCall(ctx, p, event);
+  if (r.missed) {
+    const lead = await ctx.crm.byPhone(p.row.workspace_id, normal(event.from));
+    if (lead && (await ctx.studio()).modules.aivoice.enabled) await missedCall(ctx.env, lead.id, "ring:" + event.id, "caller").catch((e) => console.error("Missed call was not queued", e.message));
+  }
+  return r;
+}
+async function takeCall(ctx, p, event) {
   const { s, crm } = ctx, now = Date.now();
   const no = { message: UNAVAILABLE };
   const from = normal(event.from), to = normal(event.to), w = await ctx.workspace(p.row.workspace_id);
@@ -144,6 +155,7 @@ export async function inbound(ctx, p, event) {
   const numbers = await s.all("SELECT n.* FROM voice_phone_numbers n JOIN voice_providers v ON v.id=n.provider_id WHERE n.workspace_id=? AND n.inbound AND n.authorised AND (v.id=? OR (v.type='sip' AND v.enabled AND v.config->>'via'=?))", w.id, p.row.id, p.row.id);
   const number = numbers.find((n) => normal(n.number) === to);
   if (!number) return no;
+  no.missed = true;
   const payer = await ctx.provider(number.provider_id, w.id);
   if (!payer.enabled || !payer.approved_at || !(await ctx.typeAllowed(payer.type, w))) return no;
   const r = await route(ctx, w, { number, phone: from, at: now });
@@ -191,10 +203,60 @@ const incoming = z.object({
   callConsent: z.object({ text: z.string().trim().min(5).max(500), at: z.number().int().positive() }).optional(),
 });
 export const leadSignature = (secret, at, raw) => createHmac("sha256", secret).update(at + ".").update(raw).digest("hex");
+const leadSource = (ctx, key) => ctx.s.one("SELECT * FROM voice_lead_sources WHERE hook_hash=? AND enabled", digest(key || ""));
+/** Meta checks a new address once, with the word the owner copied into the Meta app. */
+async function metaHello(ctx, key, q) {
+  const src = await leadSource(ctx, key);
+  if (src?.kind !== "meta" || q.get("hub.mode") !== "subscribe" || !same(q.get("hub.verify_token"), (await ctx.secrets(src)).secret)) return reply(403, { error: "Not allowed." });
+  return reply(200, String(q.get("hub.challenge") || "").replace(/[^\w-]/g, "").slice(0, 200), "text/plain; charset=utf-8");
+}
+/** One Meta lead form entry in the shape every source uses. Null without a usable phone number. */
+export function metaLead(entry, config) {
+  const get = (...names) => String((entry.field_data || []).find((f) => names.includes(String(f.name).toLowerCase()))?.values?.[0] ?? "").trim();
+  const ticked = (entry.custom_disclaimer_responses || []).some((r) => r.checkbox_key === config.consentKey && ["1", "true"].includes(String(r.is_checked)));
+  const at = Date.parse(entry.created_time) || Date.now();
+  const d = incoming.safeParse({
+    id: String(entry.id), phone: get("phone_number", "phone", "work_phone_number", "whatsapp_number"), email: get("email", "work_email"), city: get("city"), company: get("company_name"),
+    name: get("full_name") || [get("first_name"), get("last_name")].filter(Boolean).join(" ") || "Meta lead",
+    // Only the box the owner named counts as consent to be called. Sending the form does not.
+    ...(config.consentKey && ticked ? { callConsent: { text: "Ticked on the Meta form: " + config.consentText, at } } : {}),
+  });
+  return d.success && /^\d{8,15}$/.test(normal(d.data.phone)) ? d.data : null;
+}
+async function metaHook(ctx, src, headers, raw) {
+  const { s, env } = ctx, secret = await ctx.secrets(src);
+  const sum = "sha256=" + createHmac("sha256", secret.appSecret).update(raw).digest("hex");
+  if (!same(headers["x-hub-signature-256"], sum)) return reply(403, { error: "Signature check failed." });
+  const w = await ctx.workspace(src.workspace_id);
+  if (w.status !== "active") return reply(403, { error: "Workspace suspended." });
+  // Meta repeats an unanswered notice for hours, so nothing is lost while outside services are off.
+  if (!env.EXTERNAL) return reply(503, { error: "External services are switched off." });
+  let ids;
+  try {
+    ids = [...new Set((JSON.parse(raw.toString("utf8")).entry || []).flatMap((e) => e.changes || []).filter((c) => c.field === "leadgen").map((c) => String(c.value?.leadgen_id)))].filter((v) => /^\d{5,32}$/.test(v)).slice(0, 100);
+  } catch {
+    return reply(400, { error: "Unreadable request." });
+  }
+  let failed = 0;
+  for (const id of ids) {
+    if (await s.one("SELECT 1 AS x FROM voice_lead_receipts WHERE source_id=? AND external_id=?", src.id, id)) continue;
+    try {
+      const entry = await graph(secret.pageToken, id, { fields: "id,created_time,form_id,field_data,custom_disclaimer_responses" });
+      const d = String(entry.id) === id && metaLead(entry, src.config);
+      if (d) await acceptLead(ctx, src, w, d);
+      else if (await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, id, Date.now()))
+        await ctx.notify(src.owner, "A Meta lead has no usable phone number", "Open it in Meta’s Leads Centre. Lead " + id + " from " + src.name + ".", "", "", Date.now());
+    } catch (e) {
+      failed++;
+      console.error("Meta lead could not be read", { source: src.id, message: e.safe ? e.message : e.name });
+    }
+  }
+  return failed ? reply(503, { error: "Try again later." }) : reply(200, { ok: true });
+}
 async function leadHook(ctx, key, headers, raw) {
-  const { s, crm, env } = ctx, now = Date.now();
-  const src = await s.one("SELECT * FROM voice_lead_sources WHERE hook_hash=? AND enabled", digest(key || ""));
+  const now = Date.now(), src = await leadSource(ctx, key);
   if (!src) return reply(404, { error: "Not found." });
+  if (src.kind === "meta") return metaHook(ctx, src, headers, raw);
   const w = await ctx.workspace(src.workspace_id);
   const { secret } = await ctx.secrets(src);
   const at = Number(headers["x-priority-timestamp"]);
@@ -208,16 +270,20 @@ async function leadHook(ctx, key, headers, raw) {
   }
   const phone = normal(d.phone);
   if (!/^\d{8,15}$/.test(phone)) return reply(400, { error: "Send a valid phone number." });
-  const studio = await ctx.studio();
-  const tag = w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
   if (d.callConsent?.at > now + 300000) return reply(400, { error: "The consent time is in the future." });
+  return acceptLead(ctx, src, w, d);
+}
+/** Stores one lead from an authenticated source, once, then lets campaigns and automatic calling see it. */
+async function acceptLead(ctx, src, w, d) {
+  const { s, crm, env } = ctx, now = Date.now(), phone = normal(d.phone), studio = await ctx.studio();
+  const tag = w.id === MAIN_WORKSPACE ? {} : { workspace: w.id };
   const r = await s.tx(async () => {
     await s.lock(w.id);
     if (!(await s.run("INSERT INTO voice_lead_receipts(source_id,external_id,at) VALUES(?,?,?) ON CONFLICT DO NOTHING", src.id, d.id, now))) return { duplicate: true };
     let lead = await crm.byPhone(w.id, phone), created = false;
     if (!lead) {
       created = true;
-      lead = { id: uid("l"), kind: "lead", name: d.name, phone: "+" + phone, normalized: phone, email: d.email, city: d.city, company: d.company, service: d.service || src.service, channel: "Other", stage: studio.pipelines[0].stages[0].name, value: 0, owner: src.owner, permission: "Unknown", archived: false, tags: src.name, created: now, stageHistory: [], ...(d.language ? { language: d.language } : {}), ...tag };
+      lead = { id: uid("l"), kind: "lead", name: d.name, phone: "+" + phone, normalized: phone, email: d.email, city: d.city, company: d.company, service: d.service || src.service, channel: src.kind === "meta" ? "Facebook" : "Other", stage: studio.pipelines[0].stages[0].name, value: 0, owner: src.owner, permission: "Unknown", archived: false, tags: src.name, created: now, stageHistory: [], ...(d.language ? { language: d.language } : {}), ...tag };
       await crm.insert(lead, now);
     }
     // Dated when it was given, so a late form cannot undo a later withdrawal.
@@ -229,6 +295,6 @@ async function leadHook(ctx, key, headers, raw) {
   });
   if (r.duplicate) return reply(200, { ok: true, duplicate: true });
   if (r.created) await automate(ctx, "lead_created", r.lead, null, now);
-  if (studio.modules.aivoice.enabled) await enrolNewLeads(env, [r.lead], "source:" + src.id);
+  if (studio.modules.aivoice.enabled) await leadsArrived(env, [r.lead], "source:" + src.id, { key: sourceTrigger(src.kind), ref: src.id + ":" + d.id });
   return reply(200, { ok: true, created: r.created });
 }

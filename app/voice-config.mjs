@@ -53,6 +53,17 @@ export const LANGUAGE_CODES = { Kannada: "kn", "Kannada-English": "kn", English:
  * {agent} and {business} are replaced. Wording other than English needs review by a native speaker
  * before live use; the workspace language check records that review.
  */
+/** Said before a greeting that does not already say it, and only when the call really is recorded. */
+export const NOTICES = {
+  English: { ai: "You are speaking with an AI assistant.", recorded: "This call is recorded, as you agreed." },
+  Kannada: { ai: "ನಾನು AI ಸಹಾಯಕಿ, ಮನುಷ್ಯ ಅಲ್ಲ.", recorded: "ನೀವು ಒಪ್ಪಿರುವಂತೆ ಈ ಕರೆ ರೆಕಾರ್ಡ್ ಆಗುತ್ತಿದೆ." },
+  "Kannada-English": { ai: "ನಾನು AI assistant.", recorded: "ನೀವು ಒಪ್ಪಿರೋ ಹಾಗೆ ಈ call record ಆಗ್ತಿದೆ." },
+  Hindi: { ai: "मैं एक एआई सहायक हूँ।", recorded: "आपकी सहमति के अनुसार यह कॉल रिकॉर्ड की जा रही है।" },
+  Telugu: { ai: "నేను AI అసిస్టెంట్‌ని.", recorded: "మీరు అంగీకరించినట్లు ఈ కాల్ రికార్డ్ అవుతోంది." },
+  Tamil: { ai: "நான் AI உதவியாளர்.", recorded: "நீங்கள் ஒப்புக்கொண்டபடி இந்த அழைப்பு பதிவு செய்யப்படுகிறது." },
+  Malayalam: { ai: "ഞാൻ AI അസിസ്റ്റന്റ് ആണ്.", recorded: "നിങ്ങൾ സമ്മതിച്ചതുപോലെ ഈ കോൾ റെക്കോർഡ് ചെയ്യുന്നുണ്ട്." },
+  Marathi: { ai: "मी एआय सहाय्यक आहे.", recorded: "तुम्ही संमती दिल्याप्रमाणे हा कॉल रेकॉर्ड होत आहे." },
+};
 export const LINES = {
   English: {
     greeting: "Hi, I’m {agent}, the AI assistant at {business}. Is now a good time to talk about your enquiry?",
@@ -294,6 +305,24 @@ export function kavyaAgent() {
 export const SESSION_STATES = { off: "Not configured", connecting: "Connecting", listening: "Listening", processing: "Processing", speaking: "Speaking", interrupted: "Interrupted", reconnecting: "Reconnecting", failed: "Failed", ended: "Ended" };
 export const AI_KINDS = { stt: "Speech recognition", llm: "Language model", tts: "Speech output", embedding: "Knowledge search" };
 
+/** Events that can put an AI call in the queue. Each one is switched on separately. */
+export const AUTO_TRIGGERS = {
+  new_lead: { label: "New lead added in the CRM", note: "A person adds a lead by hand. Imported lists never start calls; use a campaign for those." },
+  meta_lead: { label: "Meta lead received", note: "A Facebook or Instagram lead form sends a lead through a Meta lead source." },
+  website: { label: "Website enquiry received", note: "A website lead source sends an enquiry, from a new or an existing customer." },
+  follow_up: { label: "Follow-up becomes due", note: "A follow-up reaches its time and was marked for the AI." },
+  appointment_callback: { label: "Customer asked for a callback", note: "In an earlier AI call the customer asked to be called again, at the time they gave." },
+  campaign: { label: "Calling campaign started", note: "Real calls of a campaign that a person has started. Simulated campaigns do not need this." },
+  missed_call: { label: "Missed call", note: "A missed incoming call is logged, or a customer rings while no agent can answer." },
+};
+export const TASK_TRIGGERS = ["follow_up", "appointment_callback"];
+/** A first try this late after its event is dropped: people do not expect it any more. */
+export const AUTO_EXPIRY_DAYS = 3;
+export const defaultAuto = () => ({
+  enabled: false,
+  restHours: 12,
+  triggers: Object.fromEntries(Object.keys(AUTO_TRIGGERS).map((k) => [k, k === "campaign" ? { enabled: false } : { enabled: false, agent: "", mode: "simulation", delayMinutes: k === "appointment_callback" ? 0 : 2, retries: 1, gapMinutes: 60, dailyLimit: 50, ...(k === "follow_up" ? { everyTask: false } : {}) }])),
+});
 export const defaultWorkspaceSettings = () => ({
   enabled: true,
   branding: { name: "", accent: "" },
@@ -307,6 +336,7 @@ export const defaultWorkspaceSettings = () => ({
   fallbacks: [],
   allowedTypes: null,
   live: { enabled: false, approvedBy: "", approvedAt: null, compliance: { registration: false, callerId: false, consent: false, hours: false }, note: "" },
+  auto: defaultAuto(),
   hours: { from: "10:00", to: "19:00" },
   recording: { enabled: false, retentionDays: 90, transcriptDays: 180, transcribe: false },
   crm: { qualifiedStage: "Qualified", contactedStage: "Contacted", assignTo: "", followUpMinutes: 60 },

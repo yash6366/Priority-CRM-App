@@ -5,7 +5,7 @@
 //   2. permitted actions are carried out with fixed wording
 //   3. answers come from the knowledge base; without a good match the agent says so and escalates
 //   4. an optional language model may only phrase replies, and its text is checked before it is spoken
-import { LANGUAGES, LINES } from "../../app/voice-config.mjs";
+import { LANGUAGES, LINES, NOTICES } from "../../app/voice-config.mjs";
 import { spokenTime } from "./time.mjs";
 import { search, terms } from "./knowledge.mjs";
 
@@ -37,7 +37,12 @@ export const say = (s, text, at, extra = {}) => {
   s.turns.push({ who: "agent", text: spoken, at, ...extra });
   return spoken;
 };
-export const open = (s, now) => say(s, line(s, "greeting"), now);
+const saysAi = /\bAI\b|\bA\.I\.|artificial|एआई|एआय|ಎಐ|ఏఐ|ஏஐ|എഐ/i;
+/** A custom greeting may forget that this is an AI, so that is added here and cannot be switched off. */
+export const open = (s, now, { recorded = false } = {}) => {
+  const greeting = line(s, "greeting"), first = [!saysAi.test(greeting) && NOTICES[s.lang].ai, recorded && NOTICES[s.lang].recorded].filter(Boolean);
+  return say(s, [...first, greeting].join(" "), now);
+};
 
 const tool = (s, name) => s.config.tools.includes(name);
 const finish = (s, outcome, key, now, extra) => {
@@ -207,10 +212,12 @@ export function result(s) {
   const outcome = s.outcome || (s.turns.some((t) => t.who === "customer") ? "incomplete" : "no_answer");
   const fields = {};
   if (tool(s, "update_lead")) for (const a of answers) if (a.field && s.config.fields.includes(a.field)) fields[a.field] = a.answer.slice(0, 120);
+  // Needs the agent was allowed to save count even when none of its own questions asked for them.
+  if (tool(s, "save_requirements")) for (const k of ["service", "city", "company"]) if (saved[k] && s.config.fields.includes(k)) fields[k] ||= String(saved[k]).slice(0, 120);
   return {
     outcome, language: s.lang, turns: s.turns, score: score(s), fields, slot: s.slot,
     summary: {
-      requirement: answers[0]?.answer || saved.notes || "",
+      requirement: answers[0]?.answer || saved.service || saved.notes || "",
       ...(s.requirements ? { requirements: saved } : {}),
       answers,
       objections: s.turns.filter((t) => t.who === "customer" && s.config.objections.some((o) => o.when && terms(o.when).every((w) => terms(t.text).includes(w)))).map((t) => t.text).slice(0, 5),

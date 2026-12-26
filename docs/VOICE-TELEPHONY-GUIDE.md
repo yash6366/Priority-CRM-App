@@ -43,15 +43,19 @@ An agent or a campaign can name its own provider and number. Otherwise the works
 
 **Provider Management → Switch off** stops new work at once. Waiting calls go on hold or move to approved fallbacks, as set on the connection. Active calls finish or are ended. History, recordings and leads stay. You can also delete the saved credentials. The Super Admin can block a provider in every workspace under **Settings → Provider access**.
 
-**Settings → Real calls → Switch off all real calls now** is the emergency stop for a workspace.
+**Settings → Real calls → Switch off all real calls now** is the emergency stop for a workspace. It also switches off [automatic calling](VOICE-AUTOMATIC-CALLING.md) and pauses real campaigns.
 
 ## Exotel
 
 - Account SID, API key and token, and region (Mumbai or Singapore), from the Exotel dashboard.
-- In App Bazaar, make a flow with the Voicebot applet. Paste in the **Voicebot stream address** from Provider Management. Enter the flow ID in the CRM.
-- For incoming calls, assign that flow to your ExoPhone.
-- Keep recording off in the flow unless every caller has agreed. The flow controls it, not only the CRM.
-- Check on the first test: that `Calls/connect.json` returns JSON on your account, and that the stream is 16-bit PCM at 8 kHz. Exotel's pages disagree on the audio format.
+- An ExoPhone, and AgentStream enabled on the account. Exotel lists both as requirements but does not say how it is enabled, or what identity papers it needs. Ask Exotel.
+- **Outgoing calls:** leave the flow ID empty. Each call then connects straight to the CRM through an address that works once. The CRM sends `Record=false` unless the customer agreed to be recorded.
+- **Incoming calls:** in App Bazaar, make a flow with the Voicebot applet, paste in the **Voicebot stream address** from Provider Management, and assign the flow to your ExoPhone. You can also enter this flow's ID to use it for outgoing calls.
+- Exotel allows 20 requests a minute on this API. If it asks for fewer, the call waits a minute.
+- The number of simultaneous streams depends on your account. Exotel support can raise it.
+- Exotel cannot hand a direct call to a person. The CRM alerts your team instead.
+- If you use a flow, keep recording off in it unless every caller has agreed. The flow controls it, not only the CRM.
+- Check on the first test: that hanging up ends the call, and that the stream is 16-bit PCM at 8 kHz. Exotel's pages disagree on the audio format.
 
 ## Twilio
 

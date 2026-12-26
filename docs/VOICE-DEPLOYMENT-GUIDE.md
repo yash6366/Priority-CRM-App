@@ -30,7 +30,7 @@ Keep `CHANNEL_KEY` safe and unchanged. Without it, stored provider credentials c
 
 1. **Back up the database** (`pg_dump` with the direct connection string).
 2. Try the upgrade on a copy first. On Neon, use a branch.
-3. Deploy. The server applies `0008_ai_voice.sql` and `0009_voice_engine.sql` once each, at start.
+3. Deploy. The server applies `0008_ai_voice.sql`, `0009_voice_engine.sql` and `0010_automatic_calling.sql` once each, at start.
 4. Check that leads, tasks and sign-in work. AI Voice stays off until you switch it on.
 
 To go back, deploy the previous version. It ignores the new tables. Do not drop them if you want to keep consent and call history.

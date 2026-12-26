@@ -77,7 +77,7 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
   const passages = await ctx.passages(agent.id), find = finder(agent, passages, (q) => embedQuery(ctx, w, agent.id, q));
   const facts = [], began = Date.now(), latency = [];
   const stats = { interruptions: 0, errors: 0, usage: {} };
-  const greeting = engine.open(talk, began);
+  const greeting = engine.open(talk, began, { recorded: !!call?.recording_consent_id });
   talk.turns.length = 0; // Added again when it is spoken.
   const setup = {
     v: 1, conversation, prompt: prompt(agent, talk), greeting,

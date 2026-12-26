@@ -10,6 +10,7 @@ import { voice } from "./voice.mjs";
 import { runAutomations } from "./automations.mjs";
 import { handleAi } from "./ai-features.mjs";
 import { aivoice, enrolNewLeads } from "./aivoice/index.mjs";
+import { isMissed, leadsArrived, missedCall } from "./aivoice/auto.mjs";
 import { exportVoice } from "./aivoice/export.mjs";
 import { vault } from "./vault.mjs";
 import { MAIN_WORKSPACE, workspaceOf } from "../app/voice-config.mjs";
@@ -75,6 +76,7 @@ const schemas = {
     done: z.boolean(),
     lead: str,
     owner: str,
+    aiCall: z.boolean().optional(),
   }),
   call: z.object({
     lead: id,
@@ -706,8 +708,11 @@ export async function handle(env, user, x) {
       }
     }
     const newLeads = saved.filter((r) => r.kind === "lead" && r.rev === 1);
-    if (newLeads.length && studioConfig.modules?.aivoice?.enabled === true)
-      await enrolNewLeads(env, newLeads, email);
+    if (studioConfig.modules?.aivoice?.enabled === true) {
+      // An imported list can join a campaign, but never sets off a call for every row.
+      if (newLeads.length) await (x.op === "save" ? leadsArrived : enrolNewLeads)(env, newLeads, email);
+      if (x.op === "save") for (const r of saved) if (r.rev === 1 && isMissed(r)) await missedCall(env, r.lead, r.id, email);
+    }
     return { saved };
   }
   if (x.op === "remove") {

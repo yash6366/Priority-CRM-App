@@ -35,12 +35,12 @@ Origin: <the CRM address>
 | Text | `summary_review`, `transcripts`, `transcript_translate`, `intelligence` | `transcripts` |
 | Reports | `analytics` | `reports` |
 | Billing | `ai_usage`, `billing` / `invoice_save`, `payment_add` | `billing` / `billingManage` |
-| Settings | `numbers`, `number_*`, `inbound_test`, `integrations`, `provider_*`, `source_save`, `workspace_get`, `workspace_settings`, `language_check`, `live_approve`, `live_stop`, `audit`, `import_priority_voice` | `settings` |
+| Settings | `numbers`, `number_*`, `inbound_test`, `integrations`, `provider_*`, `source_save`, `workspace_get`, `workspace_settings`, `language_check`, `live_approve`, `live_stop`, `auto_get`, `auto_save`, `auto_cancel`, `audit`, `import_priority_voice` | `settings` |
 | Super Admin | `workspaces`, `workspace_create`, `workspace_limits`, `workspace_status`, `provider_policy` | owner |
 
 The exact map is `actions` at the top of `server/aivoice/index.mjs`. Input checks sit next to each handler.
 
-Actions that can place real calls also need typed words: `call_place` → `PLACE REAL CALL`, `campaign_action` → `START REAL CALLS`, `live_approve` → `APPROVE REAL CALLS`.
+Actions that can place real calls also need typed words: `call_place` → `PLACE REAL CALL`, `campaign_action` → `START REAL CALLS`, `live_approve` → `APPROVE REAL CALLS`, `auto_save` that adds real automatic calls → `CALL AUTOMATICALLY`.
 
 Files go to `POST /api/aivoice?action=knowledge_file&name=prices.pdf` as `application/octet-stream`, up to 4 MB. Recordings use the same path with `action=recording_upload&id=<call>`.
 
@@ -71,7 +71,7 @@ await fetch(ADDRESS, {
 
 Requests older than five minutes are refused. Without `callConsent` the lead is created but cannot be called by an agent. Consent counts from the time you send, so an old form cannot undo a later withdrawal.
 
-Meta and Google lead forms cannot sign like this, so they need a small connector of yours in between.
+Meta lead forms use their own source type ([how](../VOICE-AUTOMATIC-CALLING.md#meta-lead-forms)). Google lead forms cannot sign like this, so they need a small connector of yours in between.
 
 ## Provider webhooks
 
