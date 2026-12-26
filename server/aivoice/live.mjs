@@ -44,10 +44,10 @@ const blank = /^(unknown|none|no service|n\/?a|null|not (mentioned|stated|given|
 const needs = z.object({ service: need, city: need, budget: need, timeline: need, notes: z.string().trim().max(300).catch("") }).partial();
 /**
  * Reads what the customer asked for out of their own words, for models that forget to use the save tool.
- * Figures the customer never said are dropped. The result is AI-generated and shown as such.
+ * The save action then drops whatever the customer never said (facts.mjs). The result is AI-generated and shown as such.
  */
 export async function extractNeeds(talk, llm) {
-  const said = talk.turns.filter((t) => t.who === "customer").map((t) => t.text), all = said.join("\n");
+  const said = talk.turns.filter((t) => t.who === "customer").map((t) => t.text);
   if (said.length < 2 || !llm?.adapter.chat) return null;
   // Only the agent's questions are shown. A small model takes the services an agent lists for the customer's wishes.
   const lines = talk.turns.map((t) => (t.who === "customer" ? "Customer: " + t.text : "Agent: " + (t.text.match(/[^.!?।]+\?/g) || []).join(" ").trim())).filter((x) => x !== "Agent: ");
@@ -64,8 +64,7 @@ export async function extractNeeds(talk, llm) {
     'Example. Agent: "What do you need?" Customer: "ನೀವು ಏನೇನು ಮಾಡ್ತೀರಾ?" Customer: "ಬಜೆಟ್ 30000" gives {"service":"","city":"","budget":"30000","timeline":"","notes":"Asked which services are offered."}',
   ].join("\n") }, { role: "user", content: lines.join("\n").slice(-6000) }];
   const raw = await llm.adapter.chat(llm, messages), found = needs.safeParse(JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim()));
-  const digits = new Set(all.replace(/(\d),(?=\d)/g, "$1").match(/\d+/g) || []);
-  const values = Object.fromEntries(Object.entries(found.success ? found.data : {}).filter(([k, v]) => v && !blank.test(v) && !(k === "timeline" && appointment.test(v)) && !(k === "service" && /appointment|meeting|call ?back/i.test(v)) && (v.replace(/(\d),(?=\d)/g, "$1").match(/\d+/g) || []).every((n) => digits.has(n))));
+  const values = Object.fromEntries(Object.entries(found.success ? found.data : {}).filter(([k, v]) => v && !blank.test(v) && !(k === "timeline" && appointment.test(v)) && !(k === "service" && /appointment|meeting|call ?back/i.test(v))));
   return { values, characters: JSON.stringify(messages).length + raw.length };
 }
 

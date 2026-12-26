@@ -7,6 +7,7 @@ import { fakeEngine } from "./support/engine.mjs";
 import { connect, until } from "./support/stream.mjs";
 import { enableVoice, lead, ok } from "./support/voice.mjs";
 import { extractNeeds } from "../server/aivoice/live.mjs";
+import { numbers, timeHeard, verify } from "../server/aivoice/facts.mjs";
 import { claimsAction, claimsConfirmed, decide, start, supported, unfinished } from "../server/aivoice/engine.mjs";
 import { engineConfig } from "../server/aivoice/net.mjs";
 import { spokenTime } from "../server/aivoice/time.mjs";
@@ -52,10 +53,15 @@ test("Kavya's conversation: speech both ways, saved needs, a task, and no invent
   assert.equal((await e.turn("ok?", "Results are a guarantee.")).allowed, false);
   assert.equal((await e.ask("tool", { name: "get_lead_details", arguments: {} })).name, "Fictional Meera");
   assert.equal((await e.ask("tool", { name: "qualify_lead", arguments: { reason: "keen" } })).ok, false, "nothing was saved yet");
+  const early = await e.ask("tool", { name: "save_customer_requirements", arguments: { service: "Instagram ads", city: "Jayanagar", budget: "20000" } });
+  assert.equal(early.ok, false, "the customer has said none of this yet");
+  await e.turn("Instagram ads ಬೇಕು, ಜಯನಗರ, 20,000 budget", "ಸರಿ.");
   assert.equal((await e.ask("tool", { name: "save_customer_requirements", arguments: { service: "Instagram ads", city: "Jayanagar", budget: "20000" } })).ok, true);
   const again = await e.ask("tool", { name: "save_customer_requirements", arguments: { service: "Instagram ads", city: "Jayanagar", budget: "20000" } });
   assert.equal(again.repeated, true);
   assert.equal((await e.ask("tool", { name: "qualify_lead", arguments: { reason: "clear need and budget" } })).ok, true);
+  assert.equal((await e.ask("tool", { name: "create_followup_task", arguments: { about: "Share a plan", when: "tomorrow at 11" } })).ok, false, "no time was given yet");
+  await e.turn("tomorrow at 11 is good for me", "ಸರಿ.");
   const task = await e.ask("tool", { name: "create_followup_task", arguments: { about: "Share an Instagram ads plan", when: "tomorrow at 11" } });
   assert.equal(task.timeUnderstood, true);
   assert.equal((await e.ask("tool", { name: "drop_table", arguments: {} })).ok, false);
@@ -109,6 +115,7 @@ test("tests never touch real customers", async (t) => {
   refused(await s.begin({ lead: "r1" }), /fictional lead/);
   const { e, over } = await s.talk({ lead: "" });
   assert.ok(!e.setup.tools.some((x) => x.name === "get_lead_details"));
+  await e.turn("I need ads", "Sure.");
   assert.equal((await e.ask("tool", { name: "save_customer_requirements", arguments: { service: "Ads" } })).ok, true);
   assert.match((await e.turn("please stop calling me")).spoken, /./);
   await over();
@@ -169,6 +176,30 @@ test("a request without a clear time still reaches the team when the conversatio
   decide(talk, "ಅಪಾಯಿಂಟ್ಮೆಂಟ್ ಬೇಡ", 1);
   assert.equal(unfinished(talk), null, "declining one is not a request");
   assert.ok(talk.config.tools.includes("save_requirements"), "a new agent keeps what the customer said");
+});
+
+const heard = (...lines) => lines.map((x) => (x.startsWith("A: ") ? { who: "agent", text: x.slice(3) } : { who: "customer", text: x }));
+test("only what the customer said is saved: the failures found in the audit", () => {
+  const talk = heard("ನನ್ನ ಹೆಸರು ಸುರೇಶ್. ನನ್ನದು ಜಯನಗರದಲ್ಲಿ ಒಂದು ಬೇಕರಿ ಇದೆ.", "ಇನ್ ಸ್ಟಾಗ್ರಾಂ ಆಡ್ಸ್ ಗೆ ತಿಂಗಳಿಗೆ ಎಷ್ಟು ದುಡ್ಡು?", "1 ನಿಮಿಷ ನಿಲ್ಲಿಸಿ, ನಿಮ್ಮ ಆಫೀಸ್ ಎಷ್ಟು ಗಂಟೆವರೆಗೆ ಇರುತ್ತೆ?");
+  const r = verify({ city: "Jayanagara", budget: "ten thousand per month", service: "Instagram ads", timeline: "After 1 minute", notes: "Runs a bakery. Has three branches in Mysuru." }, talk);
+  assert.deepEqual(r, { kept: { city: "Jayanagara", service: "Instagram ads", notes: "Runs a bakery." }, dropped: ["budget", "timeline", "notes"] });
+});
+test("facts are traced through Kannada letters, Hindi, spoken numbers and a clear yes", () => {
+  const kept = (input, ...lines) => verify(input, heard(...lines)).kept;
+  for (const said of ["ನನ್ನ ಬಜೆಟ್ 20,000", "ಇಪ್ಪತ್ತು ಸಾವಿರ ಬಜೆಟ್", "about twenty thousand", "ಬಜೆಟ್ ೨೦,೦೦೦", "बीस हज़ार"]) assert.equal(kept({ budget: "20000" }, said).budget, "20000", said);
+  assert.equal(kept({ budget: "20,000 per month" }, "20,000 ಬಜೆಟ್").budget, "20000", "monthly was never said");
+  assert.deepEqual(kept({ budget: "4" }, "ಸಂಜೆ 4 ಗಂಟೆ"), {}, "an hour is not a budget");
+  assert.ok(numbers("one lakh fifty thousand").includes(150000) && numbers("15 to 20 thousand").includes(15000));
+  assert.deepEqual(kept({ service: "Website design", city: "Jayanagar", budget: "2 lakh" }, "मुझे वेबसाइट डिज़ाइन चाहिए, जयनगर में, दो लाख बजट है"), { service: "Website design", city: "Jayanagar", budget: "2 lakh" });
+  assert.equal(kept({ service: "Facebook ads" }, "ನನ್ನದು ಜಿಮ್ ಇದೆ", "A: ನಿಮಗೆ Facebook ads ಬೇಕಾ?", "ಹೌದು, ಬೇಕು").service, "Facebook ads");
+  assert.deepEqual(kept({ service: "Facebook ads" }, "ನನ್ನದು ಜಿಮ್ ಇದೆ", "A: ನಿಮಗೆ Facebook ads ಅಥವಾ website ಬೇಕಾ?", "ಹೌದು"), {}, "a yes to two things settles neither");
+  assert.deepEqual(kept({ service: "Social media management" }, "ನೀವು ಏನು ಮಾಡ್ತೀರಾ?", "A: We do social media management. What do you need?", "ಯೋಚನೆ ಮಾಡ್ತೀನಿ"), {}, "what the agent offers is not a wish");
+  assert.equal(kept({ service: "Facebook ads, Instagram ads" }, "Facebook ಬೇಡ, Instagram ads ಬೇಕು").service, "Instagram ads");
+  assert.equal(kept({ timeline: "Next month" }, "ಮುಂದಿನ ತಿಂಗಳು ಶುರು ಮಾಡೋಣ").timeline, "Next month");
+  assert.deepEqual(kept({ timeline: "Monday" }, "ಸೋಮವಾರ ಕರೆ ಮಾಡಿ"), {}, "a day for a call is not a start date");
+  assert.deepEqual(kept({ timeline: "This month" }, "ತಿಂಗಳಿಗೆ 20,000"), {});
+  const eleven = heard("ನಾಳೆ ಬೆಳಿಗ್ಗೆ ಹನ್ನೊಂದು ಗಂಟೆಗೆ");
+  assert.deepEqual(["tomorrow at 11", "Friday at 11", "tomorrow at 4"].map((w) => timeHeard(w, eleven)), [true, false, false]);
 });
 
 test("what the agent offers is not written down as what the customer wants", async () => {

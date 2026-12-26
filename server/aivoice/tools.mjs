@@ -10,6 +10,7 @@ import { MAIN_WORKSPACE, workspaceOf } from "../../app/voice-config.mjs";
 import { automate, suppress } from "./calls.mjs";
 import { search } from "./knowledge.mjs";
 import { spokenTime } from "./time.mjs";
+import { figuresHeard, timeHeard, verify } from "./facts.mjs";
 import { digest, uid } from "./store.mjs";
 import * as engine from "./engine.mjs";
 
@@ -46,15 +47,18 @@ const tools = {
     input: z.object({ service: said(120, "Service wanted").optional(), city: said(80, "City or area").optional(), company: said(120, "Business name").optional(), budget: said(80, "Budget in the customer's words").optional(), timeline: said(80, "When they want to start").optional(), notes: said(400, "Anything else they need").optional() }).refine((o) => Object.values(o).some(Boolean), "Nothing to save."),
     about: "Save what the customer said they need. Use only what they actually said.",
     async run(t, input) {
-      const { lead, agent, talk, now } = t, text = Object.entries(input).filter(([, v]) => v);
+      const { lead, agent, talk, now } = t, { kept, dropped } = verify(input, talk.turns), text = Object.entries(kept);
+      if (!text.length) return { ok: false, error: "The customer has not said this, so nothing was saved. Ask them." };
+      input = kept;
       talk.requirements = { ...talk.requirements, ...Object.fromEntries(text) };
       const change = {};
       if (lead) for (const k of ["service", "city", "company"]) if (input[k] && agent.config.fields.includes(k) && (!String(lead[k] || "").trim() || (k === "service" && lead[k] === "General enquiry"))) change[k] = input[k];
-      return write(t, async () => {
+      const done = await write(t, async () => {
         if (Object.keys(change).length) await edit(t, () => change);
         await t.ctx.crm.insert({ id: uid("note"), kind: "note", lead: lead.id, body: "Said to the AI agent " + agent.name + ": " + text.map(([k, v]) => k + ": " + v).join("; "), author: "aivoice", authorName: "AI · " + agent.name, created: now, ...tag(t.w) }, now);
         return { saved: text.map(([k]) => k) };
       });
+      return { ...done, used: kept, ...(dropped.length ? { notSaid: dropped, hint: "Details under notSaid were changed or left out because the customer did not say them. Do not repeat them as facts." } : {}) };
     },
   },
   qualify_lead: {
@@ -79,6 +83,8 @@ const tools = {
     allow: ["create_task", "schedule_callback"], input: z.object({ about: said(160, "What the team should do"), when: said(120, "When, in the customer's own words, for example tomorrow at 11").optional() }),
     about: "Create a follow-up for the team, for example a callback at the time the customer asked for.",
     async run(t, { about, when }) {
+      if (when && !timeHeard(when, t.talk.turns)) return { ok: false, error: "The customer has not given that day and time. Ask them when." };
+      if (!figuresHeard(about, t.talk.turns)) return { ok: false, error: "The customer has not said that figure. Leave it out." };
       const at = when ? spokenTime(when, t.now, t.agent.config.timezone) : null;
       t.talk.slot = { kind: "callback", at, said: when || about };
       if (!["qualified", "appointment", "handoff"].includes(t.talk.outcome)) t.talk.outcome = "callback";
@@ -93,7 +99,7 @@ const tools = {
     allow: ["book_appointment"], input: z.object({ when: said(120, "Day and time in the customer's own words") }),
     about: "Request an appointment time. It is only a request: the team confirms it, so never say it is confirmed.",
     async run(t, { when }) {
-      const at = spokenTime(when, t.now, t.agent.config.timezone);
+      const at = timeHeard(when, t.talk.turns) && spokenTime(when, t.now, t.agent.config.timezone);
       if (!at) return { ok: false, error: "Ask for a clear day and time." };
       if (at > t.now + 180 * DAY) return { ok: false, error: "Ask for a date in the next six months." };
       t.talk.slot = { kind: "book", at, said: when };
@@ -172,7 +178,10 @@ export async function runTool(t, name, args) {
     console.error("Agent action failed", { action: name, message: e.message });
     result = { ok: false, error: "It could not be saved. Tell the customer the team will check." };
   }
-  await ctx.s.run("UPDATE voice_tool_calls SET result=?,ok=?,applied=? WHERE id=?", JSON.stringify(result), result.ok, result.applied === true, id);
+  // The record shows what was saved, not everything the model proposed.
+  const { used, ...outcome } = result;
+  result = outcome;
+  await ctx.s.run("UPDATE voice_tool_calls SET result=?,ok=?,applied=?,arguments=? WHERE id=?", JSON.stringify(result), result.ok, result.applied === true, JSON.stringify(used || input.data), id);
   // A failed attempt may be made again.
   if (!result.ok) await ctx.s.run("UPDATE voice_tool_calls SET request_key=request_key||':'||id WHERE id=?", id);
   const { applied, ...answer } = result;

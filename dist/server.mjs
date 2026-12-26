@@ -534,7 +534,7 @@ async function openStorage({
     async batch(rows) {
       return transaction(async () => {
         const results = [];
-        for (const row of rows) results.push(await row.run());
+        for (const row2 of rows) results.push(await row2.run());
         return results;
       });
     }
@@ -1887,11 +1887,11 @@ function getSizableOrigin(input2) {
 }
 var highSurrogate = /[\uD800-\uDBFF]/;
 function codePointLength(str2) {
-  const units = str2.length;
+  const units2 = str2.length;
   if (!highSurrogate.test(str2))
-    return units;
-  let count = units;
-  for (let i = 0; i < units - 1; i++) {
+    return units2;
+  let count = units2;
+  for (let i = 0; i < units2 - 1; i++) {
     if ((str2.charCodeAt(i) & 64512) === 55296 && (str2.charCodeAt(i + 1) & 64512) === 56320) {
       count--;
       i++;
@@ -2989,8 +2989,8 @@ var $ZodCheckMaxLength = /* @__PURE__ */ $constructor("$ZodCheckMaxLength", (ins
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasLength);
   inst._zod.check = (payload) => {
     const input2 = payload.value;
-    const units = input2.length;
-    const length = typeof input2 === "string" && units > def.maximum ? codePointLength(input2) : units;
+    const units2 = input2.length;
+    const length = typeof input2 === "string" && units2 > def.maximum ? codePointLength(input2) : units2;
     if (length <= def.maximum)
       return;
     const origin = getLengthableOrigin(input2);
@@ -3011,8 +3011,8 @@ var $ZodCheckMinLength = /* @__PURE__ */ $constructor("$ZodCheckMinLength", (ins
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasLength);
   inst._zod.check = (payload) => {
     const input2 = payload.value;
-    const units = input2.length;
-    const length = typeof input2 === "string" && units >= def.minimum && units < def.minimum * 2 ? codePointLength(input2) : units;
+    const units2 = input2.length;
+    const length = typeof input2 === "string" && units2 >= def.minimum && units2 < def.minimum * 2 ? codePointLength(input2) : units2;
     if (length >= def.minimum)
       return;
     const origin = getLengthableOrigin(input2);
@@ -3033,8 +3033,8 @@ var $ZodCheckLengthEquals = /* @__PURE__ */ $constructor("$ZodCheckLengthEquals"
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasLength);
   inst._zod.check = (payload) => {
     const input2 = payload.value;
-    const units = input2.length;
-    const length = typeof input2 === "string" && units >= def.length && units <= def.length * 2 ? codePointLength(input2) : units;
+    const units2 = input2.length;
+    const length = typeof input2 === "string" && units2 >= def.length && units2 <= def.length * 2 ? codePointLength(input2) : units2;
     if (length === def.length)
       return;
     const origin = getLengthableOrigin(input2);
@@ -3244,8 +3244,8 @@ var Doc = class {
       arg(this, { execution: "async" });
       return;
     }
-    const content = arg;
-    const lines = content.split("\n").filter((x) => x);
+    const content2 = arg;
+    const lines = content2.split("\n").filter((x) => x);
     const minIndent = Math.min(...lines.map((x) => x.length - x.trimStart().length));
     const dedented = lines.map((x) => x.slice(minIndent)).map((x) => " ".repeat(this.indent * 2) + x);
     for (const line2 of dedented) {
@@ -3254,9 +3254,9 @@ var Doc = class {
   }
   compile() {
     const F = Function;
-    const content = this?.content ?? [``];
+    const content2 = this?.content ?? [``];
     const factory = new F(...Object.keys(this.closed), `return function (${this.args.join(", ")}) {
-${content.join("\n")}
+${content2.join("\n")}
 };`);
     return factory(...Object.values(this.closed));
   }
@@ -20726,10 +20726,10 @@ var hash2 = async (pass) => {
     hash: (await work(passPhrase(pass), salt)).toString("base64")
   };
 };
-async function verify(row, password) {
+async function verify(row2, password) {
   check2(typeof password === "string" && password.length <= 160, invalid);
-  const key2 = await work(password, row?.salt || "disabled-login");
-  check2(row && timingSafeEqual(key2, Buffer.from(row.hash, "base64")), invalid);
+  const key2 = await work(password, row2?.salt || "disabled-login");
+  check2(row2 && timingSafeEqual(key2, Buffer.from(row2.hash, "base64")), invalid);
 }
 function accounts({ db, transaction }, starter = { business: "", workflows: [] }) {
   const one = (sql, ...a) => db.prepare(sql).bind(...a).first();
@@ -20748,14 +20748,14 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
     Date.now()
   );
   const principal = async (token2 = "") => {
-    const row = await one(
+    const row2 = await one(
       "SELECT a.email, a.id FROM sessions s INNER JOIN accounts a ON a.id=s.who WHERE s.digest=? AND s.expires>?",
       digest(token2),
       Date.now()
     );
-    if (!row) return null;
-    const owner = (await host())?.identity === row.id;
-    return owner || (await member(row.id))?.email === row.email ? { email: row.email, userId: row.id, owner } : null;
+    if (!row2) return null;
+    const owner = (await host())?.identity === row2.id;
+    return owner || (await member(row2.id))?.email === row2.email ? { email: row2.email, userId: row2.id, owner } : null;
   };
   const session2 = async (id4) => {
     const token2 = secret();
@@ -20789,13 +20789,13 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
       typeof code === "string" && code.length < 100,
       "Enter the one-time code."
     );
-    const row = await one(
+    const row2 = await one(
       "SELECT * FROM passes WHERE digest=? AND expires>?",
       digest(code.trim()),
       Date.now()
     );
-    check2(row, "Code expired or already used. Request a fresh code.");
-    return row;
+    check2(row2, "Code expired or already used. Request a fresh code.");
+    return row2;
   };
   const execute = async (x, token2) => {
     const a = await principal(token2);
@@ -20859,14 +20859,14 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
       });
     }
     if (x.action === "login") {
-      const row = await one("SELECT * FROM accounts WHERE email=?", email3(x.email));
-      await verify(row, x.password);
-      check2((await user(row.id))?.hash === row.hash, invalid);
+      const row2 = await one("SELECT * FROM accounts WHERE email=?", email3(x.email));
+      await verify(row2, x.password);
+      check2((await user(row2.id))?.hash === row2.hash, invalid);
       check2(
-        (await host())?.identity === row.id || (await member(row.id))?.email === row.email,
+        (await host())?.identity === row2.id || (await member(row2.id))?.email === row2.email,
         invalid
       );
-      return session2(row.id);
+      return session2(row2.id);
     }
     if (x.action === "activate") {
       const mail = email3(x.email);
@@ -20908,12 +20908,12 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
       return { code: await invite(x.id, target.email) };
     }
     if (x.action === "password") {
-      const row = await user(a.userId);
-      await verify(row, x.current);
+      const row2 = await user(a.userId);
+      await verify(row2, x.current);
       const h = await hash2(x.password);
       return transaction(async () => {
         check2(
-          await principal(token2) && (await user(row.id))?.hash === row.hash,
+          await principal(token2) && (await user(row2.id))?.hash === row2.hash,
           "Sign in again."
         );
         await run2(
@@ -20921,12 +20921,12 @@ function accounts({ db, transaction }, starter = { business: "", workflows: [] }
           h.hash,
           h.salt,
           Date.now(),
-          row.id
+          row2.id
         );
-        await run2("DELETE FROM sessions WHERE who=?", row.id);
-        await run2("DELETE FROM passes WHERE who=?", row.id);
+        await run2("DELETE FROM sessions WHERE who=?", row2.id);
+        await run2("DELETE FROM passes WHERE who=?", row2.id);
         await audit(a.email, "Changed password and revoked earlier sessions");
-        return session2(row.id);
+        return session2(row2.id);
       });
     }
     throw new Problem("Unknown account action.");
@@ -21724,23 +21724,23 @@ async function studio({
     if (old && !!old.archived !== (r.archived === true))
       check2(gate.can("workflows", "delete"), "Your access does not allow archiving workflow records.");
   }
-  let row = {
+  let row2 = {
     id: r.id,
     kind: r.kind,
     created: old?.created || now,
     updated: now
   };
-  if (old) row.rev = old.rev;
+  if (old) row2.rev = old.rev;
   if (r.kind === "profile") {
-    row.config = valid(businessProfile, r.config);
+    row2.config = valid(businessProfile, r.config);
   } else if (r.kind === "studio_config") {
-    row.config = normalizeStudioConfig(r.config);
+    row2.config = normalizeStudioConfig(r.config);
   } else if (design) {
     check2(
       !old || r.kind === "blueprint",
       "Installed workflows are snapshots. Create a revised copy instead."
     );
-    row.config = valid(template, r.config);
+    row2.config = valid(template, r.config);
   } else {
     const b = await find(r.board);
     check2(
@@ -21762,17 +21762,17 @@ async function studio({
         "Choose a team member."
       );
     }
-    row = { ...row, board: b.id, ...data };
-    if (workspace !== MAIN_WORKSPACE) row.workspace = workspace;
+    row2 = { ...row2, board: b.id, ...data };
+    if (workspace !== MAIN_WORKSPACE) row2.workspace = workspace;
     if (!old && gate)
-      check2(gate.inScope(row), "Assign new records to yourself or your team.");
+      check2(gate.inScope(row2), "Assign new records to yourself or your team.");
   }
   const result2 = await db.batch([
-    old ? update(row) : insert(row),
-    audit((old ? "Edited " : "Created ") + row.kind)
+    old ? update(row2) : insert(row2),
+    audit((old ? "Edited " : "Created ") + row2.kind)
   ]);
   check2(result2[0].meta.changes, "Record changed. Reload before retrying.");
-  return { saved: [{ ...row, rev: (old?.rev || 0) + 1 }] };
+  return { saved: [{ ...row2, rev: (old?.rev || 0) + 1 }] };
 }
 
 // server/agent.mjs
@@ -21950,11 +21950,11 @@ async function voice({
     "Call not found or outside your access."
   );
   const caps2 = gate.access.modules.calls || {};
-  const row = await one(
+  const row2 = await one(
     "SELECT version,data FROM call_reviews WHERE call_id=?",
     call2.id
   );
-  const d = row ? JSON.parse(row.data) : {}, version2 = row?.version || 0;
+  const d = row2 ? JSON.parse(row2.data) : {}, version2 = row2?.version || 0;
   if (action === "read") {
     check2(gate.can("calls", "read"), "Your access does not allow call reviews.");
     if (caps2.transcript && d.transcript) await audit("Viewed call transcript \xB7 " + call2.id).run();
@@ -21979,7 +21979,7 @@ async function voice({
     "Review changed. Reopen this call to get the newest version."
   );
   const save = async (next, what, extra = []) => {
-    const sql = row ? stmt(
+    const sql = row2 ? stmt(
       "UPDATE call_reviews SET version=version+1,data=?,updated=? WHERE call_id=? AND version=?",
       JSON.stringify(next),
       now,
@@ -22000,7 +22000,7 @@ async function voice({
     return visible(next, version2 + 1, caps2);
   };
   if (action === "erase") {
-    check2(x.confirm === true && row, "Confirm removal.");
+    check2(x.confirm === true && row2, "Confirm removal.");
     if (d.audio) await env.BUCKET.delete(d.audio.key);
     return await save({ deleted: true }, "Cleared private review");
   }
@@ -23379,7 +23379,7 @@ function search(query, passages, limit = 3) {
   const all = [...new Set(terms(query))];
   if (!all.length || !passages.length) return [];
   const docs = passages.map((p) => ({ p, words: new Set(terms((p.title || "") + " " + p.body)) }));
-  const latin = (w) => /[a-z0-9]/.test(w), used = new Set(docs.flatMap((d) => [...d.words].map(latin))), same3 = all.filter((w) => used.has(latin(w)));
+  const latin2 = (w) => /[a-z0-9]/.test(w), used = new Set(docs.flatMap((d) => [...d.words].map(latin2))), same3 = all.filter((w) => used.has(latin2(w)));
   const q = same3.length ? same3 : all;
   const weight = Object.fromEntries(q.map((w) => [w, Math.log(1 + docs.length / (1 + docs.filter((d) => d.words.has(w)).length)) + 0.3]));
   const total = q.reduce((s, w) => s + weight[w], 0);
@@ -23409,9 +23409,9 @@ function start({ config: config2, name, language: language2, memory: memory2 = [
 }
 var line = (s, key2) => key2 === "greeting" && s.config.opening[s.lang] || key2 === "closing" && s.config.closing[s.lang] || LINES[s.lang][key2];
 var say = (s, text2, at2, extra = {}) => {
-  const spoken = fill(text2, s.name, s.config).slice(0, 700);
-  s.turns.push({ who: "agent", text: spoken, at: at2, ...extra });
-  return spoken;
+  const spoken2 = fill(text2, s.name, s.config).slice(0, 700);
+  s.turns.push({ who: "agent", text: spoken2, at: at2, ...extra });
+  return spoken2;
 };
 var saysAi = /\bAI\b|\bA\.I\.|artificial|एआई|एआय|ಎಐ|ఏఐ|ஏஐ|എഐ/i;
 var open2 = (s, now, { recorded = false } = {}) => {
@@ -23678,11 +23678,11 @@ import { createHash as createHash4, randomBytes as randomBytes2 } from "node:cry
 var uid = (prefix) => prefix + "_" + crypto.randomUUID().replaceAll("-", "");
 var token = () => randomBytes2(32).toString("base64url");
 var digest2 = (s) => createHash4("sha256").update(String(s)).digest("hex");
-var clean = (row) => {
-  if (!row) return null;
-  for (const k in row) if (typeof row[k] === "string" && /(_at|_minor|_n)$/.test(k)) row[k] = Number(row[k]);
-  if (typeof row.at === "string") row.at = Number(row.at);
-  return row;
+var clean = (row2) => {
+  if (!row2) return null;
+  for (const k in row2) if (typeof row2[k] === "string" && /(_at|_minor|_n)$/.test(k)) row2[k] = Number(row2[k]);
+  if (typeof row2.at === "string") row2.at = Number(row2.at);
+  return row2;
 };
 function store(env) {
   const stmt = (sql, args) => env.DB.prepare(sql).bind(...args);
@@ -23693,13 +23693,13 @@ function store(env) {
     tx: (fn) => env.TRANSACTION(fn),
     /** Serialises decisions about one workspace's limits, spending and duplicate calls. */
     lock: (workspace) => stmt("SELECT pg_advisory_xact_lock(1347568469, hashtext(?))", [workspace]).first(),
-    insert: (table, row) => {
-      const keys2 = Object.keys(row);
-      return s.run(`INSERT INTO ${table}(${keys2.join(",")}) VALUES(${keys2.map(() => "?").join(",")})`, ...keys2.map((k) => encode3(row[k])));
+    insert: (table, row2) => {
+      const keys2 = Object.keys(row2);
+      return s.run(`INSERT INTO ${table}(${keys2.join(",")}) VALUES(${keys2.map(() => "?").join(",")})`, ...keys2.map((k) => encode3(row2[k])));
     },
-    update: (table, row, where) => {
-      const keys2 = Object.keys(row), w = Object.keys(where);
-      return s.run(`UPDATE ${table} SET ${keys2.map((k) => k + "=?").join(",")} WHERE ${w.map((k) => k + "=?").join(" AND ")}`, ...keys2.map((k) => encode3(row[k])), ...w.map((k) => where[k]));
+    update: (table, row2, where) => {
+      const keys2 = Object.keys(row2), w = Object.keys(where);
+      return s.run(`UPDATE ${table} SET ${keys2.map((k) => k + "=?").join(",")} WHERE ${w.map((k) => k + "=?").join(" AND ")}`, ...keys2.map((k) => encode3(row2[k])), ...w.map((k) => where[k]));
     },
     audit: (workspace, actor, action, target = "", detail = {}, at2 = Date.now()) => s.insert("voice_audit_logs", { id: uid("va"), workspace_id: workspace, actor, action, target: String(target).slice(0, 200), detail, at: at2 })
   };
@@ -23775,10 +23775,195 @@ async function recordOne(ctx, { w, agent, conversation, mode, kind, p, amount, n
 async function alert(ctx, w, now) {
   const { aiDailyMinor, aiMonthlyMinor } = w.settings.limits;
   if (!aiDailyMinor && !aiMonthlyMinor) return;
-  const spent = await aiSpent(ctx.s, w.id, now), near = aiDailyMinor && spent.today >= aiDailyMinor * 0.8 || aiMonthlyMinor && spent.month >= aiMonthlyMinor * 0.8;
-  if (near && await ctx.s.one("INSERT INTO maintenance(job,updated) VALUES(?,?) ON CONFLICT(job) DO NOTHING RETURNING job", "voice-spend:" + w.id + ":" + local(now).date, now))
+  const spent = await aiSpent(ctx.s, w.id, now), near2 = aiDailyMinor && spent.today >= aiDailyMinor * 0.8 || aiMonthlyMinor && spent.month >= aiMonthlyMinor * 0.8;
+  if (near2 && await ctx.s.one("INSERT INTO maintenance(job,updated) VALUES(?,?) ON CONFLICT(job) DO NOTHING RETURNING job", "voice-spend:" + w.id + ":" + local(now).date, now))
     await ctx.notify("me", "AI spending is near its limit", "Estimated spending: " + (spent.today / 100).toFixed(2) + " rupees today, " + (spent.month / 100).toFixed(2) + " this month.", "", "", now);
 }
+
+// server/aivoice/facts.mjs
+var plain3 = (s) => String(s).normalize("NFC").replace(/[\u200b-\u200d]/g, "").toLowerCase().replace(/[\u0966-\u096f\u0ce6-\u0cef]/g, (c) => String((c.charCodeAt(0) & 127) - 102)).replace(/(\d),(?=\d)/g, "$1");
+var wordsOf = (s) => plain3(s).match(/[\p{L}\p{M}]+|\d+(?:\.\d+)?/gu) || [];
+var units = Object.fromEntries(`one:1 two:2 three:3 four:4 five:5 six:6 seven:7 eight:8 nine:9 ten:10 eleven:11 twelve:12 fifteen:15 twenty:20 thirty:30 forty:40 fifty:50 sixty:60 seventy:70 eighty:80 ninety:90 half:0.5
+\u0C92\u0C82\u0CA6\u0CC1 \u0C92\u0C82\u0CA6\u0CCD:1 \u0C8E\u0CB0\u0CA1\u0CC1 \u0C8E\u0CB0\u0CA1\u0CCD:2 \u0CAE\u0CC2\u0CB0\u0CC1 \u0CAE\u0CC2\u0CB0\u0CCD:3 \u0CA8\u0CBE\u0CB2\u0CCD\u0C95\u0CC1 \u0CA8\u0CBE\u0CB2\u0CCD\u0C95\u0CCD \u0CA8\u0CBE\u0CB2\u0CCD\u0C95\u0C95\u0CCD\u0C95\u0CC6:4 \u0C90\u0CA6\u0CC1:5 \u0C86\u0CB0\u0CC1:6 \u0C8F\u0CB3\u0CC1:7 \u0C8E\u0C82\u0C9F\u0CC1:8 \u0C92\u0C82\u0CAC\u0CA4\u0CCD\u0CA4\u0CC1:9 \u0CB9\u0CA4\u0CCD\u0CA4\u0CC1:10 \u0CB9\u0CA8\u0CCD\u0CA8\u0CCA\u0C82\u0CA6\u0CC1:11 \u0CB9\u0CA8\u0CCD\u0CA8\u0CC6\u0CB0\u0CA1\u0CC1:12 \u0CB9\u0CA6\u0CBF\u0CA8\u0CC8\u0CA6\u0CC1:15 \u0C87\u0CAA\u0CCD\u0CAA\u0CA4\u0CCD\u0CA4\u0CC1:20 \u0C87\u0CAA\u0CCD\u0CAA\u0CA4\u0CCD\u0CA4\u0CC8\u0CA6\u0CC1:25 \u0CAE\u0CC2\u0CB5\u0CA4\u0CCD\u0CA4\u0CC1:30 \u0CAE\u0CC2\u0CB5\u0CA4\u0CCD\u0CA4\u0CC8\u0CA6\u0CC1:35 \u0CA8\u0CB2\u0CB5\u0CA4\u0CCD\u0CA4\u0CC1:40 \u0CA8\u0CB2\u0CB5\u0CA4\u0CCD\u0CA4\u0CC8\u0CA6\u0CC1:45 \u0C90\u0CB5\u0CA4\u0CCD\u0CA4\u0CC1:50 \u0C85\u0CB0\u0CB5\u0CA4\u0CCD\u0CA4\u0CC1:60 \u0C8E\u0CAA\u0CCD\u0CAA\u0CA4\u0CCD\u0CA4\u0CC1:70 \u0C8E\u0C82\u0CAC\u0CA4\u0CCD\u0CA4\u0CC1:80 \u0CA4\u0CCA\u0C82\u0CAC\u0CA4\u0CCD\u0CA4\u0CC1:90 \u0C85\u0CB0\u0CCD\u0CA7:0.5 \u0C92\u0C82\u0CA6\u0CC2\u0CB5\u0CB0\u0CC6:1.5 \u0C8E\u0CB0\u0CA1\u0CC2\u0CB5\u0CB0\u0CC6:2.5 \u0CA8\u0CC2\u0CB0\u0CC1:100 \u0C87\u0CA8\u0CCD\u0CA8\u0CC2\u0CB0\u0CC1:200 \u0CAE\u0CC1\u0CA8\u0CCD\u0CA8\u0CC2\u0CB0\u0CC1:300 \u0CA8\u0CBE\u0CA8\u0CC2\u0CB0\u0CC1:400 \u0C90\u0CA8\u0CC2\u0CB0\u0CC1:500
+\u090F\u0915:1 \u0926\u094B:2 \u0924\u0940\u0928:3 \u091A\u093E\u0930:4 \u092A\u093E\u0901\u091A \u092A\u093E\u0902\u091A:5 \u091B\u0939:6 \u0938\u093E\u0924:7 \u0906\u0920:8 \u0928\u094C:9 \u0926\u0938:10 \u0917\u094D\u092F\u093E\u0930\u0939:11 \u092C\u093E\u0930\u0939:12 \u092A\u0902\u0926\u094D\u0930\u0939:15 \u092C\u0940\u0938:20 \u092A\u091A\u094D\u091A\u0940\u0938:25 \u0924\u0940\u0938:30 \u091A\u093E\u0932\u0940\u0938:40 \u092A\u091A\u093E\u0938:50 \u0938\u093E\u0920:60 \u0906\u0927\u093E:0.5 \u0921\u0947\u0922\u093C:1.5 \u0922\u093E\u0908:2.5`.split(/:|\s+(?=[^\d])|\n/).reduce((rows, x) => (/^[\d.]+$/.test(x) ? rows.at(-1).push(+x) && rows.push([]) : rows.at(-1).push(x), rows), [[]]).filter((r) => r.length).flatMap((r) => r.slice(0, -1).map((w) => [plain3(w), r.at(-1)])));
+var scales = [[/^(hundreds?|ನೂರ|सौ$|ಹಂಡ್ರೆಡ್)/, 100], [/^(thousands?|k$|ಸಾವಿರ|ಸಾವ್ರ|ಥೌಸಂಡ್|ತೌಸಂಡ್|हज़ार|हजार)/, 1e3], [/^(lakhs?|lacs?|ಲಕ್ಷ|ಲ್ಯಾಕ್|लाख)/, 1e5], [/^(crores?|ಕೋಟಿ|करोड़|करोड)/, 1e7]].map(([r, n]) => [new RegExp(r.source.normalize("NFC")), n]);
+var scaleOf = (w) => scales.find(([r]) => r.test(w))?.[1];
+function numbers(text2) {
+  const w = wordsOf(text2), out = [];
+  let sum2 = 0, loose = [];
+  for (let i = 0; i < w.length; i++) {
+    const n = /^\d/.test(w[i]) ? +w[i] : w[i] === "a" && scaleOf(w[i + 1] || "") ? 1 : Object.hasOwn(units, w[i]) ? units[w[i]] : null, scale = scaleOf(w[i]);
+    if (n !== null) {
+      const next = w[i + 1] && scaleOf(w[i + 1]);
+      if (next && n < next) {
+        const value = n * next;
+        out.push(value, ...loose.map((x) => x * next));
+        if (sum2 > value) out.push(sum2 + value);
+        sum2 = sum2 > value ? sum2 + value : value;
+        loose = [];
+        i++;
+      } else {
+        out.push(n);
+        if (sum2 > n && n >= 1) out.push(sum2 + n);
+        loose = [...loose.slice(-1), n];
+      }
+    } else if (scale && !Object.hasOwn(units, w[i])) out.push(sum2 = scale);
+    else if (!/^(to|or|and|ರಿಂದ|ಇಂದ|ಅಥವಾ|से|या)$/.test(w[i])) sum2 = 0, loose = [];
+  }
+  return out;
+}
+var row = "kkggnccjjnttddnttddnnppbbn-rrlllvsssh";
+var similar = (c) => c === "m" ? "n" : c === "f" ? "p" : c;
+function indic(w) {
+  let out = "";
+  for (const [i, ch] of [...w].entries()) {
+    const code = ch.codePointAt(0), at2 = code & 127;
+    if (code < 2304 || code > 3455) out += latin(ch, i > 0);
+    else if (at2 >= 21 && at2 <= 57) out += row[at2 - 21] === "-" ? i ? "" : "y" : row[at2 - 21];
+    else if (at2 === 2) out += "n";
+    else if (at2 === 94) out += "p";
+    else if (at2 >= 5 && at2 <= 20 && !i) out += "a";
+  }
+  return out;
+}
+function latin(w, inside = false) {
+  const s = w.replace(/^kn/, "n").replace(/[ts]ion/g, "sn").replace(/tch|ch/g, "C").replace(/dge/g, "j").replace(/ck/g, "k").replace(/gh(?=t)/g, "").replace(/ph/g, "p").replace(/wh/g, "v").replace(/([bdgjkst])h/g, "$1").replace(/x/g, "ks").replace(/q/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/C/g, "c").replace(/g(?=[eiy])/g, "j").replace(/g(?=n$)/g, "").replace(/w(?![aeiou])/g, "").replace(/w/g, "v").replace(/z/g, "j");
+  return [...s].map((c, i) => /[aeiou]/.test(c) ? i || inside ? "" : "a" : c === "y" ? i || inside ? "" : "y" : similar(c)).join("");
+}
+var once = (s) => s.replace(/(.)\1+/g, "$1");
+var sound = (w) => once(/[\u0900-\u0d7f]/.test(w) ? indic(w) : latin(w));
+function vowel(w) {
+  if (!/[\u0900-\u0d7f]/.test(w)) return w.replace(/^[^aeiouy]+/, "")[0]?.replace("y", "i") || "";
+  const at2 = [...w].slice(1).map((c) => c.codePointAt(0) & 127).find((c) => c !== 60) || 0;
+  return at2 === 63 || at2 === 64 ? "i" : at2 === 65 || at2 === 66 ? "u" : at2 >= 69 && at2 <= 72 ? "e" : at2 >= 73 && at2 <= 76 ? "o" : "a";
+}
+var near = { a: "ae", e: "eia", i: "ie", o: "oa", u: "ua" };
+var alike = (a, b) => !!(near[vowel(a)]?.includes(vowel(b)) || near[vowel(b)]?.includes(vowel(a)));
+var alias = [
+  ["ads?|advert\\w*|promot\\w*", "\\bads?\\b|advert|promot|\u0C9C\u0CBE\u0CB9\u0CC0\u0CB0\u0CBE\u0CA4\u0CC1|\u0CAA\u0CCD\u0CB0\u0C9A\u0CBE\u0CB0|\u0C86\u0CA1\u0CCD\u0CB8\u0CCD|\u0C85\u0CA1\u0CCD\u0CB8\u0CCD|\u0C85\u0C9F\u0CCD\u0CB8\u0CCD|\u0C86\u0CA1\u0CCD(?!\\p{L})|\u0C86\u0CCD\u0CAF\u0CA1\u0CCD|\u0C8F\u0CA1\u0CCD\u0CB8\u0CCD|\u0CAA\u0CCD\u0CB0\u0CAE\u0CCB|\u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928|\u092A\u094D\u0930\u091A\u093E\u0930|\u0910\u0921|\u090F\u0921"],
+  ["shops?|stores?", "shop|store|\u0C85\u0C82\u0C97\u0CA1\u0CBF|\u0CB6\u0CBE\u0CAA\u0CCD|\u0CB8\u0CCD\u0C9F\u0CCB\u0CB0\u0CCD|\u0926\u0941\u0915\u093E\u0928|\u0936\u0949\u092A"],
+  ["homes?|house", "\\bhome|house|\u0CAE\u0CA8\u0CC6|\u0CB9\u0CCB\u0CAE\u0CCD|\u0CB9\u0CCC\u0CB8\u0CCD|\u0918\u0930|\u092E\u0915\u093E\u0928"],
+  ["kitchens?", "kitchen|\u0C95\u0CBF\u0C9A\u0CA8\u0CCD|\u0C85\u0CA1\u0CC1\u0C97\u0CC6 ?\u0CAE\u0CA8\u0CC6|\u0930\u0938\u094B\u0908|\u0915\u093F\u091A\u0928"],
+  ["hospitals?", "hospital|\u0C86\u0CB8\u0CCD\u0CAA\u0CA4\u0CCD\u0CB0\u0CC6|\u0CB9\u0CBE\u0CB8\u0CCD\u0CAA\u0CBF\u0C9F\u0CB2\u0CCD|\u0905\u0938\u094D\u092A\u0924\u093E\u0932"],
+  ["schools?", "school|\u0CB6\u0CBE\u0CB2\u0CC6|\u0CB8\u0CCD\u0C95\u0CC2\u0CB2\u0CCD|\u0938\u094D\u0915\u0942\u0932"],
+  ["offices?", "office|\u0C86\u0CAB\u0CC0\u0CB8\u0CCD|\u0C95\u0C9A\u0CC7\u0CB0\u0CBF|\u0911\u092B\u093F\u0938|\u0926\u092B\u094D\u0924\u0930"],
+  ["customers|leads?", "customer|\\bleads?|\u0C97\u0CCD\u0CB0\u0CBE\u0CB9\u0C95|\u0C95\u0CB8\u0CCD\u0C9F\u0CAE\u0CB0\u0CCD|\u0CB2\u0CC0\u0CA1\u0CCD|\u0C9C\u0CA8|\u0917\u094D\u0930\u093E\u0939\u0915|\u0932\u0940\u0921"],
+  ["websites?|site", "website|\\bsite|\u0CB5\u0CC6\u0CAC\u0CCD|\u0C9C\u0CBE\u0CB2\u0CA4\u0CBE\u0CA3|\u0935\u0947\u092C\u0938\u093E\u0907\u091F|\u0938\u093E\u0907\u091F"],
+  ["apps?", "\\bapp|\u0C86\u0CCD\u0CAF\u0CAA\u0CCD|\u0C86\u0CAA\u0CCD|\u0C85\u0CAA\u0CCD\u0CB2\u0CBF\u0C95\u0CC7\u0CB6\u0CA8\u0CCD|\u0910\u092A"],
+  ["design\\w*", "design|\u0CA1\u0CBF\u0CB8\u0CC8\u0CA8\u0CCD|\u0CB5\u0CBF\u0CA8\u0CCD\u0CAF\u0CBE\u0CB8|\u0921\u093F\u091C\u093C\u093E\u0907\u0928|\u0921\u093F\u091C\u093E\u0907\u0928"],
+  ["seo", "\\bseo\\b|\u0C8E\u0CB8\u0CCD ?\u0C87 ?\u0C92|\u0C8E\u0CB8\u0CCD ?\u0C87 ?\u0C93"],
+  ["cloth\\w*|garments?|textiles?", "cloth|garment|textile|\u0CAC\u0C9F\u0CCD\u0C9F\u0CC6|\u0915\u092A\u0921\u093C"],
+  ["jewel\\w*", "jewel|gold|\u0C86\u0CAD\u0CB0\u0CA3|\u0C9A\u0CBF\u0CA8\u0CCD\u0CA8|\u0C9C\u0CCD\u0CAF\u0CC1\u0CB5\u0CC6\u0CB2|\u0917\u0939\u0928\u0947|\u091C\u094D\u0935\u0947\u0932"],
+  ["farm\\w*|agri\\w*", "farm|agri|\u0C95\u0CC3\u0CB7\u0CBF|\u0CB0\u0CC8\u0CA4|\u0916\u0947\u0924\u0940"],
+  ["prices?|pric\\w*|costs?|rates?|charges?|fees?", "price|cost|rate|charge|how much|\u0C8E\u0CB7\u0CCD\u0C9F\u0CC1|\u0CAC\u0CC6\u0CB2\u0CC6|\u0CA6\u0CB0|\u0CB0\u0CC7\u0C9F\u0CCD|\u0CAA\u0CCD\u0CB0\u0CC8\u0CB8\u0CCD|\u0CA6\u0CC1\u0CA1\u0CCD\u0CA1\u0CC1|\u0915\u093F\u0924\u0928|\u0926\u093E\u092E|\u0915\u0940\u092E\u0924"],
+  ["services?", "service|what do you|\u0CB8\u0CB0\u0CCD\u0CB5\u0CBF\u0CB8\u0CCD|\u0CB8\u0CC7\u0CB5\u0CC6|\u0C8F\u0CA8.{0,12}\u0CAE\u0CBE\u0CA1\u0CCD\u0CA4|\u0938\u0930\u094D\u0935\u093F\u0938|\u0938\u0947\u0935\u093E"],
+  ["time|timings?|hours", "time|timing|hour|how long|\u0C97\u0C82\u0C9F\u0CC6|\u0C9F\u0CC8\u0CAE\u0CCD|\u0CB8\u0CAE\u0CAF|\u0CA6\u0CBF\u0CA8|\u0938\u092E\u092F|\u091F\u093E\u0907\u092E|\u0926\u093F\u0928"],
+  ["long|days|duration", "how long|\\bdays?|\u0CA6\u0CBF\u0CA8|\u0CB8\u0CAE\u0CAF|\u0926\u093F\u0928"],
+  ["call\\w*", "\\bcall|phone|\u0C95\u0CB0\u0CC6|\u0C95\u0CBE\u0CB2\u0CCD|\u0CAB\u0CCB\u0CA8\u0CCD|\u0915\u0949\u0932|\u092B\u094B\u0928"],
+  ["budget", "budget|\u0CAC\u0C9C\u0CC6\u0C9F\u0CCD|\u092C\u091C\u091F"],
+  ["shimoga|shivamogga", "shimoga|shivamogga|\u0CB6\u0CBF\u0CB5\u0CAE\u0CCA\u0C97\u0CCD\u0C97"],
+  ["belgaum|belagavi", "belgaum|belagavi|\u0CAC\u0CC6\u0CB3\u0C97\u0CBE\u0CB5\u0CBF"],
+  ["bangalore|bengaluru", "bangalore|bengaluru|\u0CAC\u0CC6\u0C82\u0C97\u0CB3\u0CC2\u0CB0|\u0CAC\u0CC6\u0C82\u0C97\u0CCD\u0CB3\u0CC2\u0CB0|\u092C\u0947\u0902\u0917\u0932\u0941\u0930|\u092C\u0948\u0902\u0917\u0932\u094B\u0930|\u092C\u0902\u0917\u0932\u094C\u0930"]
+].map(([value, heard]) => [new RegExp("^(" + value + ")$"), new RegExp(heard.normalize("NFC").replace(/[\u200b-\u200d]/g, ""), "iu")]);
+var small = new Set("a an and or the of for in on at to from by with is are was were be has have had this that their they them he she his her it its who which what when where how about also some more other new customer client caller person owns own owner runs run running based wants want wanted needs need needed looking interested interest asked asks asking ask said says mentioned stated business company offered offer available provided provide provides schedule scheduling scheduled arrange requested request requests help currently located area city per through".split(" "));
+function heardWord(word, text2, sure = false) {
+  if (text2.list.includes(word)) return true;
+  const known = alias.find(([v]) => v.test(word));
+  if (known) return known[1].test(text2.plain);
+  const s = sound(word), size = s.replace(/^a/, "").length;
+  if (size < 2) return false;
+  if (size === 2) return !sure && text2.list.some((w) => sound(w).startsWith(s) && sound(w).length <= s.length + 2 && alike(word, w));
+  return text2.sounds.some((x) => x.startsWith(s) || x.length > 3 && s.startsWith(x)) || size > 3 && text2.joined.includes(s);
+}
+var listen = (lines) => {
+  const all = lines.join("\n"), list = wordsOf(all), sounds = list.map(sound).filter((x) => x.length > 1);
+  return { plain: plain3(all), list, sounds, joined: once(list.map(sound).join("")), numbers: new Set(lines.flatMap(numbers)) };
+};
+var content = (value) => wordsOf(value).filter((w) => !small.has(w) && !/^\d/.test(w) && !Object.hasOwn(units, w) && !scaleOf(w));
+var figures = (value, text2) => numbers(value).every((n) => text2.numbers.has(n));
+var yes = new RegExp("^\\s*(yes|yeah|yep|\u0CB9\u0CCC\u0CA6\u0CC1|\u0CB9\u0CCC\u0CA6\u0CCD|\u0CB9\u0CBE(?!\\p{L}|\\p{M})|\u0CAC\u0CC7\u0C95\u0CC1|\u0939\u093E\u0901|\u0939\u093E\u0902|\u091C\u0940 \u0939\u093E\u0901|\u091C\u0940 \u0939\u093E\u0902)", "iu");
+var no = /ಬೇಡ|ಇಲ್ಲ|\bno\b|\bnot\b|n't|नहीं|नही|मत/i;
+var choice = /\bor\b|ಅಥವಾ|ಇಲ್ಲಾ| या |,/i;
+var unwanted = /ಬೇಡ|ಬೇಕಿಲ್ಲ|(don't|do not|dont) (want|need)|not interested|नहीं चाहिए|नही चाहिए/i;
+var hold = /ನಿಮಿಷ|ನಿಲ್ಲಿ|\bminute|\bwait\b|hold on|मिनट|रुक/i;
+var begins = /start|begin|ಸ್ಟಾರ್ಟ್|ಶುರು|ಆರಂಭ|ಪ್ರಾರಂಭ|शुरू|स्टार्ट/i;
+function spoken(turns) {
+  const own2 = [], agreed = [];
+  let asked = "";
+  for (const t of turns) {
+    if (t.who !== "customer") {
+      asked = (t.text.match(/[^.!?।]+\?/g) || []).at(-1) || "";
+      continue;
+    }
+    own2.push(t.text);
+    if (asked && yes.test(t.text) && !no.test(t.text) && !choice.test(asked)) agreed.push(asked);
+    asked = "";
+  }
+  return { own: own2, agreed };
+}
+var whens = [
+  ["month", /month/, /month|ತಿಂಗಳ|महीन/],
+  ["week", /week/, /week|ವಾರ(?!ದ? ?(ಸಂಜೆ|ಬೆಳ))|हफ्त|सप्ताह/],
+  ["days", /\bdays?\b/, /\bdays?\b|ದಿನ|दिन/],
+  ["year", /year/, /year|ವರ್ಷ|साल/],
+  ["next", /next|coming/, /next|coming|ಮುಂದಿನ|ಬರೋ|अगले|अगला/],
+  ["now", /immediate|asap|now|soon|right away|urgent/, /immediate|asap|\bnow\b|soon|right away|urgent|ಈಗ|ಕೂಡಲೇ|ತಕ್ಷಣ|ಬೇಗ|ಅರ್ಜೆಂಟ್|अभी|तुरंत|जल्दी/],
+  ["festival", /diwali|deepavali|dasara|ugadi|festival/, /diwali|deepavali|dasara|ugadi|festival|ದೀಪಾವಳಿ|ದಸರಾ|ಯುಗಾದಿ|ಹಬ್ಬ|दिवाली|दीपावली|त्योहार/]
+];
+var dates = [
+  ["today", /today/, /today|ಇವತ್ತ|ಇಂದು|आज/],
+  ["after", /day after/, /day after|ನಾಳಿದ್ದು|ನಾಡಿದ್ದು|परसों/],
+  ["tomorrow", /(?<!after )tomorrow|ನಾಳೆ|कल/, /tomorrow|ನಾಳೆ|कल/],
+  ...[["sun", "\u0CAD\u0CBE\u0CA8\u0CC1\u0CB5\u0CBE\u0CB0|\u0CB0\u0CB5\u0CBF\u0CB5\u0CBE\u0CB0|\u0CB8\u0C82\u0CA1\u0CC7|\u0CB8\u0C82\u0CA1\u0CC6|\u0930\u0935\u093F\u0935\u093E\u0930|\u0938\u0902\u0921\u0947"], ["mon", "\u0CB8\u0CCB\u0CAE\u0CB5\u0CBE\u0CB0|\u0CAE\u0C82\u0CA1\u0CC7|\u0CAE\u0C82\u0CA1\u0CC6|\u0938\u094B\u092E\u0935\u093E\u0930|\u092E\u0902\u0921\u0947"], ["tues", "\u0CAE\u0C82\u0C97\u0CB3\u0CB5\u0CBE\u0CB0|\u0C9F\u0CCD\u0CAF\u0CC2\u0CB8\u0CCD|\u092E\u0902\u0917\u0932\u0935\u093E\u0930"], ["wednes", "\u0CAC\u0CC1\u0CA7\u0CB5\u0CBE\u0CB0|\u0CB5\u0CC6\u0CA1\u0CCD\u0CA8\u0CC6\u0CB8\u0CCD|\u0CB5\u0CC6\u0CA8\u0CCD\u0CB8\u0CCD|\u092C\u0941\u0927\u0935\u093E\u0930"], ["thurs", "\u0C97\u0CC1\u0CB0\u0CC1\u0CB5\u0CBE\u0CB0|\u0CA5\u0CB0\u0CCD\u0CB8\u0CCD|\u0CA4\u0CB0\u0CCD\u0CB8\u0CCD|\u0917\u0941\u0930\u0941\u0935\u093E\u0930"], ["fri", "\u0CB6\u0CC1\u0C95\u0CCD\u0CB0\u0CB5\u0CBE\u0CB0|\u0CAB\u0CCD\u0CB0\u0CC8\u0CA1|\u0936\u0941\u0915\u094D\u0930\u0935\u093E\u0930"], ["satur", "\u0CB6\u0CA8\u0CBF\u0CB5\u0CBE\u0CB0|\u0CB8\u0CCD\u0CAF\u0CBE\u0C9F\u0CB0\u0CCD|\u0CB8\u0CBE\u0C9F\u0CB0\u0CCD|\u0936\u0928\u093F\u0935\u093E\u0930"]].map(([en, local2]) => [en, new RegExp(en + "day|" + local2), new RegExp(en + "day|" + local2)])
+];
+var months = "january february march april may june july august september october november december".split(" ");
+function heardStart(value, lines) {
+  const v = plain3(value), use = lines.filter((t) => !hold.test(plain3(t))).map((t) => plain3(t).replace(/per month|a month|monthly|ತಿಂಗಳಿಗೆ|हर महीने|महीने का/g, " "));
+  if (/minute|second|\bhours?\b|ನಿಮಿಷ|ಗಂಟೆ|मिनट|बजे/.test(v)) return false;
+  const named = whens.filter(([, r]) => r.test(v)), dated = dates.filter(([, r]) => r.test(v)), month = months.filter((m) => new RegExp("\\b" + m).test(v));
+  if (!named.length && !dated.length && !month.length) return content(value).length > 0 && content(value).every((w) => heardWord(w, listen(use)));
+  const starts = use.filter((t) => begins.test(t));
+  return named.every(([k, , r]) => use.some((t) => r.test(t) && !(k === "now" && no.test(t)))) && dated.every(([, , r]) => starts.some((t) => r.test(t))) && month.every((m) => heardWord(m, listen(use))) && figures(v, listen(use));
+}
+function timeHeard(when, turns) {
+  const v = plain3(when), { own: own2, agreed } = spoken(turns), lines = [...own2, ...agreed].map(plain3), said2 = listen(lines).numbers;
+  return dates.every(([, wanted, r]) => !wanted.test(v) || lines.some((t) => r.test(t))) && numbers(v).every((n) => !n || said2.has(n) || n > 12 && n < 24 && said2.has(n - 12));
+}
+var capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function trace(value, text2) {
+  if (!figures(value, text2)) return "";
+  const parts = value.split(/[,;/]\s*/).map((p) => {
+    const need2 = content(p);
+    if (!need2.length) return "";
+    if (need2.every((w) => heardWord(w, text2))) return p.trim();
+    return p.split(/\s+/).filter((w) => content(w).length && content(w).every((x) => heardWord(x, text2, true))).join(" ");
+  });
+  const full2 = parts.filter(Boolean), within = (a, b) => a !== b && content(a).every((w) => content(b).includes(w));
+  return capital(full2.filter((a) => !full2.some((b) => within(a, b))).join(", "));
+}
+function budgetOf(value, text2) {
+  const n = numbers(value).filter((x) => x >= 100), all = numbers(value);
+  if (!n.length || !n.every((x) => text2.numbers.has(x)) || String(Math.max(...n)).length > 8) return "";
+  const per = [[/month/, /month|ತಿಂಗಳ|महीन/], [/year|annual/, /year|annual|ವರ್ಷ|साल/], [/week/, /week|ವಾರ|हफ्त/], [/\bday|daily/, /\bday|daily|ದಿನ|दिन/]].every(([v, r]) => !v.test(plain3(value)) || r.test(text2.plain));
+  return per && all.length === n.length ? value : n.length > 1 && !scales.some(([r]) => wordsOf(value).some((w) => r.test(w))) ? n.join(" to ") : String(Math.max(...n));
+}
+function verify2(input2, turns) {
+  const { own: own2, agreed } = spoken(turns), lines = [...own2, ...agreed], text2 = listen(lines), kept = {}, dropped = [];
+  const wanted = listen(lines.flatMap((t) => t.split(/[,.;!?।]|\bbut\b|ಆದರೆ|लेकिन/)).filter((t) => !unwanted.test(plain3(t))));
+  for (const [k, v] of Object.entries(input2)) {
+    if (!v) continue;
+    let value = "";
+    if (k === "budget") value = budgetOf(v, text2);
+    else if (k === "timeline") value = heardStart(v, lines) ? v : "";
+    else if (k === "service") value = trace(v.replace(/\s+services?\b/gi, ""), wanted);
+    else if (k === "notes") value = v.split(/(?<=[.!?])\s+/).filter((x) => figures(x, text2) && content(x).length && content(x).every((w) => heardWord(w, text2))).join(" ");
+    else value = trace(v, text2);
+    if (value) kept[k] = value;
+    if (value !== v) dropped.push(k);
+  }
+  return { kept, dropped };
+}
+var figuresHeard = (value, turns) => figures(value, listen(turns.filter((t) => t.who === "customer").map((t) => t.text)));
 
 // server/aivoice/tools.mjs
 var said = (max, about) => external_exports.string().trim().max(max).describe(about);
@@ -23816,17 +24001,20 @@ var tools = {
     input: external_exports.object({ service: said(120, "Service wanted").optional(), city: said(80, "City or area").optional(), company: said(120, "Business name").optional(), budget: said(80, "Budget in the customer's words").optional(), timeline: said(80, "When they want to start").optional(), notes: said(400, "Anything else they need").optional() }).refine((o) => Object.values(o).some(Boolean), "Nothing to save."),
     about: "Save what the customer said they need. Use only what they actually said.",
     async run(t, input2) {
-      const { lead, agent, talk, now } = t, text2 = Object.entries(input2).filter(([, v]) => v);
+      const { lead, agent, talk, now } = t, { kept, dropped } = verify2(input2, talk.turns), text2 = Object.entries(kept);
+      if (!text2.length) return { ok: false, error: "The customer has not said this, so nothing was saved. Ask them." };
+      input2 = kept;
       talk.requirements = { ...talk.requirements, ...Object.fromEntries(text2) };
       const change = {};
       if (lead) {
         for (const k of ["service", "city", "company"]) if (input2[k] && agent.config.fields.includes(k) && (!String(lead[k] || "").trim() || k === "service" && lead[k] === "General enquiry")) change[k] = input2[k];
       }
-      return write(t, async () => {
+      const done = await write(t, async () => {
         if (Object.keys(change).length) await edit(t, () => change);
         await t.ctx.crm.insert({ id: uid("note"), kind: "note", lead: lead.id, body: "Said to the AI agent " + agent.name + ": " + text2.map(([k, v]) => k + ": " + v).join("; "), author: "aivoice", authorName: "AI \xB7 " + agent.name, created: now, ...tag(t.w) }, now);
         return { saved: text2.map(([k]) => k) };
       });
+      return { ...done, used: kept, ...dropped.length ? { notSaid: dropped, hint: "Details under notSaid were changed or left out because the customer did not say them. Do not repeat them as facts." } : {} };
     }
   },
   qualify_lead: {
@@ -23854,6 +24042,8 @@ var tools = {
     input: external_exports.object({ about: said(160, "What the team should do"), when: said(120, "When, in the customer's own words, for example tomorrow at 11").optional() }),
     about: "Create a follow-up for the team, for example a callback at the time the customer asked for.",
     async run(t, { about, when }) {
+      if (when && !timeHeard(when, t.talk.turns)) return { ok: false, error: "The customer has not given that day and time. Ask them when." };
+      if (!figuresHeard(about, t.talk.turns)) return { ok: false, error: "The customer has not said that figure. Leave it out." };
       const at2 = when ? spokenTime(when, t.now, t.agent.config.timezone) : null;
       t.talk.slot = { kind: "callback", at: at2, said: when || about };
       if (!["qualified", "appointment", "handoff"].includes(t.talk.outcome)) t.talk.outcome = "callback";
@@ -23869,7 +24059,7 @@ var tools = {
     input: external_exports.object({ when: said(120, "Day and time in the customer's own words") }),
     about: "Request an appointment time. It is only a request: the team confirms it, so never say it is confirmed.",
     async run(t, { when }) {
-      const at2 = spokenTime(when, t.now, t.agent.config.timezone);
+      const at2 = timeHeard(when, t.talk.turns) && spokenTime(when, t.now, t.agent.config.timezone);
       if (!at2) return { ok: false, error: "Ask for a clear day and time." };
       if (at2 > t.now + 180 * DAY) return { ok: false, error: "Ask for a date in the next six months." };
       t.talk.slot = { kind: "book", at: at2, said: when };
@@ -23944,7 +24134,9 @@ async function runTool(t, name, args) {
     console.error("Agent action failed", { action: name, message: e.message });
     result2 = { ok: false, error: "It could not be saved. Tell the customer the team will check." };
   }
-  await ctx.s.run("UPDATE voice_tool_calls SET result=?,ok=?,applied=? WHERE id=?", JSON.stringify(result2), result2.ok, result2.applied === true, id4);
+  const { used, ...outcome } = result2;
+  result2 = outcome;
+  await ctx.s.run("UPDATE voice_tool_calls SET result=?,ok=?,applied=?,arguments=? WHERE id=?", JSON.stringify(result2), result2.ok, result2.applied === true, JSON.stringify(used || input2.data), id4);
   if (!result2.ok) await ctx.s.run("UPDATE voice_tool_calls SET request_key=request_key||':'||id WHERE id=?", id4);
   const { applied, ...answer } = result2;
   return answer;
@@ -23993,9 +24185,9 @@ async function task(t, title, due, urgent = false) {
   return id4;
 }
 var finder = (agent, passages, byMeaning) => async (query) => {
-  const profile = profilePassages(agent.config), near = await byMeaning(query).catch(() => null);
-  if (!near) return search(query, [...profile, ...passages]);
-  return [...near, ...search(query, profile)].slice(0, 4);
+  const profile = profilePassages(agent.config), near2 = await byMeaning(query).catch(() => null);
+  if (!near2) return search(query, [...profile, ...passages]);
+  return [...near2, ...search(query, profile)].slice(0, 4);
 };
 
 // server/aivoice/vectors.mjs
@@ -24062,7 +24254,7 @@ var blank = /^(unknown|none|no service|n\/?a|null|not (mentioned|stated|given|sp
 var appointment = /\b(\d{1,2}\s*(am|pm|:\d\d)|tomorrow|(sun|mon|tues|wednes|thurs|fri|satur)day)\b/i;
 var needs = external_exports.object({ service: need, city: need, budget: need, timeline: need, notes: external_exports.string().trim().max(300).catch("") }).partial();
 async function extractNeeds(talk, llm) {
-  const said2 = talk.turns.filter((t) => t.who === "customer").map((t) => t.text), all = said2.join("\n");
+  const said2 = talk.turns.filter((t) => t.who === "customer").map((t) => t.text);
   if (said2.length < 2 || !llm?.adapter.chat) return null;
   const lines = talk.turns.map((t) => t.who === "customer" ? "Customer: " + t.text : "Agent: " + (t.text.match(/[^.!?।]+\?/g) || []).join(" ").trim()).filter((x) => x !== "Agent: ");
   const messages = [{ role: "system", content: [
@@ -24078,8 +24270,7 @@ async function extractNeeds(talk, llm) {
     'Example. Agent: "What do you need?" Customer: "\u0CA8\u0CC0\u0CB5\u0CC1 \u0C8F\u0CA8\u0CC7\u0CA8\u0CC1 \u0CAE\u0CBE\u0CA1\u0CCD\u0CA4\u0CC0\u0CB0\u0CBE?" Customer: "\u0CAC\u0C9C\u0CC6\u0C9F\u0CCD 30000" gives {"service":"","city":"","budget":"30000","timeline":"","notes":"Asked which services are offered."}'
   ].join("\n") }, { role: "user", content: lines.join("\n").slice(-6e3) }];
   const raw = await llm.adapter.chat(llm, messages), found = needs.safeParse(JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim()));
-  const digits2 = new Set(all.replace(/(\d),(?=\d)/g, "$1").match(/\d+/g) || []);
-  const values = Object.fromEntries(Object.entries(found.success ? found.data : {}).filter(([k, v]) => v && !blank.test(v) && !(k === "timeline" && appointment.test(v)) && !(k === "service" && /appointment|meeting|call ?back/i.test(v)) && (v.replace(/(\d),(?=\d)/g, "$1").match(/\d+/g) || []).every((n) => digits2.has(n))));
+  const values = Object.fromEntries(Object.entries(found.success ? found.data : {}).filter(([k, v]) => v && !blank.test(v) && !(k === "timeline" && appointment.test(v)) && !(k === "service" && /appointment|meeting|call ?back/i.test(v))));
   return { values, characters: JSON.stringify(messages).length + raw.length };
 }
 async function converse(ctx, { w, agent, lead, call: call2 = null, conversation, phone: phone2 = "", language: language2, ready, emit = () => {
@@ -24168,7 +24359,7 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
     },
     /** Nothing is spoken that states a figure or promise the CRM cannot trace. */
     async check({ text: text2 }) {
-      const spoken = talk.turns.filter((t) => t.who === "customer").map((t) => t.text).join(" ");
+      const spoken2 = talk.turns.filter((t) => t.who === "customer").map((t) => t.text).join(" ");
       if (!talk.followed && !["appointment", "callback", "handoff"].includes(talk.outcome) && claimsAction(text2)) {
         if (claimsSaving(text2)) {
           if (await saveNeeds()) return { ok: true };
@@ -24184,7 +24375,7 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
         emit({ type: "guard", text: text2 });
         return { ok: false, say: line(talk, talk.outcome === "appointment" ? "book" : "unsure") };
       }
-      if (supported(text2, facts.map((body3) => ({ body: body3 })), spoken + " " + setup.prompt)) return { ok: true };
+      if (supported(text2, facts.map((body3) => ({ body: body3 })), spoken2 + " " + setup.prompt)) return { ok: true };
       talk.fallbacks++;
       talk.unanswered.push(talk.turns.findLast((t) => t.who === "customer")?.text || text2);
       emit({ type: "guard", text: text2 });
@@ -24396,8 +24587,8 @@ var sessionHandlers = {
     const d = external_exports.object({ agent: id, version: external_exports.number().int().min(1).optional(), language: external_exports.enum(LANGUAGES), stt: optional2, llm: optional2, tts: optional2, lead: optional2 }).parse(c.x.data);
     check2(env.MEDIA_AVAILABLE, "Live conversations need the dedicated CRM server; this address runs on serverless hosting.");
     check2(w.settings.enabled && w.settings.ai.playground, "The live playground is switched off for this workspace.");
-    const row = await s.one("SELECT status FROM voice_agents WHERE id=? AND workspace_id=?", d.agent, ws);
-    check2(row && row.status !== "archived", "Choose an active agent.");
+    const row2 = await s.one("SELECT status FROM voice_agents WHERE id=? AND workspace_id=?", d.agent, ws);
+    check2(row2 && row2.status !== "archived", "Choose an active agent.");
     if (d.version) check2(await s.one("SELECT 1 AS x FROM voice_agent_versions WHERE agent_id=? AND version=?", d.agent, d.version), "Version not found.");
     const latest = await s.one("SELECT latest_version FROM voice_agents WHERE id=?", d.agent), agent = await ctx.agent(d.agent, ws, d.version || latest.latest_version);
     check2(agent.config.languages.includes(d.language), "This agent does not speak that language.");
@@ -24416,14 +24607,14 @@ var sessionHandlers = {
     }
     const over = await aiBlock(ctx, w, agent, ready, agent.config.limits.minutes, now);
     check2(!over, over);
-    const key2 = token(), row2 = { id: uid("vt"), workspace_id: ws, agent_id: agent.id, agent_version: agent.version, lead_id: lead?.id || null, status: "waiting", token_hash: digest2(key2), token_expires_at: now + 6e4, language: d.language, providers: Object.fromEntries(Object.entries(ready).map(([k, p]) => [k, { id: p.row.id, name: p.row.name, type: p.row.type, fallback: !!p.fallback }])), created_by: c.email, created_at: now, expires_at: now + UNSAVED };
+    const key2 = token(), row22 = { id: uid("vt"), workspace_id: ws, agent_id: agent.id, agent_version: agent.version, lead_id: lead?.id || null, status: "waiting", token_hash: digest2(key2), token_expires_at: now + 6e4, language: d.language, providers: Object.fromEntries(Object.entries(ready).map(([k, p]) => [k, { id: p.row.id, name: p.row.name, type: p.row.type, fallback: !!p.fallback }])), created_by: c.email, created_at: now, expires_at: now + UNSAVED };
     await s.tx(async () => {
       await s.lock(ws);
       check2(!await s.one("SELECT id FROM voice_sessions WHERE workspace_id=? AND created_by=? AND (status='active' OR (status='waiting' AND token_expires_at>?))", ws, c.email, now), "You already have a conversation open. End it first.");
-      await s.insert("voice_sessions", row2);
-      await c.audit("Started playground conversation", agent.name, { session: row2.id, providers: Object.values(row2.providers).map((p) => p.name) });
+      await s.insert("voice_sessions", row22);
+      await c.audit("Started playground conversation", agent.name, { session: row22.id, providers: Object.values(row22.providers).map((p) => p.name) });
     });
-    return { id: row2.id, token: key2, path: "/api/media/session", rateIn: 16e3, rateOut: 24e3, version: agent.version, providers: row2.providers, seconds: agent.config.limits.minutes * 60 };
+    return { id: row22.id, token: key2, path: "/api/media/session", rateIn: 16e3, rateOut: 24e3, version: agent.version, providers: row22.providers, seconds: agent.config.limits.minutes * 60 };
   },
   async session_get(c) {
     const r = await mine(c);
@@ -24471,20 +24662,20 @@ async function handleSession(env, actor, req, socket, head) {
     if (!t || t.actor !== actor.email || !t.resume || t.resume !== digest2(hello.token)) return refuse("The conversation has already ended.");
     return t.attach(ws);
   }
-  const row = await s.one("UPDATE voice_sessions SET token_hash=NULL,status='active',started_at=? WHERE id=? AND token_hash=? AND status='waiting' AND token_expires_at>? AND created_by=? RETURNING *", Date.now(), hello.id, digest2(hello.token), Date.now(), actor.email);
-  if (!row) return refuse("This conversation could not be opened. Start it again.");
-  const w = await ctx.workspace(row.workspace_id), agent = await ctx.agent(row.agent_id, w.id, row.agent_version), lead = row.lead_id ? await ctx.crm.find(row.lead_id) : null;
+  const row2 = await s.one("UPDATE voice_sessions SET token_hash=NULL,status='active',started_at=? WHERE id=? AND token_hash=? AND status='waiting' AND token_expires_at>? AND created_by=? RETURNING *", Date.now(), hello.id, digest2(hello.token), Date.now(), actor.email);
+  if (!row2) return refuse("This conversation could not be opened. Start it again.");
+  const w = await ctx.workspace(row2.workspace_id), agent = await ctx.agent(row2.agent_id, w.id, row2.agent_version), lead = row2.lead_id ? await ctx.crm.find(row2.lead_id) : null;
   const began = Date.now();
   let talk = null, bytes3 = 0, end = null, lost = null, last = null;
   try {
-    const { ready, missing } = await aiFor(ctx, w, agent, Object.fromEntries(Object.entries(row.providers).map(([k, p]) => [k, p.id])));
+    const { ready, missing } = await aiFor(ctx, w, agent, Object.fromEntries(Object.entries(row2.providers).map(([k, p]) => [k, p.id])));
     check2(!missing.length && w.settings.ai.playground, "A connection was switched off. Choose another one.");
-    talk = await converse(ctx, { w, agent, lead, conversation: row.id, phone: lead ? leadPhone(lead) : "", language: row.language, ready, emit: (m) => {
+    talk = await converse(ctx, { w, agent, lead, conversation: row2.id, phone: lead ? leadPhone(lead) : "", language: row2.language, ready, emit: (m) => {
       if (m.type === "state") last = m;
       send(m);
     }, play: (pcm) => ws.open && ws.send(pcm), clear: () => send({ type: "clear" }) });
     const entry = { workspace: w.id, stop: talk.stop, actor: actor.email, resume: "" };
-    talks.set(row.id, entry);
+    talks.set(row2.id, entry);
     entry.attach = (next) => {
       const old = ws, key2 = token();
       clearTimeout(lost);
@@ -24510,17 +24701,17 @@ async function handleSession(env, actor, req, socket, head) {
     entry.attach(ws);
     end = await talk.done;
     const good = !/^(engine unavailable|connection lost|The voice engine|The model|.*failed)/.test(end.reason);
-    await s.run("UPDATE voice_sessions SET status=?,turns=?,summary=?,metrics=?,outcome=?,end_reason=?,seconds=?,ended_at=? WHERE id=?", good ? "ended" : "failed", JSON.stringify(end.result.turns), JSON.stringify(end.result.summary), JSON.stringify(end.metrics), end.result.outcome, end.reason.slice(0, 300), end.seconds, Date.now(), row.id);
-    await recordAi(ctx, { w, agent, conversation: row.id, mode: "playground", ready, usage: end.metrics.usage, now: Date.now() });
+    await s.run("UPDATE voice_sessions SET status=?,turns=?,summary=?,metrics=?,outcome=?,end_reason=?,seconds=?,ended_at=? WHERE id=?", good ? "ended" : "failed", JSON.stringify(end.result.turns), JSON.stringify(end.result.summary), JSON.stringify(end.metrics), end.result.outcome, end.reason.slice(0, 300), end.seconds, Date.now(), row2.id);
+    await recordAi(ctx, { w, agent, conversation: row2.id, mode: "playground", ready, usage: end.metrics.usage, now: Date.now() });
     send(good ? { type: "ended", reason: end.reason, outcome: end.result.outcome } : { type: "state", state: "failed", message: end.reason });
   } catch (e) {
-    if (!e.safe) console.error("Playground conversation failed", { session: row.id, message: e.message });
+    if (!e.safe) console.error("Playground conversation failed", { session: row2.id, message: e.message });
     talk?.stop("failed");
-    await s.run("UPDATE voice_sessions SET status='failed',end_reason=?,ended_at=? WHERE id=? AND status='active'", (e.safe ? e.message : "Internal error").slice(0, 300), Date.now(), row.id);
+    await s.run("UPDATE voice_sessions SET status='failed',end_reason=?,ended_at=? WHERE id=? AND status='active'", (e.safe ? e.message : "Internal error").slice(0, 300), Date.now(), row2.id);
     send({ type: "state", state: "failed", message: e.safe ? e.message : "The conversation stopped because of a fault. Try again." });
   } finally {
     clearTimeout(lost);
-    talks.delete(row.id);
+    talks.delete(row2.id);
     ws.close();
   }
 }
@@ -24543,16 +24734,16 @@ async function trigger(ctx, key2, lead, { ref, at: at2 = Date.now(), by = "autom
   if (!rule?.agent) return null;
   const agent = await ctx.agent(rule.agent, w.id), now = Date.now(), id4 = key2 + ":" + ref;
   if (!agent) return null;
-  const row = { workspace: w, lead, agentId: agent.id, mode: rule.mode, runAt: at2 + rule.delayMinutes * 6e4, by, maxAttempts: rule.retries + 1, trigger: key2, ref: sourceRef || ref, gapMinutes: rule.gapMinutes, expiresAt: at2 + AUTO_EXPIRY_DAYS * DAY2, now: at2 };
+  const row2 = { workspace: w, lead, agentId: agent.id, mode: rule.mode, runAt: at2 + rule.delayMinutes * 6e4, by, maxAttempts: rule.retries + 1, trigger: key2, ref: sourceRef || ref, gapMinutes: rule.gapMinutes, expiresAt: at2 + AUTO_EXPIRY_DAYS * DAY2, now: at2 };
   const who = await personBlock(ctx, w, lead, now);
   const blocked = who.reason || (rule.mode === "live" && lead.demo ? "Demo leads are never called." : "") || (agent.status !== "published" ? "The agent is not published." : "");
   if (blocked) {
-    await enqueue(ctx, { ...row, key: final ? id4 : id4 + ":blocked", blocked });
+    await enqueue(ctx, { ...row2, key: final ? id4 : id4 + ":blocked", blocked });
     return { blocked };
   }
-  if (await enqueue(ctx, { ...row, key: id4 })) return { queued: true };
+  if (await enqueue(ctx, { ...row2, key: id4 })) return { queued: true };
   const waiting = "A call to this customer was already waiting.";
-  return await enqueue(ctx, { ...row, key: id4, blocked: waiting }) ? { blocked: waiting } : { duplicate: true };
+  return await enqueue(ctx, { ...row2, key: id4, blocked: waiting }) ? { blocked: waiting } : { duplicate: true };
 }
 async function leadsArrived(env, leads, by, { key: key2 = "new_lead", ref = null } = {}) {
   await enrolNewLeads(env, leads, by);
@@ -24584,14 +24775,14 @@ async function scanDue(env, now = Date.now()) {
       now - DAY2,
       ws
     );
-    for (const row of rows) {
-      const task2 = { ...JSON.parse(row.data), id: row.id }, call2 = task2.voiceCall ? await s.one("SELECT outcome FROM voice_calls WHERE id=?", task2.voiceCall) : null;
+    for (const row2 of rows) {
+      const task2 = { ...JSON.parse(row2.data), id: row2.id }, call2 = task2.voiceCall ? await s.one("SELECT outcome FROM voice_calls WHERE id=?", task2.voiceCall) : null;
       const key2 = call2 ? call2.outcome === "callback" ? "appointment_callback" : null : "follow_up", rule = key2 && keys2.includes(key2) && ruleFor(w, key2);
       if (!rule || key2 === "follow_up" && !task2.aiCall && !rule.everyTask) continue;
       const lead = await crm.find(task2.lead);
       if (!lead || workspaceOf(lead) !== ws) continue;
       const recent = key2 === "appointment_callback" && (await s.one("SELECT count(*) AS c_n FROM voice_call_queue WHERE workspace_id=? AND lead_id=? AND trigger=? AND attempts>0 AND created_at>?", ws, lead.id, key2, now - 7 * DAY2)).c_n;
-      const ref = task2.id + ":" + row.due_at;
+      const ref = task2.id + ":" + row2.due_at;
       const r = recent >= MAX_CALLBACKS ? { blocked: "Asked for a callback " + MAX_CALLBACKS + " times this week. A person should call." } : await trigger(ctx, key2, lead, { ref, at: now, final: true, sourceRef: task2.id });
       if (recent >= MAX_CALLBACKS) await enqueue(ctx, { workspace: w, lead, agentId: rule.agent, mode: rule.mode, runAt: now, key: key2 + ":" + ref, by: "automation", trigger: key2, ref: task2.id, blocked: r.blocked, now });
       if (r?.queued) queued++;
@@ -24660,8 +24851,8 @@ function context2(env) {
     secrets: async (p) => p.secret ? vault(env, "voice:" + p.id, p.secret, true) : {},
     seal: (id4, value) => vault(env, "voice:" + id4, value),
     async typeAllowed(type, workspace) {
-      const row = await s.one("SELECT enabled FROM voice_provider_policies WHERE type=?", type);
-      if (row && !row.enabled) return false;
+      const row2 = await s.one("SELECT enabled FROM voice_provider_policies WHERE type=?", type);
+      if (row2 && !row2.enabled) return false;
       return !Array.isArray(workspace.settings.allowedTypes) || workspace.settings.allowedTypes.includes(type);
     },
     async agent(id4, workspace, version2) {
@@ -24695,13 +24886,13 @@ async function aiProvider(ctx, kind, id4, workspace) {
   return { env: ctx.env, row: p, adapter, config: p.config, secret: await ctx.secrets(p) };
 }
 var KINDS = ["stt", "llm", "tts"];
-async function aiFor(ctx, w, agent, choice = {}) {
+async function aiFor(ctx, w, agent, choice2 = {}) {
   const setting = await ctx.s.one("SELECT * FROM voice_agent_settings WHERE agent_id=?", agent.id) || {}, out = {}, missing = [];
   const find = async (kind) => {
-    const id4 = choice[kind] || setting[kind + "_provider_id"] || w.settings.providers[kind];
+    const id4 = choice2[kind] || setting[kind + "_provider_id"] || w.settings.providers[kind];
     const p = await aiProvider(ctx, kind, id4, w);
     if (p?.adapter.live) return p;
-    const spare = choice[kind] ? null : await aiProvider(ctx, kind, w.settings.aiFallbacks?.[kind], w);
+    const spare = choice2[kind] ? null : await aiProvider(ctx, kind, w.settings.aiFallbacks?.[kind], w);
     return spare?.adapter.live ? { ...spare, fallback: true } : null;
   };
   for (const kind of KINDS) {
@@ -24772,35 +24963,35 @@ async function candidates(ctx, workspace, agent, campaign) {
   const number4 = campaign?.provider_id ? campaign.number_id : setting?.telephony_provider_id ? setting.number_id : null;
   return [...new Set([first, ...workspace.settings.fallbacks].filter(Boolean))].map((id4) => ({ id: id4, number: id4 === first ? number4 : null }));
 }
-async function readyProvider(ctx, workspace, choice, now) {
-  const p = await ctx.provider(choice.id, workspace.id);
+async function readyProvider(ctx, workspace, choice2, now) {
+  const p = await ctx.provider(choice2.id, workspace.id);
   if (!p || p.kind !== "telephony") return { reason: "No calling provider is selected." };
-  const no = (reason) => ({ reason: p.name + ": " + reason, provider: p });
+  const no2 = (reason) => ({ reason: p.name + ": " + reason, provider: p });
   let adapter = adapters[p.type];
-  if (!adapter || p.type === "simulation" || adapter.device) return no("cannot place AI calls.");
-  if (!await ctx.typeAllowed(p.type, workspace)) return no("switched off by the Super Admin.");
-  if (!p.enabled) return no("provider is disabled.");
-  if (!p.approved_at) return no("the owner has not approved this provider and its spending limit.");
-  if (p.health !== "ok") return no(p.health === "failing" ? "provider is failing. " + p.health_note : "run the connection test first.");
-  if (!adapter.capabilities.outbound || !adapter.capabilities.conversation) return no("does not support AI conversations.");
+  if (!adapter || p.type === "simulation" || adapter.device) return no2("cannot place AI calls.");
+  if (!await ctx.typeAllowed(p.type, workspace)) return no2("switched off by the Super Admin.");
+  if (!p.enabled) return no2("provider is disabled.");
+  if (!p.approved_at) return no2("the owner has not approved this provider and its spending limit.");
+  if (p.health !== "ok") return no2(p.health === "failing" ? "provider is failing. " + p.health_note : "run the connection test first.");
+  if (!adapter.capabilities.outbound || !adapter.capabilities.conversation) return no2("does not support AI conversations.");
   const blocked = adapter.ready?.(p.config);
-  if (blocked) return no(blocked);
-  let row = p, trunk;
+  if (blocked) return no2(blocked);
+  let row2 = p, trunk;
   if (adapter.via) {
     trunk = p.config.trunk;
-    row = await ctx.provider(p.config.via, workspace.id);
-    if (!row || !row.enabled || row.health !== "ok" || !await ctx.typeAllowed(row.type, workspace)) return no("its PBX connection is not ready.");
-    adapter = adapters[row.type];
+    row2 = await ctx.provider(p.config.via, workspace.id);
+    if (!row2 || !row2.enabled || row2.health !== "ok" || !await ctx.typeAllowed(row2.type, workspace)) return no2("its PBX connection is not ready.");
+    adapter = adapters[row2.type];
   }
   const number4 = await ctx.s.one(
-    `SELECT * FROM voice_phone_numbers WHERE provider_id=? AND workspace_id=? AND outbound AND authorised ${choice.number ? "AND id=?" : ""} ORDER BY created_at LIMIT 1`,
-    ...[p.id, workspace.id, ...choice.number ? [choice.number] : []]
+    `SELECT * FROM voice_phone_numbers WHERE provider_id=? AND workspace_id=? AND outbound AND authorised ${choice2.number ? "AND id=?" : ""} ORDER BY created_at LIMIT 1`,
+    ...[p.id, workspace.id, ...choice2.number ? [choice2.number] : []]
   );
-  if (!number4) return no("no authorised caller number.");
+  if (!number4) return no2("no authorised caller number.");
   const busy2 = await ctx.s.one(`SELECT count(*) AS c_n FROM voice_calls WHERE provider_id=? AND status IN (${ACTIVE})`, p.id);
-  if (busy2.c_n >= p.max_concurrent) return { ...no("all lines are busy."), wait: true };
+  if (busy2.c_n >= p.max_concurrent) return { ...no2("all lines are busy."), wait: true };
   const spent = await providerSpent(ctx.s, p.id, now);
-  return { provider: p, paid: adapters[p.type].paid || adapter.paid, connection: row, adapter, number: number4, trunk, spent };
+  return { provider: p, paid: adapters[p.type].paid || adapter.paid, connection: row2, adapter, number: number4, trunk, spent };
 }
 async function enqueue(ctx, { workspace, lead, agentId, campaign, mode, runAt, key: key2, by, maxAttempts = 1, trigger: trigger2 = campaign ? "campaign" : "manual", ref = "", gapMinutes = null, expiresAt = null, blocked = "", now }) {
   return ctx.s.run(
@@ -24859,12 +25050,12 @@ async function runQueue(env, { limit = 10, workspace = null, campaign = null, mo
   return results;
 }
 async function held(ctx, w, item, now) {
-  const no = await autoHold(ctx, w, item, now);
-  if (!no) return null;
-  if (no.at) return wait(ctx, item, no.at, no.reason, now);
-  if (no.hold) return suspend(ctx, item, no.reason, now);
-  await closeQueue(ctx, item, "cancelled", no.reason, now);
-  return { id: item.id, skipped: no.reason };
+  const no2 = await autoHold(ctx, w, item, now);
+  if (!no2) return null;
+  if (no2.at) return wait(ctx, item, no2.at, no2.reason, now);
+  if (no2.hold) return suspend(ctx, item, no2.reason, now);
+  await closeQueue(ctx, item, "cancelled", no2.reason, now);
+  return { id: item.id, skipped: no2.reason };
 }
 async function recover(ctx, now) {
   const { s } = ctx;
@@ -24983,7 +25174,7 @@ async function runLive(ctx, item, now) {
   }
   const seconds = Math.min(agent.config.limits.minutes, campaign?.config.maxMinutes || 60) * 60;
   let reason = "", last = null;
-  for (const choice of await candidates(ctx, w, agent, campaign)) {
+  for (const choice2 of await candidates(ctx, w, agent, campaign)) {
     const attemptAt = Date.now();
     const plan = await s.tx(async () => {
       await s.lock(w.id);
@@ -25005,7 +25196,7 @@ async function runLive(ctx, item, now) {
         return { stop: await wait(ctx, item, nextOpen(dayStart + 864e5, hours2, zone) || now + 864e5, "Daily call limit reached.", now) };
       if (await count(`workspace_id=? AND status IN (${ACTIVE})`, w.id) >= limits.concurrentCalls || campaign?.config.concurrent && await count(`campaign_id=? AND status IN (${ACTIVE})`, campaign.id) >= campaign.config.concurrent)
         return { stop: await wait(ctx, item, now + 3e4, "Waiting for a free line.", now) };
-      const r2 = await readyProvider(ctx, current, choice, now);
+      const r2 = await readyProvider(ctx, current, choice2, now);
       if (r2.reason) return { next: r2.reason, wait: r2.wait, provider: r2.provider };
       const estimate = Math.ceil(seconds / 60 * r2.provider.cost_per_minute_minor);
       if (r2.paid && !r2.provider.cost_per_minute_minor) return { next: r2.provider.name + ": enter the cost per minute first.", provider: r2.provider };
@@ -25141,10 +25332,10 @@ async function completeLate(ctx, callId, result2, now = Date.now()) {
   return !!effects;
 }
 async function connection(ctx, call2) {
-  let row = await ctx.provider(call2.provider_id, call2.workspace_id);
-  if (row && adapters[row.type]?.via) row = await ctx.provider(row.config.via, call2.workspace_id);
-  check2(row && row.secret && adapters[row.type], "The provider connection is no longer available.");
-  return { row, adapter: adapters[row.type], config: row.config, secret: await ctx.secrets(row) };
+  let row2 = await ctx.provider(call2.provider_id, call2.workspace_id);
+  if (row2 && adapters[row2.type]?.via) row2 = await ctx.provider(row2.config.via, call2.workspace_id);
+  check2(row2 && row2.secret && adapters[row2.type], "The provider connection is no longer available.");
+  return { row: row2, adapter: adapters[row2.type], config: row2.config, secret: await ctx.secrets(row2) };
 }
 async function applyToCrm(ctx, { call: call2, w, kept }, now) {
   const { s, crm } = ctx;
@@ -25445,34 +25636,34 @@ async function inbound(ctx, p, event) {
 }
 async function takeCall(ctx, p, event) {
   const { s, crm } = ctx, now = Date.now();
-  const no = { message: UNAVAILABLE };
+  const no2 = { message: UNAVAILABLE };
   const from = phone(event.from), to = phone(event.to), w = await ctx.workspace(p.row.workspace_id);
-  if (!event.id || !/^\d{8,15}$/.test(from) || workspaceBlocks(ctx, w).length || !w.settings.callTypes.inbound || !p.row.enabled || !p.row.approved_at || !await ctx.typeAllowed(p.row.type, w)) return no;
-  const numbers = await s.all("SELECT n.* FROM voice_phone_numbers n JOIN voice_providers v ON v.id=n.provider_id WHERE n.workspace_id=? AND n.inbound AND n.authorised AND (v.id=? OR (v.type='sip' AND v.enabled AND v.config->>'via'=?))", w.id, p.row.id, p.row.id);
-  const number4 = numbers.find((n) => phone(n.number) === to);
-  if (!number4) return no;
-  no.missed = true;
+  if (!event.id || !/^\d{8,15}$/.test(from) || workspaceBlocks(ctx, w).length || !w.settings.callTypes.inbound || !p.row.enabled || !p.row.approved_at || !await ctx.typeAllowed(p.row.type, w)) return no2;
+  const numbers2 = await s.all("SELECT n.* FROM voice_phone_numbers n JOIN voice_providers v ON v.id=n.provider_id WHERE n.workspace_id=? AND n.inbound AND n.authorised AND (v.id=? OR (v.type='sip' AND v.enabled AND v.config->>'via'=?))", w.id, p.row.id, p.row.id);
+  const number4 = numbers2.find((n) => phone(n.number) === to);
+  if (!number4) return no2;
+  no2.missed = true;
   const payer = await ctx.provider(number4.provider_id, w.id);
-  if (!payer.enabled || !payer.approved_at || !await ctx.typeAllowed(payer.type, w)) return no;
+  if (!payer.enabled || !payer.approved_at || !await ctx.typeAllowed(payer.type, w)) return no2;
   const r = await route(ctx, w, { number: number4, phone: from, at: now });
-  if (!r.agent || r.closed) return no;
+  if (!r.agent || r.closed) return no2;
   const language2 = r.agent.config.defaultLanguage;
-  if (!w.settings.languages[language2]?.tested) return no;
+  if (!w.settings.languages[language2]?.tested) return no2;
   const media = token();
   return s.tx(async () => {
     await s.lock(w.id);
     const again = await s.one("SELECT * FROM voice_calls WHERE provider_id=? AND provider_call_id=?", number4.provider_id, event.id);
     if (again) {
-      if (!activeStatuses.includes(again.status)) return no;
+      if (!activeStatuses.includes(again.status)) return no2;
       await s.run("UPDATE voice_calls SET media_hash=? WHERE id=?", digest2(media), again.id);
       return { call: again, media };
     }
     const count = async (sql, ...a) => (await s.one("SELECT count(*) AS c_n FROM voice_calls WHERE mode='live' AND " + sql, ...a)).c_n;
     const busy2 = "status IN ('placing','ringing','in_progress','unknown')", limits = w.settings.limits;
     const estimate = r.agent.config.limits.minutes * payer.cost_per_minute_minor;
-    if (await count("provider_id=? AND " + busy2, payer.id) >= payer.max_concurrent || await count("workspace_id=? AND started_at>=?", w.id, startOfLocalDay(now)) >= limits.dailyCalls) return no;
-    if (adapters[payer.type].paid && (!estimate || await providerSpent(s, payer.id, now) + estimate > payer.spend_limit_minor)) return no;
-    if (await count("workspace_id=? AND " + busy2, w.id) >= w.settings.limits.concurrentCalls || estimate && (await spending(s, w.id, now)).month + estimate > w.settings.limits.monthlySpendMinor) return no;
+    if (await count("provider_id=? AND " + busy2, payer.id) >= payer.max_concurrent || await count("workspace_id=? AND started_at>=?", w.id, startOfLocalDay(now)) >= limits.dailyCalls) return no2;
+    if (adapters[payer.type].paid && (!estimate || await providerSpent(s, payer.id, now) + estimate > payer.spend_limit_minor)) return no2;
+    if (await count("workspace_id=? AND " + busy2, w.id) >= w.settings.limits.concurrentCalls || estimate && (await spending(s, w.id, now)).month + estimate > w.settings.limits.monthlySpendMinor) return no2;
     let lead = await crm.byPhone(w.id, from);
     if (!lead) {
       const studio2 = await ctx.studio();
@@ -25654,14 +25845,14 @@ var loudness = (pcm) => {
   return n ? Math.sqrt(s / n) : 0;
 };
 function listener({ rate = 8e3, quietMs = 700, minMs = 250, maxMs = 2e4 } = {}) {
-  let floor = 150, parts = [], spoken = 0, quiet = 0, active = false, before = [];
+  let floor = 150, parts = [], spoken2 = 0, quiet = 0, active = false, before = [];
   return (pcm) => {
     const ms = pcm.length / 2 / rate * 1e3, level = loudness(pcm), loud = level > Math.max(300, floor * 3);
     if (!loud) floor = floor * 0.95 + level * 0.05;
     if (!active) {
       before = [...before, pcm].slice(-10);
-      spoken = loud ? spoken + ms : 0;
-      if (spoken < 100) return null;
+      spoken2 = loud ? spoken2 + ms : 0;
+      if (spoken2 < 100) return null;
       active = true;
       quiet = 0;
       parts = before;
@@ -25670,14 +25861,14 @@ function listener({ rate = 8e3, quietMs = 700, minMs = 250, maxMs = 2e4 } = {}) 
     }
     parts.push(pcm);
     if (loud) {
-      spoken += ms;
+      spoken2 += ms;
       quiet = 0;
     } else quiet += ms;
-    if (quiet < quietMs && spoken + quiet < maxMs) return null;
-    const audio = Buffer.concat(parts), long = spoken >= minMs;
+    if (quiet < quietMs && spoken2 + quiet < maxMs) return null;
+    const audio = Buffer.concat(parts), long = spoken2 >= minMs;
     active = false;
     parts = [];
-    spoken = quiet = 0;
+    spoken2 = quiet = 0;
     return long ? { audio } : null;
   };
 }
@@ -26195,9 +26386,9 @@ async function aivoice({ x, env, user, gate, email: email4, now, studioConfig, r
   return handlers[x.action](c);
 }
 var mine2 = async (c, table, key2, what) => {
-  const row = await c.s.one(`SELECT * FROM ${table} WHERE id=? AND workspace_id=?`, id2.parse(key2), c.ws);
-  check2(row, what + " not found.");
-  return row;
+  const row2 = await c.s.one(`SELECT * FROM ${table} WHERE id=? AND workspace_id=?`, id2.parse(key2), c.ws);
+  check2(row2, what + " not found.");
+  return row2;
 };
 var changed = (n) => check2(n, "This changed somewhere else. Refresh and try again.");
 var leadFor = async (c, key2) => {
@@ -26432,10 +26623,10 @@ var handlers = {
     };
     const number4 = d.number ? await mine2(c, "voice_phone_numbers", d.number, "Number") : null;
     check2(!number4 || number4.provider_id === d.telephony, "Choose a number that belongs to the selected provider.");
-    const row = { telephony_provider_id: await kindOf(d.telephony, "telephony"), number_id: number4?.id || null, stt_provider_id: await kindOf(d.stt, "stt"), llm_provider_id: await kindOf(d.llm, "llm"), tts_provider_id: await kindOf(d.tts, "tts"), daily_spend_minor: d.dailySpendMinor, updated_at: c.now };
+    const row2 = { telephony_provider_id: await kindOf(d.telephony, "telephony"), number_id: number4?.id || null, stt_provider_id: await kindOf(d.stt, "stt"), llm_provider_id: await kindOf(d.llm, "llm"), tts_provider_id: await kindOf(d.tts, "tts"), daily_spend_minor: d.dailySpendMinor, updated_at: c.now };
     await c.s.tx(async () => {
       await c.s.run("DELETE FROM voice_agent_settings WHERE agent_id=?", a.id);
-      await c.s.insert("voice_agent_settings", { agent_id: a.id, workspace_id: c.ws, ...row });
+      await c.s.insert("voice_agent_settings", { agent_id: a.id, workspace_id: c.ws, ...row2 });
       await c.audit("Changed agent providers", a.id);
     });
     return { ok: true };
@@ -26527,24 +26718,24 @@ var handlers = {
   async knowledge_save(c) {
     const { s, ws, now, email: email4 } = c;
     const d = external_exports.object({ id: id2.optional(), rev: external_exports.number().int().optional(), title: text(150, 1), kind: external_exports.enum(DOCUMENT_KINDS), source: text(500).default(""), content: external_exports.string().max(MAX_TEXT), reviewAt: at.nullable().default(null), agents: external_exports.array(id2).max(100).optional() }).parse(c.x.data);
-    const content = tidy(d.content);
-    check2(content.length >= 10, "Add at least one sentence.");
+    const content2 = tidy(d.content);
+    check2(content2.length >= 10, "Add at least one sentence.");
     const saved = await s.tx(async () => {
       let doc = d.id;
       if (doc) {
         const old = await mine2(c, "voice_knowledge_documents", doc, "Document");
-        if (old.rev === d.rev && old.content !== content) {
+        if (old.rev === d.rev && old.content !== content2) {
           await s.insert("voice_knowledge_versions", { document_id: doc, rev: old.rev, workspace_id: ws, title: old.title, content: old.content, replaced_by: email4, replaced_at: now });
           await s.run("DELETE FROM voice_knowledge_versions WHERE document_id=? AND rev<=(SELECT rev FROM voice_knowledge_versions WHERE document_id=? ORDER BY rev DESC OFFSET 20 LIMIT 1)", doc, doc);
         }
-        changed(await s.run("UPDATE voice_knowledge_documents SET title=?,kind=?,content=?,review_at=?,rev=rev+1,updated_at=? WHERE id=? AND workspace_id=? AND rev=?", d.title, d.kind, content, d.reviewAt, now, doc, ws, d.rev ?? -1));
+        changed(await s.run("UPDATE voice_knowledge_documents SET title=?,kind=?,content=?,review_at=?,rev=rev+1,updated_at=? WHERE id=? AND workspace_id=? AND rev=?", d.title, d.kind, content2, d.reviewAt, now, doc, ws, d.rev ?? -1));
         await s.run("DELETE FROM voice_knowledge_chunks WHERE document_id=?", doc);
       } else {
         check2((await s.one("SELECT count(*) AS c_n FROM voice_knowledge_documents WHERE workspace_id=?", ws)).c_n < 200, "Remove unused documents first (limit 200).");
         doc = uid("vd");
-        await s.insert("voice_knowledge_documents", { id: doc, workspace_id: ws, title: d.title, kind: d.kind, source: d.source, content, review_at: d.reviewAt, created_by: email4, created_at: now, updated_at: now });
+        await s.insert("voice_knowledge_documents", { id: doc, workspace_id: ws, title: d.title, kind: d.kind, source: d.source, content: content2, review_at: d.reviewAt, created_by: email4, created_at: now, updated_at: now });
       }
-      const parts = chunks(content);
+      const parts = chunks(content2);
       await s.run("INSERT INTO voice_knowledge_chunks(document_id,position,workspace_id,body) SELECT ?,o::integer-1,?,b FROM jsonb_array_elements_text(?::jsonb) WITH ORDINALITY AS t(b,o)", doc, ws, JSON.stringify(parts));
       for (const a of d.agents || []) await s.run("INSERT INTO voice_agent_knowledge(agent_id,document_id,workspace_id) VALUES(?,?,?) ON CONFLICT DO NOTHING", (await mine2(c, "voice_agents", a, "Agent")).id, doc, ws);
       await c.audit(d.id ? "Edited document" : "Added document", doc, { kind: d.kind });
@@ -26592,9 +26783,9 @@ var handlers = {
     const a = await mine2(c, "voice_agents", c.x.id, "Agent"), agent = await c.ctx.agent(a.id, c.ws, a.latest_version);
     let meaning = false;
     const find = finder(agent, await c.ctx.passages(a.id), async (q) => {
-      const near = await embedQuery(c.ctx, c.w, a.id, q);
-      meaning = !!near;
-      return near;
+      const near2 = await embedQuery(c.ctx, c.w, a.id, q);
+      meaning = !!near2;
+      return near2;
     });
     const found = await find(text(500, 1).parse(c.x.query));
     return { method: meaning ? "meaning" : "words", results: found.map((r) => ({ title: r.title, body: r.body, score: Math.round(r.score * 100) })) };
@@ -26626,10 +26817,10 @@ var handlers = {
     const number4 = d.number ? await mine2(c, "voice_phone_numbers", d.number, "Number") : null;
     check2(!number4 || number4.provider_id === provider?.id, "Choose a number that belongs to the selected provider.");
     check2(!await s.one("SELECT id FROM voice_campaigns WHERE workspace_id=? AND lower(name)=lower(?) AND id<>?", ws, d.name, d.id || ""), "Another campaign already has this name.");
-    const row = { name: d.name, agent_id: agent.id, provider_id: provider?.id || null, number_id: number4?.id || null, spend_limit_minor: d.spendLimitMinor, config: d.config, updated_at: now };
+    const row2 = { name: d.name, agent_id: agent.id, provider_id: provider?.id || null, number_id: number4?.id || null, spend_limit_minor: d.spendLimitMinor, config: d.config, updated_at: now };
     if (!d.id) {
       const key2 = uid("vk");
-      await s.insert("voice_campaigns", { id: key2, workspace_id: ws, mode: d.mode, created_by: email4, created_at: now, ...row });
+      await s.insert("voice_campaigns", { id: key2, workspace_id: ws, mode: d.mode, created_by: email4, created_at: now, ...row2 });
       await c.audit("Created campaign", key2, { mode: d.mode });
       return { id: key2 };
     }
@@ -26637,7 +26828,7 @@ var handlers = {
     check2(["draft", "paused"].includes(old.status), "Pause the campaign before editing it.");
     check2(old.mode === d.mode, "A campaign cannot switch between simulation and real calls. Create a new one.");
     await s.tx(async () => {
-      changed(await s.run("UPDATE voice_campaigns SET name=?,agent_id=?,provider_id=?,number_id=?,spend_limit_minor=?,config=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", row.name, row.agent_id, row.provider_id, row.number_id, row.spend_limit_minor, JSON.stringify(row.config), now, d.id, d.rev ?? -1));
+      changed(await s.run("UPDATE voice_campaigns SET name=?,agent_id=?,provider_id=?,number_id=?,spend_limit_minor=?,config=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?", row2.name, row2.agent_id, row2.provider_id, row2.number_id, row2.spend_limit_minor, JSON.stringify(row2.config), now, d.id, d.rev ?? -1));
       await s.run("UPDATE voice_call_queue SET agent_id=?,max_attempts=?,updated_at=? WHERE campaign_id=? AND state IN ('queued','suspended')", agent.id, d.config.retries + 1, now, d.id);
       await c.audit("Edited campaign", d.id);
     });
@@ -26763,21 +26954,21 @@ var handlers = {
     return { calls: out.slice(0, PAGE).map((r) => publicCall(c, r, leads)), next: out.length > PAGE ? out[PAGE - 1].started_at : null };
   },
   async call_get(c) {
-    const { s, gate } = c, { row, view: view2, lead } = await callFor(c, c.x.id);
-    const consent = row.consent_id && await s.one("SELECT source,evidence,recorded_at,recorded_by FROM voice_consents WHERE id=?", row.consent_id);
-    const out = { call: view2, consent: consent ? { source: consent.source, evidence: consent.evidence, at: consent.recorded_at, by: consent.recorded_by } : null, proposed: row.proposed, lead: lead && { id: lead.id, name: lead.name, stage: lead.stage, owner: lead.owner }, transcriptAllowed: gate.voice("transcripts"), recordingAllowed: gate.voice("recordings") };
-    out.events = (await s.all("SELECT type,at,detail FROM voice_call_events WHERE call_id=? AND type<>'turn' ORDER BY at,id LIMIT 100", row.id)).map((e) => ({ type: e.type, at: e.at, status: e.detail?.status || "", message: e.detail?.message || e.detail?.reason || "" }));
+    const { s, gate } = c, { row: row2, view: view2, lead } = await callFor(c, c.x.id);
+    const consent = row2.consent_id && await s.one("SELECT source,evidence,recorded_at,recorded_by FROM voice_consents WHERE id=?", row2.consent_id);
+    const out = { call: view2, consent: consent ? { source: consent.source, evidence: consent.evidence, at: consent.recorded_at, by: consent.recorded_by } : null, proposed: row2.proposed, lead: lead && { id: lead.id, name: lead.name, stage: lead.stage, owner: lead.owner }, transcriptAllowed: gate.voice("transcripts"), recordingAllowed: gate.voice("recordings") };
+    out.events = (await s.all("SELECT type,at,detail FROM voice_call_events WHERE call_id=? AND type<>'turn' ORDER BY at,id LIMIT 100", row2.id)).map((e) => ({ type: e.type, at: e.at, status: e.detail?.status || "", message: e.detail?.message || e.detail?.reason || "" }));
     if (gate.voice("transcripts")) {
-      const t = await s.one("SELECT * FROM voice_transcripts WHERE call_id=?", row.id), m = await s.one("SELECT * FROM voice_summaries WHERE call_id=?", row.id);
+      const t = await s.one("SELECT * FROM voice_transcripts WHERE call_id=?", row2.id), m = await s.one("SELECT * FROM voice_summaries WHERE call_id=?", row2.id);
       out.transcript = t && { source: t.source, language: t.language, turns: t.turns.map((v) => ({ who: v.who, text: v.text, source: v.source?.title })) };
       out.summary = m && { ...m.summary, generatedBy: m.generated_by, reviewedBy: m.reviewed_by, reviewedAt: m.reviewed_at };
       out.translation = t?.translation || null;
-      out.actions = await s.all("SELECT name,ok,at FROM voice_tool_calls WHERE conversation=? AND workspace_id=? ORDER BY at,id LIMIT 100", row.id, c.ws);
-      if (gate.voice("billing")) out.usage = await usageOf(s, row.id);
-      const { result: result2, ...metrics } = row.metrics || {};
+      out.actions = await s.all("SELECT name,ok,at FROM voice_tool_calls WHERE conversation=? AND workspace_id=? ORDER BY at,id LIMIT 100", row2.id, c.ws);
+      if (gate.voice("billing")) out.usage = await usageOf(s, row2.id);
+      const { result: result2, ...metrics } = row2.metrics || {};
       void result2;
       out.metrics = metrics;
-      if (m) out.nextStep = nextStep(row, m.summary);
+      if (m) out.nextStep = nextStep(row2, m.summary);
     }
     return out;
   },
@@ -26796,11 +26987,11 @@ var handlers = {
   },
   /** Adds an English or Kannada translation beside the original, which is never changed. */
   async transcript_translate(c) {
-    const { row } = await callFor(c, c.x.id), to = external_exports.enum(["English", "Kannada"]).parse(c.x.to), { s, w, now, ctx } = c;
-    const t = await s.one("SELECT turns FROM voice_transcripts WHERE call_id=?", row.id);
+    const { row: row2 } = await callFor(c, c.x.id), to = external_exports.enum(["English", "Kannada"]).parse(c.x.to), { s, w, now, ctx } = c;
+    const t = await s.one("SELECT turns FROM voice_transcripts WHERE call_id=?", row2.id);
     check2(t?.turns.length, "There is no transcript to translate.");
     check2(t.turns.length <= 120, "This conversation is too long to translate at once.");
-    const p = await aiProvider(ctx, "llm", w.settings.providers.llm, w), agent = { id: row.agent_id };
+    const p = await aiProvider(ctx, "llm", w.settings.providers.llm, w), agent = { id: row2.agent_id };
     check2(p, "Connect and switch on a language model first. An outside service also needs the owner\u2019s approval.");
     const over = await aiBlock(ctx, w, agent, { llm: p }, 5, now);
     check2(!over, over);
@@ -26822,9 +27013,9 @@ var handlers = {
       check2(Array.isArray(answer) && answer.length === part.length && answer.every((v) => typeof v === "string"), "The language model did not return a usable translation. Nothing was saved.");
       lines.push(...answer.map((v) => v.slice(0, 2e3)));
     }
-    await s.run("UPDATE voice_transcripts SET translation=? WHERE call_id=?", JSON.stringify({ language: to, by: p.row.name, at: now, lines }), row.id);
-    await recordOne(ctx, { w, agent, conversation: row.id + ":t" + now, mode: "service", kind: "llm", p, amount: { tokensIn: sent, tokensOut: got }, now });
-    await c.audit("Translated transcript", row.id, { to, provider: p.row.name });
+    await s.run("UPDATE voice_transcripts SET translation=? WHERE call_id=?", JSON.stringify({ language: to, by: p.row.name, at: now, lines }), row2.id);
+    await recordOne(ctx, { w, agent, conversation: row2.id + ":t" + now, mode: "service", kind: "llm", p, amount: { tokensIn: sent, tokensOut: got }, now });
+    await c.audit("Translated transcript", row2.id, { to, provider: p.row.name });
     return { ok: true };
   },
   async intelligence(c) {
@@ -26907,33 +27098,33 @@ var handlers = {
     return { ok: true };
   },
   async call_hangup(c) {
-    const { row } = await callFor(c, c.x.id);
-    check2(row.mode === "live" && activeStatuses.includes(row.status), "This call is not active.");
-    await bridges.close(row.id);
-    const p = await connection(c.ctx, row);
-    check2(p.adapter.hangup && row.provider_call_id, "End this call in the provider\u2019s dashboard.");
+    const { row: row2 } = await callFor(c, c.x.id);
+    check2(row2.mode === "live" && activeStatuses.includes(row2.status), "This call is not active.");
+    await bridges.close(row2.id);
+    const p = await connection(c.ctx, row2);
+    check2(p.adapter.hangup && row2.provider_call_id, "End this call in the provider\u2019s dashboard.");
     try {
-      await p.adapter.hangup({ ...p, id: row.provider_call_id });
+      await p.adapter.hangup({ ...p, id: row2.provider_call_id });
     } catch (e) {
       check2(e.uncertain || e.rejected ? false : true, "The provider did not confirm. " + e.message);
       throw e;
     }
-    await c.audit("Ended call", row.id);
+    await c.audit("Ended call", row2.id);
     return { ok: true };
   },
   async handoff(c) {
-    const { row, lead } = await callFor(c, c.x.id), to = external_exports.enum(["accepted", "closed"]).parse(c.x.status), me = c.gate.access.memberId;
+    const { row: row2, lead } = await callFor(c, c.x.id), to = external_exports.enum(["accepted", "closed"]).parse(c.x.status), me = c.gate.access.memberId;
     check2(c.gate.can("leads", "edit"), "Your role cannot accept customers.");
-    check2(row.handoff_status === "requested" || row.handoff_status === "accepted" && (row.handoff_to === me || c.gate.access.scope === "all"), "Someone else is already handling this customer.");
-    changed(await c.s.run("UPDATE voice_calls SET handoff_status=?,handoff_to=?,updated_at=? WHERE id=? AND handoff_status=?", to, me, c.now, row.id, row.handoff_status));
-    await c.audit(to === "accepted" ? "Accepted handoff" : "Closed handoff", lead?.id || row.id);
+    check2(row2.handoff_status === "requested" || row2.handoff_status === "accepted" && (row2.handoff_to === me || c.gate.access.scope === "all"), "Someone else is already handling this customer.");
+    changed(await c.s.run("UPDATE voice_calls SET handoff_status=?,handoff_to=?,updated_at=? WHERE id=? AND handoff_status=?", to, me, c.now, row2.id, row2.handoff_status));
+    await c.audit(to === "accepted" ? "Accepted handoff" : "Closed handoff", lead?.id || row2.id);
     return { ok: true };
   },
   async summary_review(c) {
-    const { row } = await callFor(c, c.x.id);
+    const { row: row2 } = await callFor(c, c.x.id);
     const requirement = c.x.requirement === void 0 ? null : text(500).parse(c.x.requirement);
-    changed(await c.s.run("UPDATE voice_summaries SET reviewed_by=?,reviewed_at=?,summary=CASE WHEN ?::text IS NULL THEN summary ELSE jsonb_set(summary,'{requirement}',to_jsonb(?::text)) END,updated_at=? WHERE call_id=?", c.email, c.now, requirement, requirement, c.now, row.id));
-    await c.audit("Reviewed summary", row.id);
+    changed(await c.s.run("UPDATE voice_summaries SET reviewed_by=?,reviewed_at=?,summary=CASE WHEN ?::text IS NULL THEN summary ELSE jsonb_set(summary,'{requirement}',to_jsonb(?::text)) END,updated_at=? WHERE call_id=?", c.email, c.now, requirement, requirement, c.now, row2.id));
+    await c.audit("Reviewed summary", row2.id);
     return { ok: true };
   },
   /* ------------------------------------------------------------ recordings */
@@ -26942,44 +27133,44 @@ var handlers = {
     return { recordings: (await c.s.all("SELECT r.*,k.lead_id,k.mode,k.started_at,a.name AS agent_name FROM voice_recordings r JOIN voice_calls k ON k.id=r.call_id LEFT JOIN voice_agents a ON a.id=k.agent_id WHERE r.workspace_id=? ORDER BY r.created_at DESC LIMIT 500", c.ws)).filter((r) => maySeeCall(c, r, leads)).map((r) => ({ id: r.id, call: r.call_id, leadName: leads.get(r.lead_id)?.name || "Unknown caller", agentName: r.agent_name, bytes: r.bytes, source: r.source, createdAt: r.created_at, expiresAt: r.expires_at, callAt: r.started_at })) };
   },
   async recording_audio(c) {
-    const { row } = await callFor(c, c.x.id), r = await c.s.one("SELECT * FROM voice_recordings WHERE call_id=? AND workspace_id=?", row.id, c.ws);
+    const { row: row2 } = await callFor(c, c.x.id), r = await c.s.one("SELECT * FROM voice_recordings WHERE call_id=? AND workspace_id=?", row2.id, c.ws);
     check2(r && r.expires_at > c.now, "Recording not found.");
     const file2 = await c.env.BUCKET.get(r.object_key);
     check2(file2, "The stored file is missing.");
-    await c.audit(c.x.action === "recording_download" ? "Downloaded recording" : "Listened to recording", row.id);
-    return { stream: file2.body, type: r.mime, filename: "ai-call-" + row.id.slice(-8) + "." + r.ext };
+    await c.audit(c.x.action === "recording_download" ? "Downloaded recording" : "Listened to recording", row2.id);
+    return { stream: file2.body, type: r.mime, filename: "ai-call-" + row2.id.slice(-8) + "." + r.ext };
   },
   recording_download: (c) => handlers.recording_audio(c),
   async recording_upload(c) {
-    const { x, ctx, now } = c, { row, lead } = await callFor(c, x.id);
+    const { x, ctx, now } = c, { row: row2, lead } = await callFor(c, x.id);
     check2(x.confirmed === true, "Confirm that the customer agreed to this recording.");
     check2(lead, "This call has no customer record.");
     const phone2 = leadPhone(lead);
     const consent = await ctx.consent(c.ws, lead.id, phone2, "recording", now);
     check2(consent, "Record the customer\u2019s consent for recording first.");
-    check2(!await c.s.one("SELECT id FROM voice_recordings WHERE call_id=?", row.id), "This call already has a recording. Delete it first.");
-    return { id: await saveRecording(ctx, row, consent.id, x.name, x.bytes, "upload", c.email, now) };
+    check2(!await c.s.one("SELECT id FROM voice_recordings WHERE call_id=?", row2.id), "This call already has a recording. Delete it first.");
+    return { id: await saveRecording(ctx, row2, consent.id, x.name, x.bytes, "upload", c.email, now) };
   },
   async recording_delete(c) {
-    const { row } = await callFor(c, c.x.id), r = await c.s.one("SELECT * FROM voice_recordings WHERE call_id=? AND workspace_id=?", row.id, c.ws);
+    const { row: row2 } = await callFor(c, c.x.id), r = await c.s.one("SELECT * FROM voice_recordings WHERE call_id=? AND workspace_id=?", row2.id, c.ws);
     check2(r, "Recording not found.");
     await c.env.BUCKET.delete(r.object_key);
     await c.s.run("DELETE FROM voice_recordings WHERE id=?", r.id);
-    await c.audit("Deleted recording", row.id);
+    await c.audit("Deleted recording", row2.id);
     return { ok: true };
   },
   async recording_transcribe(c) {
-    const { row } = await callFor(c, c.x.id), r = await c.s.one("SELECT * FROM voice_recordings WHERE call_id=? AND workspace_id=?", row.id, c.ws);
+    const { row: row2 } = await callFor(c, c.x.id), r = await c.s.one("SELECT * FROM voice_recordings WHERE call_id=? AND workspace_id=?", row2.id, c.ws);
     check2(r && c.gate.voice("transcripts"), "Recording not found.");
     const p = await aiProvider(c.ctx, "stt", c.w.settings.providers.stt, c.w);
     check2(p?.adapter.transcribe, "Choose and enable speech recognition for finished recordings under Provider Management first.");
-    check2(!await c.s.one("SELECT call_id FROM voice_transcripts WHERE call_id=?", row.id), "This call already has a transcript.");
+    check2(!await c.s.one("SELECT call_id FROM voice_transcripts WHERE call_id=?", row2.id), "This call already has a transcript.");
     const file2 = await c.env.BUCKET.get(r.object_key);
     check2(file2, "The stored file is missing.");
     const said2 = await p.adapter.transcribe(p, file2.body, { ext: r.ext, type: r.mime }).catch((e) => check2(false, e.message));
     check2(said2, "No speech was recognised.");
-    await c.s.insert("voice_transcripts", { call_id: row.id, workspace_id: c.ws, turns: [{ who: "recording", text: said2.slice(0, 6e4), at: c.now }], language: row.language, source: p.row.name, expires_at: c.now + c.w.settings.recording.transcriptDays * 864e5, updated_at: c.now });
-    await c.audit("Transcribed recording", row.id, { provider: p.row.type });
+    await c.s.insert("voice_transcripts", { call_id: row2.id, workspace_id: c.ws, turns: [{ who: "recording", text: said2.slice(0, 6e4), at: c.now }], language: row2.language, source: p.row.name, expires_at: c.now + c.w.settings.recording.transcriptDays * 864e5, updated_at: c.now });
+    await c.audit("Transcribed recording", row2.id, { provider: p.row.type });
     return { ok: true };
   },
   /* --------------------------------------------------------------- consent */
@@ -27031,10 +27222,10 @@ var handlers = {
   },
   async suppression_remove(c) {
     check2(c.owner || ["Business Owner", "Manager"].includes(c.role), "Ask a manager to remove a number from the do-not-call list.");
-    const row = await mine2(c, "voice_suppression_list", c.x.id, "Number");
+    const row2 = await mine2(c, "voice_suppression_list", c.x.id, "Number");
     const reason = text(300, 10).parse(c.x.reason);
-    await c.s.run("DELETE FROM voice_suppression_list WHERE id=?", row.id);
-    await c.audit("Removed from do-not-call list", "\u2022\u2022\u2022\u2022 " + row.phone.slice(-4), { reason });
+    await c.s.run("DELETE FROM voice_suppression_list WHERE id=?", row2.id);
+    await c.audit("Removed from do-not-call list", "\u2022\u2022\u2022\u2022 " + row2.phone.slice(-4), { reason });
     return { ok: true };
   },
   /* ---------------------------------------------------------- appointments */
@@ -27100,13 +27291,13 @@ var handlers = {
     check2(!d.authorised || d.note.length >= 5, "Note how this number was authorised, for example the provider\u2019s approval reference.");
     const p = await mine2(c, "voice_providers", d.provider, "Provider");
     check2(p.kind === "telephony" && !adapters[p.type].device, "Choose a calling provider.");
-    const row = { provider_id: p.id, number: d.number, label: d.label, authorised: d.authorised, authorisation_note: d.note, outbound: d.outbound, inbound: d.inbound, inbound_agent_id: await optionalRef(c, "voice_agents", d.inboundAgent, "Agent"), updated_at: now };
+    const row2 = { provider_id: p.id, number: d.number, label: d.label, authorised: d.authorised, authorisation_note: d.note, outbound: d.outbound, inbound: d.inbound, inbound_agent_id: await optionalRef(c, "voice_agents", d.inboundAgent, "Agent"), updated_at: now };
     const twin = await s.one("SELECT id FROM voice_phone_numbers WHERE provider_id=? AND number=? AND id<>?", p.id, d.number, d.id || "");
     check2(!twin, "This number is already added.");
     if (d.id) {
       await mine2(c, "voice_phone_numbers", d.id, "Number");
-      changed(await s.run(`UPDATE voice_phone_numbers SET ${Object.keys(row).map((k) => k + "=?").join(",")},rev=rev+1 WHERE id=? AND workspace_id=? AND rev=?`, ...Object.values(row), d.id, ws, d.rev ?? -1));
-    } else await s.insert("voice_phone_numbers", { id: uid("vh"), workspace_id: ws, created_at: now, ...row });
+      changed(await s.run(`UPDATE voice_phone_numbers SET ${Object.keys(row2).map((k) => k + "=?").join(",")},rev=rev+1 WHERE id=? AND workspace_id=? AND rev=?`, ...Object.values(row2), d.id, ws, d.rev ?? -1));
+    } else await s.insert("voice_phone_numbers", { id: uid("vh"), workspace_id: ws, created_at: now, ...row2 });
     await c.audit(d.id ? "Edited number" : "Added number", d.number.slice(-4), { authorised: d.authorised });
     return { ok: true };
   },
@@ -27173,11 +27364,11 @@ var handlers = {
     for (const f of adapter.fields) check2(!f.secret || !f.required || merged[f.key], "Enter " + f.label + (moved ? " again, because the address changed." : "."));
     const credentials = Object.keys(secret2).length > 0 || moved || !isDeepStrictEqual(JSON.parse(JSON.stringify(config2)), old?.config);
     const sealed = Object.keys(merged).length ? await ctx.seal(key2, merged) : null;
-    const row = { name: d.name, config: config2, secret: sealed, hook_hash: merged.hook ? digest2(merged.hook) : null, max_concurrent: d.maxConcurrent, cost_per_minute_minor: d.costPerMinuteMinor, rates: d.kind === "telephony" ? {} : Object.fromEntries(RATES[d.kind].map((k) => [k, d.rates[k] || 0])), on_disable_pending: d.onDisablePending, on_disable_active: d.onDisableActive, updated_at: now };
-    if (!old || credentials) Object.assign(row, { health: "untested", health_note: "", failures: 0 });
-    if (old && (credentials || old.cost_per_minute_minor !== d.costPerMinuteMinor || !isDeepStrictEqual({ ...old.rates }, d.kind === "telephony" ? {} : row.rates))) Object.assign(row, { approved_at: null, approved_by: null });
-    if (old) changed(await s.run(`UPDATE voice_providers SET ${Object.keys(row).map((k) => k + "=?").join(",")},rev=rev+1 WHERE id=? AND workspace_id=? AND rev=?`, ...Object.values(row).map((v) => v && typeof v === "object" ? JSON.stringify(v) : v), key2, ws, d.rev ?? -1));
-    else await s.insert("voice_providers", { id: key2, workspace_id: ws, kind: d.kind, type: d.type, created_at: now, ...row });
+    const row2 = { name: d.name, config: config2, secret: sealed, hook_hash: merged.hook ? digest2(merged.hook) : null, max_concurrent: d.maxConcurrent, cost_per_minute_minor: d.costPerMinuteMinor, rates: d.kind === "telephony" ? {} : Object.fromEntries(RATES[d.kind].map((k) => [k, d.rates[k] || 0])), on_disable_pending: d.onDisablePending, on_disable_active: d.onDisableActive, updated_at: now };
+    if (!old || credentials) Object.assign(row2, { health: "untested", health_note: "", failures: 0 });
+    if (old && (credentials || old.cost_per_minute_minor !== d.costPerMinuteMinor || !isDeepStrictEqual({ ...old.rates }, d.kind === "telephony" ? {} : row2.rates))) Object.assign(row2, { approved_at: null, approved_by: null });
+    if (old) changed(await s.run(`UPDATE voice_providers SET ${Object.keys(row2).map((k) => k + "=?").join(",")},rev=rev+1 WHERE id=? AND workspace_id=? AND rev=?`, ...Object.values(row2).map((v) => v && typeof v === "object" ? JSON.stringify(v) : v), key2, ws, d.rev ?? -1));
+    else await s.insert("voice_providers", { id: key2, workspace_id: ws, kind: d.kind, type: d.type, created_at: now, ...row2 });
     await c.audit(old ? "Updated provider" : "Added provider", d.name, { type: d.type, credentialsChanged: Object.keys(secret2).length > 0 });
     return { id: key2 };
   },
@@ -27398,14 +27589,14 @@ var handlers = {
   },
   /* --------------------------------------------------------------- billing */
   async billing(c) {
-    const { s, ws, w, now } = c, months = await s.all("SELECT period,mode,sum(seconds) AS s_n,count(*) AS c_n,sum(ceil(seconds/60.0)) AS m_n,sum(cost_minor) AS t_minor FROM voice_usage WHERE workspace_id=? GROUP BY period,mode ORDER BY period DESC LIMIT 48", ws);
-    const plan = w.settings.billing, current = months.find((m) => m.period === period(now) && m.mode === "live");
+    const { s, ws, w, now } = c, months2 = await s.all("SELECT period,mode,sum(seconds) AS s_n,count(*) AS c_n,sum(ceil(seconds/60.0)) AS m_n,sum(cost_minor) AS t_minor FROM voice_usage WHERE workspace_id=? GROUP BY period,mode ORDER BY period DESC LIMIT 48", ws);
+    const plan = w.settings.billing, current = months2.find((m) => m.period === period(now) && m.mode === "live");
     const minutes2 = Number(current?.m_n || 0), over = Math.max(0, minutes2 - plan.includedMinutes);
     return {
       plan,
       limits: w.settings.limits,
       period: period(now),
-      months: months.map((m) => ({ period: m.period, mode: m.mode, calls: m.c_n, minutes: Number(m.m_n), costMinor: m.t_minor })),
+      months: months2.map((m) => ({ period: m.period, mode: m.mode, calls: m.c_n, minutes: Number(m.m_n), costMinor: m.t_minor })),
       current: { minutes: minutes2, overage: over, chargeMinor: (plan.license === "subscription" ? plan.monthlyMinor : 0) + over * plan.overageMinor, costMinor: (await spending(s, ws, now)).month },
       invoices: (await s.all("SELECT * FROM voice_billing WHERE workspace_id=? ORDER BY created_at DESC LIMIT 200", ws)).map((b) => ({ id: b.id, number: b.number, description: b.description, amountMinor: b.amount_minor, paidMinor: b.paid_minor, status: b.status, period: b.period, dueAt: b.due_at, payments: b.payments, rev: b.rev, createdAt: b.created_at })),
       canEdit: c.gate.voice("billingManage")
@@ -27649,7 +27840,7 @@ var PRIVATE = /secret|hash|token/;
 async function exportVoice(all) {
   const out = {};
   for (const table of TABLES)
-    out[table] = (await all(`SELECT * FROM ${table} LIMIT 20000`)).map((row) => Object.fromEntries(Object.entries(row).filter(([key2]) => !PRIVATE.test(key2))));
+    out[table] = (await all(`SELECT * FROM ${table} LIMIT 20000`)).map((row2) => Object.fromEntries(Object.entries(row2).filter(([key2]) => !PRIVATE.test(key2))));
   return out;
 }
 
@@ -28080,7 +28271,7 @@ async function handle(env, user, x) {
     await stmt("INSERT INTO sync_metadata(id,value) VALUES('cursor-secret',?) ON CONFLICT(id) DO NOTHING", secretValue).run();
     const secret2 = (await one("SELECT value FROM sync_metadata WHERE id='cursor-secret'"))?.value;
     check2(secret2, "Incremental sync is not initialized.");
-    const visibleLeadIds = gate.access.scope === "all" && !gate.multi ? [] : (await all("SELECT id,data FROM records WHERE kind='lead'")).map((row2) => unpack(row2)).filter(gate.visible).map((lead) => lead.id).sort();
+    const visibleLeadIds = gate.access.scope === "all" && !gate.multi ? [] : (await all("SELECT id,data FROM records WHERE kind='lead'")).map((row3) => unpack(row3)).filter(gate.visible).map((lead) => lead.id).sort();
     const policy2 = createHash6("sha256").update(JSON.stringify({
       userId: user.userId,
       multi: gate.multi,
@@ -28119,16 +28310,16 @@ async function handle(env, user, x) {
     const page = changes.slice(0, 400);
     const ids = [...new Set(page.map((change) => change.record_id))];
     const currentRows = ids.length ? await all(`SELECT * FROM records WHERE id IN (${ids.map(() => "?").join(",")})`, ...ids) : [];
-    const current = new Map(currentRows.map((row2) => [row2.id, unpack(row2)]));
+    const current = new Map(currentRows.map((row3) => [row3.id, unpack(row3)]));
     const records2 = /* @__PURE__ */ new Map();
     const removed = /* @__PURE__ */ new Set();
     const revoked = /* @__PURE__ */ new Set();
     for (const change of page) {
-      const row2 = current.get(change.record_id);
-      if (row2 && gate.visible(row2)) {
-        records2.set(row2.id, row2);
-        removed.delete(row2.id);
-        revoked.delete(row2.id);
+      const row3 = current.get(change.record_id);
+      if (row3 && gate.visible(row3)) {
+        records2.set(row3.id, row3);
+        removed.delete(row3.id);
+        revoked.delete(row3.id);
       } else {
         let before = change.before_scope;
         if (typeof before === "string") {
@@ -28140,7 +28331,7 @@ async function handle(env, user, x) {
         }
         if (before && gate.visible({ id: change.record_id, kind: change.kind, ...before })) {
           records2.delete(change.record_id);
-          if (row2) revoked.add(change.record_id);
+          if (row3) revoked.add(change.record_id);
           else removed.add(change.record_id);
         }
       }
@@ -28361,21 +28552,21 @@ async function handle(env, user, x) {
       }
       if (module && ["note", "call"].includes(kind))
         deny(gate.leadInScope(data.lead), "This customer is outside your access.");
-      const row2 = {
+      const row3 = {
         ...old,
         ...data,
         id: id3.parse(r.id),
         kind,
         created: old?.created || (kind === "lead" && r.created ? Math.min(now, time3.parse(r.created)) : now)
       };
-      if (workspace !== MAIN_WORKSPACE) row2.workspace = workspace;
-      if (module && !old) deny(gate.inScope({ ...row2, loggedBy: user.userId, author: user.userId }), "Assign new records to yourself or your team.");
-      changes.push(old ? update(row2) : insert(row2));
+      if (workspace !== MAIN_WORKSPACE) row3.workspace = workspace;
+      if (module && !old) deny(gate.inScope({ ...row3, loggedBy: user.userId, author: user.userId }), "Assign new records to yourself or your team.");
+      changes.push(old ? update(row3) : insert(row3));
       if (kind === "member" && old && (!data.enabled || data.email.toLowerCase() !== String(old.email || "").toLowerCase())) {
         const account = await one("SELECT id FROM accounts WHERE lower(email)=?", String(old.email || "").toLowerCase());
         if (account) changes.push(stmt("DELETE FROM sessions WHERE who=?", account.id));
       }
-      saved.push({ ...row2, rev: (old?.rev || 0) + 1 });
+      saved.push({ ...row3, rev: (old?.rev || 0) + 1 });
     }
     if (x.op === "batch") {
       changes.push(
@@ -28424,27 +28615,27 @@ async function handle(env, user, x) {
     return { saved };
   }
   if (x.op === "remove") {
-    const row2 = await find(x.id);
+    const row3 = await find(x.id);
     check2(
-      row2 && row2.rev === x.rev && ["snippet", "post", "task", "member"].includes(row2.kind) && !row2.published,
+      row3 && row3.rev === x.rev && ["snippet", "post", "task", "member"].includes(row3.kind) && !row3.published,
       "Cannot remove this record. Refresh to check its status."
     );
-    check2(row2.kind !== "member" || owner, "Owner access required.");
-    if (row2.kind !== "member") {
-      deny(gate.can(moduleOf(row2.kind), "delete"));
-      deny(gate.inScope(row2), "This record is outside your access.");
+    check2(row3.kind !== "member" || owner, "Owner access required.");
+    if (row3.kind !== "member") {
+      deny(gate.can(moduleOf(row3.kind), "delete"));
+      deny(gate.inScope(row3), "This record is outside your access.");
     }
-    if (row2.kind === "member")
+    if (row3.kind === "member")
       check2(
         !await one(
           "SELECT id FROM records WHERE json_extract(data,'$.owner')=?",
-          row2.id
+          row3.id
         ),
         "Reassign this person\u2019s leads, tasks and workflow records first."
       );
     await db.batch([
-      stmt("DELETE FROM records WHERE id=? AND rev=?", row2.id, row2.rev),
-      audit("Removed " + row2.kind)
+      stmt("DELETE FROM records WHERE id=? AND rev=?", row3.id, row3.rev),
+      audit("Removed " + row3.kind)
     ]);
     return { ok: true };
   }
@@ -28480,9 +28671,9 @@ async function handle(env, user, x) {
     ]);
     return { ok: true };
   }
-  const row = await one("SELECT * FROM channels WHERE name=?", channel);
-  check2(row, "Connect " + channel + " first.");
-  const c = await vault(env, channel, row.secret, true);
+  const row2 = await one("SELECT * FROM channels WHERE name=?", channel);
+  check2(row2, "Connect " + channel + " first.");
+  const c = await vault(env, channel, row2.secret, true);
   check2(x.account === c.account, "The account changed. Refresh to continue.");
   if (x.op === "sync") {
     deny(gate.can("inbox", "edit"), "Your access does not include syncing the inbox.");
@@ -28797,8 +28988,8 @@ function webServer({
           );
         }
         if (req.method === "GET" && path === "/api/branding") {
-          const row = await storage2.DB.prepare("SELECT data FROM records WHERE id='priority_studio_config'").first();
-          const b = row ? JSON.parse(row.data)?.config?.branding : null;
+          const row2 = await storage2.DB.prepare("SELECT data FROM records WHERE id='priority_studio_config'").first();
+          const b = row2 ? JSON.parse(row2.data)?.config?.branding : null;
           return send(200, {
             companyName: b?.companyName || "Priority Ads Agency",
             appName: b?.appName || "Priority CRM",
