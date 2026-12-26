@@ -119,6 +119,11 @@ export const aiAdapters = {
         return (await http(await endpoint(config, "/api/embed"), { method: "POST", timeout: 60000, max: 30000000, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: config.model, input }) })).json().embeddings;
       },
     },
+    own_model: {
+      label: "Own embedding server (OpenAI format)", paid: false, fields: [url("http://127.0.0.1:8081/v1", "For example llama.cpp with bge-m3. The administrator must allow this host in CRM_VOICE_PRIVATE_HOSTS."), model("Model name, for example bge-m3"), key],
+      note: "Finds passages by meaning, across languages, on your own computer or server.",
+      embed: (io, input) => aiAdapters.embedding.openai_compatible.embed(io, input),
+    },
     openai_compatible: {
       label: "OpenAI-compatible embeddings", paid: true, fields: [url("", "Base address ending in /v1"), model("Embedding model"), key],
       async embed({ config, secret }, input) {

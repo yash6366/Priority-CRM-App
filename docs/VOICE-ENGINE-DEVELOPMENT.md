@@ -36,7 +36,17 @@ The download is several hundred MB; sizes and licences are in [THIRD-PARTY.md](.
 
 Give the CRM the same secret as `CRM_VOICE_ENGINE_TOKEN` and set `CRM_VOICE_ENGINE_URL=http://127.0.0.1:8765`. With both set, `node tools/demo.mjs` adds local services and Kavya to the demo.
 
-For a local language model, run any server that speaks the OpenAI format, such as llama.cpp. For Gemma, start llama.cpp with `--reasoning off`; otherwise replies can come back empty.
+### Run everything together
+
+With `CRM_VOICE_ENGINE_TOKEN` and `VOICE_MODEL_KEY` set in an environment file, one command checks the model files, starts the language model, meaning search and speech, and restarts a part that stops:
+
+```powershell
+node --env-file=.dev-data/voice-demo.env tools/voice-service.mjs start
+```
+
+Use `status`, `restart llm` (or `embed`, `speech`) and `stop` in place of `start`. Logs are in `voice-engine/runtime/logs`. Paths, ports and graphics use are settings, listed at the top of the file. To start it with the server, register that command with the system's own service manager.
+
+Or start parts by hand. For a local language model, run any server that speaks the OpenAI format, such as llama.cpp. For Gemma, start llama.cpp with `--reasoning off`; otherwise replies can come back empty.
 
 ## Protocol
 

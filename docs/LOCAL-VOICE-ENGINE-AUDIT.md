@@ -1,5 +1,7 @@
 # Local voice engine audit
 
+> **Later the same day:** the invented details, missing meaning search and temporary model folder described here were addressed. See [AI-ACCURACY-REPORT.md](AI-ACCURACY-REPORT.md) for the current state and score.
+
 26 December 2026. Source audited: commit `d9d699c`, clean working tree. No application code was changed, no real call was made, and no paid service or production data was used.
 
 ## Result

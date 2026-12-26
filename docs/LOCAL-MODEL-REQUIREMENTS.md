@@ -15,20 +15,24 @@ Measured 26 December 2026.
 
 Model server: llama.cpp build 13712. Third-party duties, including the open question about the female voice's recorded consent, are in `voice-engine/THIRD-PARTY.md`.
 
-Downloads are fixed to these versions and checked by `voice-engine/fetch_models.py`.
+Search by meaning uses bge-m3 (gpustack/bge-m3-GGUF, Q8_0, `2d48f17`, 635 MB, MIT), also through llama.cpp.
 
-**These files are in a temporary folder, not in a permanent place.** Install them permanently before relying on them:
+All files are in `voice-engine/models`, which Git ignores. Another folder can be set with `VOICE_MODELS`. Versions, sizes and checksums are in `voice-engine/models.json`. On a new computer, download them with:
 
 ```powershell
-python voice-engine/fetch_models.py D:/Priority/voice-models tts-kn stt-kn whisper-small llm
+python voice-engine/fetch_models.py voice-engine/models tts-kn stt-kn whisper-small llm embed
+```
+
+Check the files, without the internet:
+
+```powershell
+node tools/voice-service.mjs check
 ```
 
 ## Missing
 
 | Purpose | Candidate | Published | Note |
 |---|---|---|---|
-| Search by meaning | BAAI/bge-m3 | MIT, open download | 4.6 GB for all files; a single format is smaller. Runs in Ollama, which is not installed |
-| Search by meaning, smaller | intfloat/multilingual-e5-small | MIT, open download | 2.3 GB for all formats; one is much smaller |
 | Hindi and other Indian languages, recognition | ai4bharat/indic-conformer-600m-multilingual | MIT, but access must be requested | 2.6 GB. No code for it yet |
 | Hindi voice | ai4bharat/IndicF5 | MIT, but access must be requested | 1.4 GB. No code for it yet; can be tried through the "own speech server" connection |
 | English voice | Not chosen | | |

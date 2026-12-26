@@ -3,7 +3,7 @@
 // A model may translate, shorten or guess. Only what can be traced to the customer's own words is kept: amounts and
 // times by value, names and services by sound, because speech recognition writes English words in Indian scripts.
 // A fact that cannot be traced is left out. A missing detail can be asked for; an invented one misleads the team.
-const plain = (s) => String(s).normalize("NFC").replace(/[\u200b-\u200d]/g, "").toLowerCase().replace(/[\u0966-\u096f\u0ce6-\u0cef]/g, (c) => String((c.charCodeAt(0) & 0x7f) - 0x66)).replace(/(\d),(?=\d)/g, "$1");
+export const plain = (s) => String(s).normalize("NFC").replace(/[\u200b-\u200d]/g, "").toLowerCase().replace(/[\u0966-\u096f\u0ce6-\u0cef]/g, (c) => String((c.charCodeAt(0) & 0x7f) - 0x66)).replace(/(\d),(?=\d)/g, "$1");
 const wordsOf = (s) => plain(s).match(/[\p{L}\p{M}]+|\d+(?:\.\d+)?/gu) || [];
 
 /* ---- numbers ---- */
@@ -14,7 +14,8 @@ const scales = [[/^(hundreds?|ನೂರ|सौ$|ಹಂಡ್ರೆಡ್)/, 100]
 const scaleOf = (w) => scales.find(([r]) => r.test(w))?.[1];
 /** Every number in a sentence, "fifteen to twenty thousand" and "one lakh fifty thousand" included. */
 export function numbers(text) {
-  const w = wordsOf(text), out = [];
+  // "ಹದಿನೈದರಿಂದ" is "ಹದಿನೈದು" (fifteen) with "from" added.
+  const w = wordsOf(text).map((x) => (/ರಿಂದ$/.test(x) && Object.hasOwn(units, x.replace(/ರಿಂದ$/, "ು")) ? x.replace(/ರಿಂದ$/, "ು") : x)), out = [];
   let sum = 0, loose = [];
   for (let i = 0; i < w.length; i++) {
     const n = /^\d/.test(w[i]) ? +w[i] : w[i] === "a" && scaleOf(w[i + 1] || "") ? 1 : Object.hasOwn(units, w[i]) ? units[w[i]] : null, scale = scaleOf(w[i]);
@@ -83,8 +84,10 @@ const alias = [
 const small = new Set("a an and or the of for in on at to from by with is are was were be has have had this that their they them he she his her it its who which what when where how about also some more other new customer client caller person owns own owner runs run running based wants want wanted needs need needed looking interested interest asked asks asking ask said says mentioned stated business company offered offer available provided provide provides schedule scheduling scheduled arrange requested request requests help currently located area city per through".split(" "));
 
 /** Whether one word of a proposed value can be heard in `text`. `sure` leaves out matches on two consonants. */
-function heardWord(word, text, sure = false) {
+export function heardWord(word, text, sure = false) {
   if (text.list.includes(word)) return true;
+  // English spellings of place names add an m that is not spoken: Malleshwaram is ಮಲ್ಲೇಶ್ವರ, Yelahankapuram is ಯಲಹಂಕಪುರ.
+  if (/.{4}(war|var|pur|nagar)am$/.test(word) && heardWord(word.slice(0, -2), text, sure)) return true;
   const known = alias.find(([v]) => v.test(word));
   if (known) return known[1].test(text.plain);
   const s = sound(word), size = s.replace(/^a/, "").length;
@@ -92,14 +95,14 @@ function heardWord(word, text, sure = false) {
   if (size === 2) return !sure && text.list.some((w) => sound(w).startsWith(s) && sound(w).length <= s.length + 2 && alike(word, w));
   return text.sounds.some((x) => x.startsWith(s) || (x.length > 3 && s.startsWith(x))) || (size > 3 && text.joined.includes(s));
 }
-const listen = (lines) => {
+export const listen = (lines) => {
   const all = lines.join("\n"), list = wordsOf(all), sounds = list.map(sound).filter((x) => x.length > 1);
   return { plain: plain(all), list, sounds, joined: once(list.map(sound).join("")), numbers: new Set(lines.flatMap(numbers)) };
 };
-const content = (value) => wordsOf(value).filter((w) => !small.has(w) && !/^\d/.test(w) && !Object.hasOwn(units, w) && !scaleOf(w));
-const figures = (value, text) => numbers(value).every((n) => text.numbers.has(n));
+export const content = (value) => wordsOf(value).filter((w) => !small.has(w) && !/^\d/.test(w) && !Object.hasOwn(units, w) && !scaleOf(w));
+export const figures = (value, text) => numbers(value).every((n) => text.numbers.has(n));
 
-const yes = /^\s*(yes|yeah|yep|ಹೌದು|ಹೌದ್|ಹಾ(?!\p{L}|\p{M})|ಬೇಕು|हाँ|हां|जी हाँ|जी हां)/iu, no = /ಬೇಡ|ಇಲ್ಲ|\bno\b|\bnot\b|n't|नहीं|नही|मत/i, choice = /\bor\b|ಅಥವಾ|ಇಲ್ಲಾ| या |,/i;
+const yes = /^\s*(yes|yeah|yep|ಹೌದು|ಹೌದ್|ಹಾ(?!\p{L}|\p{M})|ಬೇಕು|हाँ|हां|जी हाँ|जी हां)/iu, no = /ಬೇಡ|ಇಲ್ಲ|\bno\b|\bnot\b|n't|नहीं|नही|मत/i, choice = /\bor\b|ಅಥವಾ|ಇಲ್ಲಾ| या |,\s/i;
 const unwanted = /ಬೇಡ|ಬೇಕಿಲ್ಲ|(don't|do not|dont) (want|need)|not interested|नहीं चाहिए|नही चाहिए/i;
 const hold = /ನಿಮಿಷ|ನಿಲ್ಲಿ|\bminute|\bwait\b|hold on|मिनट|रुक/i, begins = /start|begin|ಸ್ಟಾರ್ಟ್|ಶುರು|ಆರಂಭ|ಪ್ರಾರಂಭ|शुरू|स्टार्ट/i;
 /** What counts as the customer's words: their own sentences, and a single clear question they answered with yes. */
@@ -140,6 +143,8 @@ function heardStart(value, lines) {
 /** Whether the day and hour a model wants to record for a call or visit were both given by the customer. */
 export function timeHeard(when, turns) {
   const v = plain(when), { own, agreed } = spoken(turns), lines = [...own, ...agreed].map(plain), said = listen(lines).numbers;
+  // "In five hours" is not what "after five minutes" meant.
+  if (["minute|ನಿಮಿಷ|ಮಿನಿಟ್|मिनट", "\\bhours?\\b|ಗಂಟೆ ?ಬಿಟ್ಟು|ಅವರ್|घंट"].some((r) => new RegExp(r).test(v) && !lines.some((t) => new RegExp(r).test(t)))) return false;
   // A model may write four in the afternoon as 16:00.
   return dates.every(([, wanted, r]) => !wanted.test(v) || lines.some((t) => r.test(t))) && numbers(v).every((n) => !n || said.has(n) || (n > 12 && n < 24 && said.has(n - 12)));
 }
@@ -165,23 +170,14 @@ function budgetOf(value, text) {
   const per = [[/month/, /month|ತಿಂಗಳ|महीन/], [/year|annual/, /year|annual|ವರ್ಷ|साल/], [/week/, /week|ವಾರ|हफ्त/], [/\bday|daily/, /\bday|daily|ದಿನ|दिन/]].every(([v, r]) => !v.test(plain(value)) || r.test(text.plain));
   return per && all.length === n.length ? value : n.length > 1 && !scales.some(([r]) => wordsOf(value).some((w) => r.test(w))) ? n.join(" to ") : String(Math.max(...n));
 }
-/** Returns { kept, dropped } for details a model wants to save about the customer. */
-export function verify(input, turns) {
-  const { own, agreed } = spoken(turns), lines = [...own, ...agreed], text = listen(lines), kept = {}, dropped = [];
+/** The part of a proposed value whose words the customer said, or "". evidence.mjs then checks what they meant by it. */
+export function shape(field, value, turns) {
+  const { own, agreed } = spoken(turns), lines = [...own, ...agreed], text = listen(lines);
+  if (field === "budget") return budgetOf(value, text);
+  if (field === "timeline") return heardStart(value, lines) ? value : "";
   // "Facebook ಬೇಡ, Instagram ಬೇಕು" asks for one of the two.
-  const wanted = listen(lines.flatMap((t) => t.split(/[,.;!?।]|\bbut\b|ಆದರೆ|लेकिन/)).filter((t) => !unwanted.test(plain(t))));
-  for (const [k, v] of Object.entries(input)) {
-    if (!v) continue;
-    let value = "";
-    if (k === "budget") value = budgetOf(v, text);
-    else if (k === "timeline") value = heardStart(v, lines) ? v : "";
-    else if (k === "service") value = trace(v.replace(/\s+services?\b/gi, ""), wanted);
-    else if (k === "notes") value = v.split(/(?<=[.!?])\s+/).filter((x) => figures(x, text) && content(x).length && content(x).every((w) => heardWord(w, text))).join(" ");
-    else value = trace(v, text);
-    if (value) kept[k] = value;
-    if (value !== v) dropped.push(k);
-  }
-  return { kept, dropped };
+  if (field === "service") return trace(value.replace(/\s+services?\b/gi, ""), listen(lines.flatMap((t) => t.split(/[,.;!?।]|\bbut\b|ಆದರೆ|लेकिन/)).filter((t) => !unwanted.test(plain(t)))));
+  return trace(value, text);
 }
 /** Whether every figure in a sentence was said by the customer. */
 export const figuresHeard = (value, turns) => figures(value, listen(turns.filter((t) => t.who === "customer").map((t) => t.text)));

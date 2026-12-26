@@ -1,0 +1,436 @@
+{
+  "tts-kn": {
+    "repo": "sulabhkatiyar/indic-tiny-tts-kannada",
+    "revision": "94eeabb26d06168ea4c9a0e5fe0b0cefa7a65bfa",
+    "files": {
+      "LICENSE.md": {
+        "size": 5977,
+        "sha256": "29a3ebcf4186c82289f4407552738ad5cbfa36ae3bab9aff4bb1e49e85f57e5a"
+      },
+      "MANIFEST.json": {
+        "size": 11378,
+        "sha256": "756eac47f4aa7bf665a2e6a75b19dfaf7be0eb298514ab8362a56829cdc9cc3e"
+      },
+      "README.md": {
+        "size": 24240,
+        "sha256": "fc9a93d98f2b786d2df4d839dde5015860d9343beea5e08d42c09d8c45505a99"
+      },
+      "config.json": {
+        "size": 3358,
+        "sha256": "5176a5db4b2151441b5fbae047245917929f770618d47a8cf0316c10f3a32627"
+      },
+      "indic_tiny_tts/__init__.py": {
+        "size": 644,
+        "sha256": "fd63868008003fab1521500255c4be8ef61eb91361f1a101571a87293d01980c"
+      },
+      "indic_tiny_tts/__main__.py": {
+        "size": 52,
+        "sha256": "29111b86fb986798906da819c4cd10802c24ed7978f621101eb98f210385adba"
+      },
+      "indic_tiny_tts/constants.py": {
+        "size": 721,
+        "sha256": "ae46974e7b9c310806fbbb3a1ef8be48fa527fbf41f9a74d45f568db77945ec8"
+      },
+      "indic_tiny_tts/export/__init__.py": {
+        "size": 321,
+        "sha256": "53cbbb1b65b1ac6810795b74c745c456ddc4410de689beda623def8cc954c196"
+      },
+      "indic_tiny_tts/export/onnx_infer.py": {
+        "size": 12835,
+        "sha256": "4c521fea67417a97800b4e6f74f81ce3c7753fb0fd4a860b7cf275e6332a35eb"
+      },
+      "indic_tiny_tts/frontend/__init__.py": {
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "indic_tiny_tts/frontend/en_infer.py": {
+        "size": 990,
+        "sha256": "c6dbb1dba16047f06665ef8c7a1a3b72f0f71cd5a07ba06f6a70b35274b80e67"
+      },
+      "indic_tiny_tts/frontend/textproc.py": {
+        "size": 17848,
+        "sha256": "10884377cdf915cffecae86d7901eebf03569591a416c062fdd35a403d050a00"
+      },
+      "indic_tiny_tts/frontend/tokenizer.py": {
+        "size": 6186,
+        "sha256": "879ff9cff5e363bb521015a7ee0eb5ef02a40bc4cf7f68492f2ebcf7049948b9"
+      },
+      "indic_tiny_tts/infer.py": {
+        "size": 7775,
+        "sha256": "5f928a9c0a1c05dfe13d791d1a63a24d4b2259504dc7194bb279f12bea2c3e18"
+      },
+      "indic_tiny_tts/latency.py": {
+        "size": 22574,
+        "sha256": "28c270478b53029e370ae80b1c5b3dd11c9b6b1a0f8376f4753a4426d6a0e3e5"
+      },
+      "indic_tiny_tts/model/__init__.py": {
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "indic_tiny_tts/model/acoustic.py": {
+        "size": 11131,
+        "sha256": "ec6559ca745a33c1b298da7d031bce09753acdaefe3b45b1bebc58140fe844bb"
+      },
+      "indic_tiny_tts/model/mas.py": {
+        "size": 9585,
+        "sha256": "229bb4aa9e9d27d713e5d2f965744fe9ad2d1a8c834b492a5c4c06bc68506d2f"
+      },
+      "indic_tiny_tts/model/vocoder.py": {
+        "size": 2117,
+        "sha256": "8f030b8dd971e58a918231f18d881da033fdec11e9f4a5581a1a41d397fdc91e"
+      },
+      "indic_tiny_tts/textnorm/LICENSE-indic_numtowords": {
+        "size": 1066,
+        "sha256": "acccd089884340580b7fc0935e888e75b80b159283cdcf4534af5be5fe131275"
+      },
+      "indic_tiny_tts/textnorm/LICENSE-unicode-cldr": {
+        "size": 2033,
+        "sha256": "220ba0e1c43b99530d2d5bdb892a99dca0989414f51ab695ecd90163eaa1ec3b"
+      },
+      "indic_tiny_tts/textnorm/__init__.py": {
+        "size": 21947,
+        "sha256": "743d9480a9eabbed5265a73a207a3e211768768466e941d32148aa2c9cab996f"
+      },
+      "indic_tiny_tts/textnorm/_caps_words.py": {
+        "size": 9594,
+        "sha256": "6f299f5501b8fd905329ee40634f962add6b4bf6e4f3cfc68b4df7362a536888"
+      },
+      "indic_tiny_tts/textnorm/_data/caps_words.tsv": {
+        "size": 53083,
+        "sha256": "675d74411b33e44900365cb1b98c6ab97cc0b7455b6b813307a100a212ed75f2"
+      },
+      "indic_tiny_tts/textnorm/_data/lexicon_tts_hi.tsv": {
+        "size": 159396,
+        "sha256": "3ac79e0bcfe19335d99cf06dfd84004a6f4c23d92b5a7dbcb28d552f8ce8c2e2"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/NOTICE": {
+        "size": 6609,
+        "sha256": "c454f23d8753953cc913d6de3b161babbbd40efc5bcdeaac066b5432fc26b8ed"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/bn.tsv.gz": {
+        "size": 1474390,
+        "sha256": "36fbcb18c78da40e50c06ff69c86df6c6fafda47ff338f952df5ef34f4667fa0"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/chat.tsv": {
+        "size": 3816,
+        "sha256": "bc295f34141950588cca305f81a7666c6d7a10c89d3ad8d987276ae3af459c6a"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/en_words.tsv.gz": {
+        "size": 109998,
+        "sha256": "3ef59730a6a42b72c15e3835b0a50fb7b07baed8c9d4309cde3137fff1ee882e"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/gu.tsv.gz": {
+        "size": 211872,
+        "sha256": "bc51fe01559579a6939702b1f4937547118e1638d258470e1a2f73756a5ef9c4"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/hi.tsv.gz": {
+        "size": 1037675,
+        "sha256": "2ccaa93e74212acf14c0135232f22b388f8e0492ff1b6a9bc99cc2b40dccbfe3"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/kn.tsv.gz": {
+        "size": 253108,
+        "sha256": "3942c1831fac04fb1730283f381ba790976363b260f751e65b701c951ec411b8"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/ml.tsv.gz": {
+        "size": 288878,
+        "sha256": "eef3e50579ecad5e719121a670bf1b01ede43541773e8b7110300b392959980a"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/mr.tsv.gz": {
+        "size": 230366,
+        "sha256": "6af685536b8139ebc0598eda12b2bbf6c209ae011ff66c514765e4dc4d6d7a3a"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/pa.tsv.gz": {
+        "size": 182101,
+        "sha256": "3295e3f2332a6e18c05d429e06b04081f2403e4bc0c6af83f8aebcf32fd1d78d"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/ta.suffix.tsv": {
+        "size": 3470,
+        "sha256": "2a85344bfa4b971109296e648069c3ed21e43621e989b7c65237484828fa3ade"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/ta.tsv.gz": {
+        "size": 2653222,
+        "sha256": "b6b80a090419d571f1c7a3bbac924f7c0d5c00026f4b4b222106b10866cc9322"
+      },
+      "indic_tiny_tts/textnorm/_data/romanised/te.tsv.gz": {
+        "size": 244985,
+        "sha256": "0de15cca92fd31f59d692d63299011b2d7ef941a58c08feb98189b3d5b583cd2"
+      },
+      "indic_tiny_tts/textnorm/_inference_tables.py": {
+        "size": 519227,
+        "sha256": "e3fe0e8dba44270fbed13a57ee52953de6276dde8639a0a9a2981442f2068032"
+      },
+      "indic_tiny_tts/textnorm/_lexsrc.py": {
+        "size": 4601,
+        "sha256": "8dde51f9150ec8ff807aeaf2873a54cfd943dc3ff2e951299388b87f664bcc05"
+      },
+      "indic_tiny_tts/textnorm/_number_tables.py": {
+        "size": 17932,
+        "sha256": "12c4ec4df3b77e1e0b8b2bda90e4e9770e113a22b75f1d2d647f11a88fe5f692"
+      },
+      "indic_tiny_tts/textnorm/_translit/NOTICE": {
+        "size": 4800,
+        "sha256": "7fa26858d2284b409541050460cb4bb0a6900264ede5f720a459cf1bbaa1c50c"
+      },
+      "indic_tiny_tts/textnorm/_translit/__init__.py": {
+        "size": 266,
+        "sha256": "78c9fd9ccfd8726338565bbd1d7cd60b381e68bad3f5b2c544fb4b44a140598e"
+      },
+      "indic_tiny_tts/textnorm/_translit/core.py": {
+        "size": 7418,
+        "sha256": "f02d2522b4b5c198a2243c0d4beba484379ab6f08be9c9587ca1cf6956bf037b"
+      },
+      "indic_tiny_tts/textnorm/_translit/letters.py": {
+        "size": 11035,
+        "sha256": "4e011390d5178b81b32fd97dee42e2aeb6da063322c2e6553fbf2465bfedd849"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/MANIFEST.json": {
+        "size": 3513,
+        "sha256": "2947b86995292a6670789d6fb79eaed6856e9e80d137042c3a8ba410e098ce2f"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/as.tsv.gz": {
+        "size": 65949,
+        "sha256": "364f37eead6b6d51a8c778abcf7dc64ff216af7dab05dcbe75c965c86378075e"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/bn.tsv.gz": {
+        "size": 137172,
+        "sha256": "02a62002750c4da87cc81fda9e57efb49eb9b7b33c76f6d751ec32f47e00f811"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/gu.tsv.gz": {
+        "size": 98687,
+        "sha256": "7c1730beb1c1f31d4bd94f987383ea48adeff9bf0f56d075d024b706d86f95a7"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/hi.tsv.gz": {
+        "size": 81014,
+        "sha256": "2956d724f6fbd184e02ccf40de46ab9749b4764082c4e3d8570da09714fca4f5"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/kn.tsv.gz": {
+        "size": 60831,
+        "sha256": "41f7ce1b102bcd168b192170efac262f2ac38e9d94bc845c5bfd441f77059f8b"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/ml.tsv.gz": {
+        "size": 103176,
+        "sha256": "86f1e2c670a3e9da2aa12189bf782cda7f9e7c5061e5585b3dd32c7937b182e9"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/mr.tsv.gz": {
+        "size": 99538,
+        "sha256": "274ce93b15b944f3449e7d1a2db7b70476fd2b1943b9c43c664ff5e4e754ca81"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/or.tsv.gz": {
+        "size": 63831,
+        "sha256": "4abe03ed360ca7186a4f34fd851b01a32b7490679ac598bf7154afca6ee2d9fc"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/pa.tsv.gz": {
+        "size": 76859,
+        "sha256": "d0f44c43fc76d3d3499ae4393085ca99148ca8c818d3ae27865149fdc2294bfe"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/ta.tsv.gz": {
+        "size": 104091,
+        "sha256": "c2ca3d4f461ec9c460f76ccf744513227a53302bbd52a95ac65e61efa5259e6f"
+      },
+      "indic_tiny_tts/textnorm/_translit/lexicon/te.tsv.gz": {
+        "size": 44176,
+        "sha256": "d43ce588b3f124e538c23f40ec8e59102c4f895e3ff8e89d484d8e1312f1b003"
+      },
+      "indic_tiny_tts/textnorm/_translit/rules.py": {
+        "size": 10201,
+        "sha256": "7c84b802084b33e513201a6253336dfbd800b8c505534ac6a13fc3901736a66e"
+      },
+      "indic_tiny_tts/textnorm/core.py": {
+        "size": 26439,
+        "sha256": "586c56c58293f2ceb0c51647fda71146da0a8781d19b7276273ced676a3a330e"
+      },
+      "indic_tiny_tts/textnorm/en.py": {
+        "size": 39549,
+        "sha256": "d0cd67c26d006957f90a9808be0910d8f8f9eba902af237abdb85921b37a7378"
+      },
+      "indic_tiny_tts/textnorm/g2p_hi.py": {
+        "size": 20077,
+        "sha256": "f2ec8a71cf53a9671a7e0a2e45734e4ea9e9d885a0d79b59351b2678b594c50d"
+      },
+      "indic_tiny_tts/textnorm/inference.py": {
+        "size": 142447,
+        "sha256": "32d742b8836a12c0db3b3fac1c250aa85caa676c72292dfddc0e950f3a52cf21"
+      },
+      "indic_tiny_tts/textnorm/latin.py": {
+        "size": 73223,
+        "sha256": "83e29bdee4330e0ee96bc341e36d321ea66836ca4b4be6b53b48d8629923247f"
+      },
+      "indic_tiny_tts/textnorm/latin_v1.py": {
+        "size": 26106,
+        "sha256": "7459d43c85826ab2a1510ad3238d06b22311ca93b8ae7146f686210f2c3e7d9d"
+      },
+      "indic_tiny_tts/textnorm/numbers.py": {
+        "size": 37463,
+        "sha256": "5124942c90802b2d946e34202e8b59477db40e09210f0353f992b1899377d2f5"
+      },
+      "indic_tiny_tts/textnorm/romanised.py": {
+        "size": 64825,
+        "sha256": "0d40d0991c220696d56efb1d646ac8fb976e7918eda564d4f5ba78ccb66b0306"
+      },
+      "indic_tiny_tts/textnorm/script.py": {
+        "size": 12417,
+        "sha256": "6e961229ec0c3a6f37915e4a0696d69c0dc2252d6116ef1830976d2c28e483af"
+      },
+      "indic_tiny_tts/vendor/__init__.py": {
+        "size": 67,
+        "sha256": "a55bff321157ca28f7691246c3ec047627b730e7d8479b7923744643c5fb948f"
+      },
+      "indic_tiny_tts/vendor/matcha/LICENSE": {
+        "size": 1069,
+        "sha256": "874d84104bdc7b301f369b2f2e66b31f07826a67495af909655f3699c857620d"
+      },
+      "indic_tiny_tts/vendor/matcha/UPSTREAM.txt": {
+        "size": 3658,
+        "sha256": "062f2d81aba2f984a3b832f0fe3c6f22a7566361a686a80776599a15fb40378a"
+      },
+      "indic_tiny_tts/vendor/matcha/__init__.py": {
+        "size": 75,
+        "sha256": "de55e528180b38f78fdafe8d4c53be1564fa85b5145ed4cb28911fc06909ccdf"
+      },
+      "indic_tiny_tts/vendor/matcha/decoder.py": {
+        "size": 13301,
+        "sha256": "0790389eff4feeaf472630429ab391310325ae657ff0b344ac257a6a6ef65e4a"
+      },
+      "indic_tiny_tts/vendor/matcha/flow_matching.py": {
+        "size": 5473,
+        "sha256": "cb780cf9550454ac6af7ee6e93dd499db8dcaaebf237047c4d9972be894deff2"
+      },
+      "indic_tiny_tts/vendor/matcha/model_utils.py": {
+        "size": 1581,
+        "sha256": "dd9f2bb96c5703da0cd8f7c7fd9d4eb8474b4b68ac26845695f8ceb49f542298"
+      },
+      "indic_tiny_tts/vendor/matcha/text_encoder.py": {
+        "size": 16036,
+        "sha256": "8e833ea1e8c5f0d2e1dba3201433ea56aa00cf2ebefce726eec1d36612197043"
+      },
+      "indic_tiny_tts/vendor/matcha/transformer.py": {
+        "size": 17091,
+        "sha256": "2538e955263d6eb21262a2c8007049919c6742f5a1d4d49dbc537e178fb531be"
+      },
+      "indic_tiny_tts/vendor/vocos/LICENSE": {
+        "size": 1069,
+        "sha256": "8f36ba0c214d4f487ffd7ee0b8528da9b67b459bef2d115de9cd001316589f46"
+      },
+      "indic_tiny_tts/vendor/vocos/UPSTREAM.txt": {
+        "size": 1254,
+        "sha256": "11877993d738755b28ba5bb1552acd98ea23c063e9c7bc6002ea5ff5fbfa3b9f"
+      },
+      "indic_tiny_tts/vendor/vocos/__init__.py": {
+        "size": 66,
+        "sha256": "e4735687c1c0fa3adc05a088e10f4cd1d596ab772baaccaec4e0a736193df32d"
+      },
+      "indic_tiny_tts/vendor/vocos/heads.py": {
+        "size": 2733,
+        "sha256": "58d3308de5ef2c6712b6bc971c174d425d66659f64e150b4e3d3275ca150753c"
+      },
+      "indic_tiny_tts/vendor/vocos/models.py": {
+        "size": 4673,
+        "sha256": "f139529798ad45be4585f84661093c1354d50daa9c14da90d6ea550dfc54c639"
+      },
+      "indic_tiny_tts/vendor/vocos/modules.py": {
+        "size": 7919,
+        "sha256": "b313437ad647ebdf6600a3f09db7de6b0adb3b26398d81d4016cf5a7305f54f8"
+      },
+      "indic_tiny_tts/vendor/vocos/spectral_ops.py": {
+        "size": 3223,
+        "sha256": "a0e970bacc8a60ef30797f1b5855301ba85c39fea6376ec4b8d2d405621d533d"
+      },
+      "onnx/flow_decoder.onnx": {
+        "size": 19169253,
+        "sha256": "0d9d29de65f443c07e3f415537651145ed827c440a81bed8ce6c207570fb522c"
+      },
+      "onnx/onnx_manifest.json": {
+        "size": 3118,
+        "sha256": "d8ad0e2a47dfc18722878de9104045cc23c0fdbc872fde9e38df0de18f6c9044"
+      },
+      "onnx/text_encoder.onnx": {
+        "size": 17696862,
+        "sha256": "e730135421376088175852c081a6288ee70520fa7a162917cca7a5cd5573c668"
+      },
+      "onnx/vocoder.onnx": {
+        "size": 54150036,
+        "sha256": "44d36238a761750447038895ab194e2378f6f4ba2c2d089a4766fa52810ef353"
+      }
+    }
+  },
+  "stt-kn": {
+    "repo": "adalat-ai/koyal-kn-120m-1.0-onnx",
+    "revision": "6ec535ac40b50f7046f17fa1f5eea32360acdefd",
+    "files": {
+      "README.md": {
+        "size": 4057,
+        "sha256": "14b59d1f0292300162cf904aed9e42eb427b82a8ed66df63e7d336f8116ea7fa"
+      },
+      "config.json": {
+        "size": 265,
+        "sha256": "81f3716a75219511ecec12e9df30080c50e7fc17cf4f48eb985bd0e98d6a3336"
+      },
+      "decoder_joint-model.int8.onnx": {
+        "size": 15525158,
+        "sha256": "583127df4a55d02e119c3b897e5a2e667eeb5e773d435d560259c84cb7b07b16"
+      },
+      "encoder-model.int8.onnx": {
+        "size": 185341627,
+        "sha256": "2e42e3a35d9888a8a129d0df78a95ea05ee126846f599f3aa8daa9a1094ea68b"
+      },
+      "vocab.txt": {
+        "size": 6107,
+        "sha256": "83e5289dfd84f12881c8f8093b3d62a7c34d28b1bdd0b57fe8b18aeebd7daa6a"
+      }
+    }
+  },
+  "whisper-small": {
+    "repo": "Systran/faster-whisper-small",
+    "revision": "536b0662742c02347bc0e980a01041f333bce120",
+    "files": {
+      ".gitattributes": {
+        "size": 1477,
+        "sha256": "db7c0371f46f0840b8f25794c1e3321c9b5820a8cb6ba9694a46fc64b8fae5a6"
+      },
+      "README.md": {
+        "size": 1998,
+        "sha256": "329373481008c7c38654aff8ecdcf0163c211557cc7ba8e2ef6f2f84b4f75ec8"
+      },
+      "config.json": {
+        "size": 2370,
+        "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"
+      },
+      "model.bin": {
+        "size": 483546902,
+        "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"
+      },
+      "tokenizer.json": {
+        "size": 2203239,
+        "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+      },
+      "vocabulary.txt": {
+        "size": 459861,
+        "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+      }
+    }
+  },
+  "llm": {
+    "repo": "unsloth/gemma-4-E2B-it-qat-GGUF",
+    "revision": "66a399f68ddd113b06dff02fca9523e55465d11d",
+    "files": {
+      "README.md": {
+        "size": 30915,
+        "sha256": "f4ed9e307d8f4f8b265691267df85cf4863b61d985dd8e2b59b94751b933ad47"
+      },
+      "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf": {
+        "size": 2620370976,
+        "sha256": "e531007218dfab990486a5de7676a6932d6ea8dea233d1f698d7c21cf8a16889"
+      }
+    }
+  },
+  "embed": {
+    "repo": "gpustack/bge-m3-GGUF",
+    "revision": "2d48f1737679ad900d5c26c5aad5410e9c70fdca",
+    "files": {
+      "bge-m3-Q8_0.gguf": {
+        "size": 634553760,
+        "sha256": "950f4a8e5e19477a6d3c26d2f162233c20002c601f75e4b002e3239997821167"
+      }
+    }
+  }
+}

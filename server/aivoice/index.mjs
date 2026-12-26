@@ -14,7 +14,7 @@ import { adapters, catalogue, splitSettings } from "./telephony.mjs";
 import { aiAdapters, aiCatalogue } from "./ai.mjs";
 import * as engine from "./engine.mjs";
 import * as kb from "./knowledge.mjs";
-import { addToCampaign, aiFor, aiProvider, candidates, cancelWaiting, complete, connection, context, enqueue, enrolNewLeads, leadPhone, personBlock, readyProvider, runQueue, saveRecording, speechFor, spending, suppress, windowFor, workspaceBlocks } from "./calls.mjs";
+import { addToCampaign, aiFor, aiProvider, candidates, cancelWaiting, complete, connection, context, enqueue, factsOf, enrolNewLeads, leadPhone, personBlock, readyProvider, runQueue, saveRecording, speechFor, spending, suppress, windowFor, workspaceBlocks } from "./calls.mjs";
 import { route } from "./hooks.mjs";
 import { DEFAULT_ZONE, LEGAL_HOURS, nextOpen, period, startOfLocalDay, validZone } from "./time.mjs";
 import { digest, token, uid } from "./store.mjs";
@@ -104,7 +104,7 @@ const actions = {
   playground: "agentsTest", session_start: "agentsTest", session_get: "agentsTest", session_save: "agentsTest", session_delete: "agentsTest",
   knowledge: "knowledge", knowledge_get: "knowledge", knowledge_save: "knowledge", knowledge_website: "knowledge", knowledge_file: "knowledge", knowledge_delete: "knowledge", knowledge_search: "knowledge", knowledge_restore: "knowledge", knowledge_reindex: "knowledge",
   campaigns: "view", campaign_get: "view", campaign_save: "campaigns", campaign_leads: "campaigns", campaign_add: "campaigns", campaign_demo: "campaigns", campaign_action: "campaigns", campaign_run: "campaigns", campaign_check: "campaigns",
-  calls: "view", call_get: "view", live: "view", call_place: "callsPlace", queue_cancel: "callsPlace", queue_resume: "campaigns", queue_resolve: "campaigns", call_hangup: "callsPlace", handoff: "view", summary_review: "transcripts", transcripts: "transcripts", transcript_translate: "transcripts", intelligence: "transcripts",
+  calls: "view", call_get: "view", live: "view", call_place: "callsPlace", queue_cancel: "callsPlace", queue_resume: "campaigns", queue_resolve: "campaigns", call_hangup: "callsPlace", handoff: "view", summary_review: "transcripts", fact_review: "view", transcripts: "transcripts", transcript_translate: "transcripts", intelligence: "transcripts",
   recordings: "recordings", recording_audio: "recordings", recording_download: "recordingsManage", recording_upload: "recordingsManage", recording_delete: "recordingsManage", recording_transcribe: "recordingsManage",
   consents: "consent", consent_grant: "consent", consent_withdraw: "consent", suppression: "consent", suppression_add: "consent", suppression_remove: "consent",
   appointments: "view", appointment_decide: "view",
@@ -500,7 +500,7 @@ const handlers = {
     const a = await mine(c, "voice_agents", c.x.id, "Agent"), agent = await c.ctx.agent(a.id, c.ws, a.latest_version);
     let method = "words";
     const { ready } = await aiFor(c.ctx, c.w, a);
-    const find = finder(agent, await c.ctx.passages(a.id), (q) => embedQuery(c.ctx, c.w, a.id, q), chooser(ready.llm), (m) => (method = m));
+    const find = finder(agent, await c.ctx.passages(a.id), (q, limit, min) => embedQuery(c.ctx, c.w, a.id, q, limit, min), chooser(ready.llm), (m) => (method = m));
     const found = await find(text(500, 1).parse(c.x.query));
     return { method, results: found.map((r) => ({ title: r.title, body: r.body, score: r.score === undefined ? null : Math.round(r.score * 100) })) };
   },
@@ -676,6 +676,7 @@ const handlers = {
       out.transcript = t && { source: t.source, language: t.language, turns: t.turns.map((v) => ({ who: v.who, text: v.text, source: v.source?.title })) };
       out.summary = m && { ...m.summary, generatedBy: m.generated_by, reviewedBy: m.reviewed_by, reviewedAt: m.reviewed_at };
       out.translation = t?.translation || null;
+      out.facts = await factsOf(s, c.ws, row.id);
       out.actions = await s.all("SELECT name,ok,at FROM voice_tool_calls WHERE conversation=? AND workspace_id=? ORDER BY at,id LIMIT 100", row.id, c.ws);
       if (gate.voice("billing")) out.usage = await usageOf(s, row.id);
       const { result, ...metrics } = row.metrics || {};
@@ -831,6 +832,26 @@ const handlers = {
     changed(await c.s.run("UPDATE voice_calls SET handoff_status=?,handoff_to=?,updated_at=? WHERE id=? AND handoff_status=?", to, me, c.now, row.id, row.handoff_status));
     await c.audit(to === "accepted" ? "Accepted handoff" : "Closed handoff", lead?.id || row.id);
     return { ok: true };
+  },
+  /** A person confirms or rejects one detail. Confirming fills the lead's field only while it is empty. */
+  async fact_review(c) {
+    const { s, now } = c, f = await s.one("SELECT * FROM voice_facts WHERE id=? AND workspace_id=?", id.parse(c.x.id), c.ws), right = z.boolean().parse(c.x.right);
+    check(f, "Detail not found.");
+    const session = await s.one("SELECT created_by FROM voice_sessions WHERE id=? AND workspace_id=?", f.conversation, c.ws);
+    if (session) check(session.created_by === c.email || c.gate.voice("transcripts"), "Detail not found.");
+    else {
+      check(c.gate.voice("transcripts"), "Detail not found.");
+      await callFor(c, f.conversation);
+    }
+    changed(await s.run("UPDATE voice_facts SET status=CASE WHEN ? THEN 'verified' WHEN suggested THEN 'inferred' ELSE status END,rejected=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=?", right, !right, c.email, now, now, f.id));
+    let filled = false;
+    const lead = right && f.lead_id && ["service", "city", "company", "email"].includes(f.field) && c.gate.can("leads", "edit") ? await c.crm.find(f.lead_id) : null;
+    if (lead?.kind === "lead" && c.gate.visible(lead) && (!session || lead.demo === true) && (!String(lead[f.field] || "").trim() || (f.field === "service" && lead.service === "General enquiry"))) {
+      changed(await c.crm.update({ ...lead, [f.field]: f.value, updated: now }, now));
+      filled = true;
+    }
+    await c.audit(right ? "Confirmed AI detail" : "Rejected AI detail", f.lead_id || f.conversation, { field: f.field, filled });
+    return { ok: true, filled };
   },
   async summary_review(c) {
     const { row } = await callFor(c, c.x.id);

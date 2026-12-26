@@ -1,24 +1,19 @@
-"""Downloads the optional local speech models at fixed versions and checks them.
+"""Downloads the local models at fixed versions and checks them against models.json.
 
-    python fetch_models.py models tts-kn stt-kn whisper-small llm
+    python fetch_models.py models tts-kn stt-kn whisper-small llm embed
 
 Interrupted downloads continue when it is run again. See THIRD-PARTY.md for sizes and licences.
+To check files that are already here, without the internet: node tools/voice-service.mjs check
 """
 
-import fnmatch
 import hashlib
 import json
 import os
 import subprocess
 import sys
-import urllib.request
 
-MODELS = {
-    "tts-kn": ("sulabhkatiyar/indic-tiny-tts-kannada", "94eeabb26d06168ea4c9a0e5fe0b0cefa7a65bfa", ["LICENSE.md", "MANIFEST.json", "README.md", "config.json", "indic_tiny_tts/*", "onnx/*"]),
-    "stt-kn": ("adalat-ai/koyal-kn-120m-1.0-onnx", "6ec535ac40b50f7046f17fa1f5eea32360acdefd", ["README.md", "config.json", "vocab.txt", "*.int8.onnx"]),
-    "whisper-small": ("Systran/faster-whisper-small", "536b0662742c02347bc0e980a01041f333bce120", ["*"]),
-    "llm": ("unsloth/gemma-4-E2B-it-qat-GGUF", "66a399f68ddd113b06dff02fca9523e55465d11d", ["README.md", "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf"]),
-}
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "models.json"), encoding="utf-8") as f:
+    MODELS = json.load(f)
 
 
 def checksum(path: str) -> str:
@@ -30,23 +25,15 @@ def checksum(path: str) -> str:
 
 
 def fetch(root: str, name: str) -> None:
-    repo, revision, wanted = MODELS[name]
-    with urllib.request.urlopen(f"https://huggingface.co/api/models/{repo}/revision/{revision}?blobs=true", timeout=30) as r:
-        listing = json.load(r)
-    if listing["sha"] != revision:
-        raise SystemExit(f"{name}: the published version is not the one this was tested with.")
-    for item in listing["siblings"]:
-        file, size = item["rfilename"], item["size"]
-        if ".." in file or not any(fnmatch.fnmatch(file, w) for w in wanted):
-            continue
+    model = MODELS[name]
+    for file, wanted in model["files"].items():
         out = os.path.join(root, name, *file.split("/"))
         os.makedirs(os.path.dirname(out), exist_ok=True)
         for _ in range(50):
-            if os.path.exists(out) and os.path.getsize(out) == size:
+            if os.path.exists(out) and os.path.getsize(out) == wanted["size"]:
                 break
-            subprocess.run(["curl", "-sSL", "-C", "-", "--retry", "5", "-o", out, f"https://huggingface.co/{repo}/resolve/{revision}/{file}"], check=False)
-        expected = (item.get("lfs") or {}).get("sha256")
-        if os.path.getsize(out) != size or (expected and checksum(out) != expected):
+            subprocess.run(["curl", "-sSL", "-C", "-", "--retry", "5", "-o", out, f"https://huggingface.co/{model['repo']}/resolve/{model['revision']}/{file}"], check=False)
+        if not os.path.exists(out) or os.path.getsize(out) != wanted["size"] or checksum(out) != wanted["sha256"]:
             raise SystemExit(f"{name}: {file} did not arrive correctly. Delete it and run this again.")
         print("ok", name, file, flush=True)
 

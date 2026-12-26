@@ -21,3 +21,4 @@ voice-engine/models/
 voice-engine/.venv/
 __pycache__/
 .pytest_cache/
+voice-engine/runtime/

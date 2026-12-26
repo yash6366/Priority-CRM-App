@@ -7,6 +7,7 @@ import { audioInfo } from "../agent.mjs";
 import { runAutomations } from "../automations.mjs";
 import { adapters, downloadRecording } from "./telephony.mjs";
 import { aiAdapters } from "./ai.mjs";
+import { FIELDS, examine, provable } from "./evidence.mjs";
 import * as engine from "./engine.mjs";
 import { DEFAULT_ZONE, LEGAL_HOURS, intersect, nextAllowed, nextOpen, period, startOfLocalDay } from "./time.mjs";
 import { digest, records, store, token, uid } from "./store.mjs";
@@ -512,6 +513,25 @@ export async function connection(ctx, call) {
   return { row, adapter: adapters[row.type], config: row.config, secret: await ctx.secrets(row) };
 }
 
+/**
+ * Stores each detail with its evidence, for people to check. Every value is examined again against the saved
+ * conversation; what cannot be traced is stored only as an AI suggestion. A person's decision is never replaced.
+ */
+export async function saveFacts(ctx, { w, conversation, lead, kept, now }) {
+  const turns = kept.turns || [], facts = {}, refused = { ...kept.refused };
+  const model = Object.fromEntries(Object.entries(kept.facts || {}).map(([k, f]) => [k, f.value]));
+  for (const [k, f] of Object.entries(examine(model, turns).facts)) facts[k] = { ...f, previous: kept.facts[k].previous || [] };
+  for (const [k, v] of Object.entries(model)) if (!facts[k]) refused[k] = { value: v, reason: "It could not be traced to the conversation." };
+  const said = provable(kept.fields, turns);
+  for (const [k, f] of Object.entries(said.kept)) facts[k] ||= { ...f, previous: [] };
+  for (const [k, f] of Object.entries(said.refused)) if (!facts[k]) refused[k] ||= f;
+  const put = (field, f, suggested) => ctx.s.run("INSERT INTO voice_facts(id,workspace_id,conversation,lead_id,field,value,status,suggested,turn,excerpt,source,reason,previous,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (conversation,field,suggested) DO UPDATE SET value=excluded.value,status=excluded.status,turn=excluded.turn,excerpt=excluded.excerpt,source=excluded.source,reason=excluded.reason,previous=excluded.previous,updated_at=excluded.updated_at WHERE voice_facts.reviewed_at IS NULL",
+    uid("vf"), w.id, conversation, lead || null, field, String(f.value).slice(0, 400), suggested ? "inferred" : f.status, suggested, suggested ? null : f.turn, suggested ? "" : f.excerpt, suggested ? "AI model" : f.source, f.reason || "", JSON.stringify(f.previous || []), now, now);
+  for (const [k, f] of Object.entries(facts)) await put(k, f, false);
+  for (const [k, f] of Object.entries(refused)) if (FIELDS.includes(k) && f.value && facts[k]?.value !== f.value) await put(k, f, true);
+}
+export const factsOf = async (s, ws, conversation) => (await s.all("SELECT id,field,value,status,suggested,turn,excerpt,source,reason,previous,reviewed_by,reviewed_at,rejected FROM voice_facts WHERE conversation=? AND workspace_id=? ORDER BY suggested,turn,field", conversation, ws)).map((f) => ({ id: f.id, field: f.field, value: f.value, status: f.status, suggested: f.suggested, turn: f.turn, excerpt: f.excerpt, source: f.source, reason: f.reason, previous: f.previous, reviewedBy: f.reviewed_by, reviewedAt: f.reviewed_at, rejected: f.rejected }));
+
 /** Adds the outcome to the CRM. A simulation touches only demo leads; for real leads it stores a proposal. */
 async function applyToCrm(ctx, { call, w, kept }, now) {
   const { s, crm } = ctx;
@@ -524,7 +544,11 @@ async function applyToCrm(ctx, { call, w, kept }, now) {
   const stages = studio.pipelines[0].stages, early = stages.slice(0, 2).map((x) => x.name);
   const wanted = ["qualified", "appointment"].includes(call.outcome) ? cfg.qualifiedStage : ["callback", "handoff", "enquiry"].includes(call.outcome) ? cfg.contactedStage : null;
   const change = {};
-  for (const [k, v] of Object.entries(kept.fields || {})) if (!String(lead[k] || "").trim() || (k === "service" && lead[k] === "General enquiry")) change[k] = v;
+  // The last gate: whatever produced these values, each one must still be found in what the customer said.
+  const proof = provable(kept.fields, kept.turns || []);
+  for (const [k, v] of Object.entries(proof.refused)) console.error("An AI detail without evidence was not saved", { call: call.id, field: k, reason: v.reason });
+  await saveFacts(ctx, { w, conversation: call.id, lead: lead.id, kept, now });
+  for (const [k, { value: v, reason }] of Object.entries(proof.kept)) if (!reason && (!String(lead[k] || "").trim() || (k === "service" && lead[k] === "General enquiry"))) change[k] = v;
   const target = stages.find((x) => x.name === wanted);
   // Only early-stage leads move, and mandatory stage fields still apply.
   if (target && early.includes(lead.stage) && target.name !== lead.stage && stages.indexOf(target) > stages.findIndex((x) => x.name === lead.stage) && target.requiredFields.every((f) => String(lead.custom?.[f] ?? lead[f] ?? "").trim())) change.stage = target.name;
@@ -654,6 +678,8 @@ export async function retention(env, now = Date.now()) {
     removed += await ctx.s.run("DELETE FROM voice_recordings WHERE id=?", r.id);
     await ctx.s.audit(r.workspace_id, "system", "Deleted expired recording", r.call_id, {}, now);
   }
+  // The quotes behind each detail expire with the transcript they came from.
+  await ctx.s.run("DELETE FROM voice_facts WHERE conversation IN (SELECT call_id FROM voice_transcripts WHERE expires_at<?)", now);
   await ctx.s.run("DELETE FROM voice_summaries WHERE call_id IN (SELECT call_id FROM voice_transcripts WHERE expires_at<?)", now);
   removed += await ctx.s.run("DELETE FROM voice_transcripts WHERE expires_at<?", now);
   removed += await tidySessions(ctx, now);

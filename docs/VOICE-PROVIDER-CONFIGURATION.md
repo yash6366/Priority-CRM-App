@@ -13,6 +13,7 @@
 | Own model server (llama.cpp, vLLM), Ollama | Language model | Depends on the model | No | llama.cpp only |
 | Kannada voice in the voice engine | Speech | Yes, male | No | Yes |
 | Own speech server (WAV) | Speech | Depends | No | **No** |
+| Own embedding server (llama.cpp with bge-m3) | Knowledge search | Kannada, Hindi and English measured | No | Yes, on this computer |
 | Ollama or OpenAI-compatible embeddings | Knowledge search | Depends | Second only | **No** |
 
 ## Connect one

@@ -5,7 +5,9 @@ import { aiProvider } from "./calls.mjs";
 import { recordOne } from "./usage.mjs";
 import { uid } from "./store.mjs";
 
-const BATCH = 32, MIN_SCORE = 0.45;
+const BATCH = 32;
+/** Below MIN_SCORE a passage is about something else; from CLOSE it is almost certainly the answer. Measured with bge-m3; see docs/AI-ACCURACY-REPORT.md. */
+export const MIN_SCORE = 0.55, CLOSE = 0.6;
 const modelOf = (p) => p.row.type + ":" + p.config.model;
 export const embedder = (ctx, w) => aiProvider(ctx, "embedding", w.settings.providers.embedding, w);
 
@@ -31,12 +33,12 @@ export async function index(ctx, w, document) {
   }
   return rows.length;
 }
-/** Passages closest in meaning, or null when meaning-based search is not possible. */
-export async function embedQuery(ctx, w, agentId, query, limit = 3) {
+/** Passages closest in meaning, or null when meaning-based search is not possible. `min` 0 returns the nearest even if weak. */
+export async function embedQuery(ctx, w, agentId, query, limit = 3, min = MIN_SCORE) {
   const p = await embedder(ctx, w);
   if (!p) return null;
   const rows = await ctx.s.all("SELECT c.document_id,c.body,c.embedding,d.title FROM voice_agent_knowledge k JOIN voice_knowledge_documents d ON d.id=k.document_id AND d.workspace_id=k.workspace_id JOIN voice_knowledge_chunks c ON c.document_id=d.id WHERE k.agent_id=? AND k.workspace_id=? AND c.embedding_model=? LIMIT 3000", agentId, w.id, modelOf(p));
   if (!rows.length) return null;
   const [q] = await embed(ctx, w, p, [query]);
-  return rows.map((r) => ({ id: r.document_id, title: r.title, body: r.body, score: r.embedding.length === q.length ? r.embedding.reduce((t, x, i) => t + x * q[i], 0) : 0 })).filter((r) => r.score >= MIN_SCORE).sort((a, b) => b.score - a.score).slice(0, limit);
+  return rows.map((r) => ({ id: r.document_id, title: r.title, body: r.body, score: r.embedding.length === q.length ? r.embedding.reduce((t, x, i) => t + x * q[i], 0) : 0 })).filter((r) => r.score >= min).sort((a, b) => b.score - a.score).slice(0, limit);
 }

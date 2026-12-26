@@ -10,6 +10,7 @@ import { session } from "./calls.mjs";
 import { forEngine } from "./ai.mjs";
 import { chooser, finder, offered, runTool } from "./tools.mjs";
 import { embedQuery } from "./vectors.mjs";
+import { examine, refresh, remember } from "./evidence.mjs";
 import * as engine from "./engine.mjs";
 
 export function prompt(agent, talk) {
@@ -40,6 +41,7 @@ export function prompt(agent, talk) {
 
 // Wording a 2-billion-parameter model follows reliably; each sentence was measured against leaving it out.
 const ANSWER_FIRST = "If the customer asked a question, say this answer in one short sentence of their language before anything else.";
+const RECALL = "The customer asks what they told you before. Answer in one short sentence of their language with this: ";
 const NO_PASSAGE = "No passage from the business answers this. If the customer asks about something they told you, answer from this list. If they ask about the business, say in one short sentence that the team will confirm it.";
 const need = z.string().trim().max(120).catch("");
 // Small models write "Unknown" where they were told to leave a gap, and mistake a callback time for a start date.
@@ -81,7 +83,10 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
   const talk = await session(ctx, agent, lead || {}, language);
   if (!lead) talk.memory = [];
   let extra = 0; // Characters read by the model outside the engine, for the usage record.
-  const choose = chooser(ready.llm, (n) => (extra += n)), passages = await ctx.passages(agent.id), find = finder(agent, passages, (q) => embedQuery(ctx, w, agent.id, q), choose);
+  const choose = chooser(ready.llm, (n) => (extra += n)), passages = await ctx.passages(agent.id), find = finder(agent, passages, (q, limit, min) => embedQuery(ctx, w, agent.id, q, limit, min), choose);
+  // During the greeting the workspace's own model wakes up and reads this agent's instructions, which it then
+  // remembers. Otherwise the customer's first sentence waits for that.
+  if (choose) ready.llm.adapter.chat(ready.llm, [{ role: "system", content: prompt(agent, talk) }, { role: "user", content: "." }], { text: true, max: 1 }).catch(() => {});
   const facts = [], began = Date.now(), latency = [];
   const stats = { interruptions: 0, errors: 0, usage: {} };
   const greeting = engine.open(talk, began, { recorded: !!call?.recording_consent_id });
@@ -104,35 +109,53 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
   const send = (m) => socket.readyState === 1 && socket.send(JSON.stringify(m));
   const saving = agent.config.tools.includes("save_requirements");
   /** Saves stated needs through the same checked action the model should have used. */
-  let heardAtSave = -1;
   const saveNeeds = async () => {
     const heard = talk.turns.filter((t) => t.who === "customer").length;
-    // What the model saved itself stands. An earlier automatic save is brought up to date.
-    if (!saving || (talk.requirements && (heardAtSave < 0 || heardAtSave === heard))) return !!talk.requirements;
+    // Nothing new was said since the last save. Otherwise a correction made afterwards is still picked up.
+    if (!saving || (talk.saved && talk.saved.heard === heard)) return !!talk.saved;
+    refresh(talk);
+    const values = Object.fromEntries(Object.entries(talk.facts).map(([k, f]) => [k, f.value]));
     try {
       const found = await extractNeeds(talk, ready.llm);
-      if (!found) return false;
       // The service gives no token count here. Counting characters errs on the high side.
-      extra += found.characters;
-      if (!Object.keys(found.values).length || !(await runTool(tools(), "save_customer_requirements", found.values)).ok) return false;
-      heardAtSave = heard;
-      return true;
+      extra += found?.characters || 0;
+      const checked = examine(found?.values || {}, talk.turns);
+      talk.refused = { ...talk.refused, ...checked.refused };
+      for (const [k, f] of Object.entries(checked.facts)) if (k !== "budget" || !values.budget) values[k] = f.value;
     } catch (e) {
       console.error("Needs could not be extracted", { conversation, message: e.message });
-      return false;
     }
+    const fresh = Object.keys(values).filter((k) => talk.saved?.values[k] !== values[k]);
+    if (!fresh.length) return !!talk.saved;
+    return (await runTool(tools(), "save_customer_requirements", values)).ok;
+  };
+  // After each reply the workspace's own model reads new sentences for details, so that they are remembered for the
+  // rest of the conversation. Only evidence-checked details are kept, and nothing is written to the CRM here.
+  let readAt = 0, reading = null, later;
+  const readFacts = () => {
+    const heard = talk.turns.filter((t) => t.who === "customer"), last = heard.at(-1)?.text || "";
+    if (!saving || reading || finished || !ready.llm || ready.llm.adapter.paid || heard.length < 2 || heard.length === readAt || last.trim().length < 12) return;
+    readAt = heard.length;
+    reading = extractNeeds(talk, ready.llm).then((found) => {
+      if (!found) return;
+      extra += found.characters;
+      remember(talk, examine(found.values, talk.turns).facts);
+      refresh(talk);
+    }).catch(() => {}).finally(() => (reading = null));
   };
   const finish = async (why) => {
     if (finished) return;
     finished = true;
     clearTimeout(guard);
+    clearTimeout(later);
+    if (reading) await reading;
     if (socket.readyState < 2) socket.close();
     const ended = Date.now();
     if (talk.outcome !== "opted_out") {
       await saveNeeds();
       // A request that never got a clear time is still passed to the team.
       const left = talk.outcome === "not_interested" ? null : engine.unfinished(talk);
-      if (left && !(await runTool(tools(), left.act, left.args)).ok) console.error("An unfinished request could not be saved", { conversation });
+      if (left && !(await runTool({ ...tools(), own: true }, left.act, left.args)).ok) console.error("An unfinished request could not be saved", { conversation });
     }
     if (extra) stats.usage = { ...stats.usage, llmIn: (stats.usage.llmIn || 0) + extra };
     const total = latency.map((l) => l.totalMs).sort((a, b) => a - b);
@@ -147,7 +170,7 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
     async turn({ text }) {
       const verdict = engine.decide(talk, text, Date.now());
       if (verdict.act) {
-        const done = await runTool(tools(), verdict.act, verdict.args);
+        const done = await runTool({ ...tools(), own: true }, verdict.act, verdict.args);
         emit({ type: "tool", name: verdict.act, status: done.ok ? "done" : "refused", message: done.error || done.note || "" });
         // It was not saved, so the sentence that says so is not spoken.
         if (!done.ok && !verdict.end) return { reference: "" };
@@ -157,8 +180,13 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
         return { say: verdict.say, end: !!verdict.end, reason: talk.outcome };
       }
       const told = talk.turns.filter((t) => t.who === "customer").slice(0, -1).map((t) => t.text.slice(0, 300)).slice(-15);
+      refresh(talk);
+      // A sentence whose detail the customer has since corrected is not offered as what they said.
+      const old = new Set([...Object.values(talk.facts || {}).flatMap((f) => (f.previous || []).filter((p) => p.turn < f.turn).map((p) => p.turn)), ...(talk.changed || []).map((f) => f.turn)].map((n) => talk.turns[n - 1]?.text.slice(0, 300)));
+      const known = engine.knownFacts(talk.facts), asked = engine.recalled(text, talk.facts);
+      if (asked) return { reference: RECALL + asked };
       // Very short turns ("yes", "okay") hold nothing to look up.
-      const picked = await find(text, told.filter((x) => x.length > 12).map((body) => ({ title: "The customer said earlier", body, said: true })));
+      const picked = await find(text, [...known.map((body) => ({ title: "Known about the customer", body, said: true })), ...told.filter((x) => x.length > 12 && !old.has(x)).map((body) => ({ title: "The customer said earlier", body, said: true }))]);
       // What the customer said is never a source for what the business offers or charges.
       const found = picked.filter((f) => !f.said);
       if (engine.priceUnknown(text, found)) {
@@ -172,7 +200,7 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
       const reference = picked.map((f) => f.title + ": " + f.body).join("\n\n").slice(0, 4000);
       if (!choose) return { reference };
       if (reference) return { reference: reference + "\n\n" + ANSWER_FIRST };
-      return { reference: (told.length ? "What the customer told you earlier:\n" + told.map((x) => "- " + x).join("\n") + "\n\n" : "") + NO_PASSAGE };
+      return { reference: (told.length ? "What the customer told you earlier:\n" + [...known, ...told.filter((x) => !old.has(x))].map((x) => "- " + x).join("\n") + "\n\n" : "") + NO_PASSAGE };
     },
     /** Nothing is spoken that states a figure or promise the CRM cannot trace. */
     async check({ text }) {
@@ -207,6 +235,8 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
       return result;
     },
     async idle() {
+      // They asked for a moment: check gently and do not hang up yet.
+      if (talk.waiting) return talk.waiting--, { say: engine.line(talk, "more") };
       return ++talk.misses >= 2 ? { say: engine.line(talk, "closing"), end: true } : { say: engine.line(talk, "more") };
     },
   };
@@ -242,6 +272,10 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
       if (m.who === "customer") talk.misses = 0;
     }
     if (m.type === "latency" && m.from !== "client_connected") latency.push({ totalMs: m.totalMs, parts: m.parts });
+    if (m.type === "transcript" && m.final && m.who === "agent") {
+      clearTimeout(later);
+      later = setTimeout(readFacts, 400);
+    }
     if (m.type === "state" && m.state === "interrupted") {
       stats.interruptions++;
       const last = talk.turns.at(-1);

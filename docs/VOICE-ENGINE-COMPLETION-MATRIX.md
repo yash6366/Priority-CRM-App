@@ -1,5 +1,7 @@
 # Voice engine completion matrix
 
+> **Later the same day:** the invented details, missing meaning search and temporary model folder described here were addressed. See [AI-ACCURACY-REPORT.md](AI-ACCURACY-REPORT.md) for the current state and score.
+
 26 December 2026, commit `d9d699c`. **Total: 67.5 of 100.**
 
 No points are given for screens, documents, settings or imitation providers. Points within an area are the auditor's judgement of how much each requirement matters; the evidence is listed so that it can be challenged.

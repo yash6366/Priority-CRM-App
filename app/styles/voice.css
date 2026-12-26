@@ -38,6 +38,11 @@ button.vrow:hover b, .vplain:hover b { color: var(--green); }
 .vfacts > div { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr; gap: 10px; }
 .vfacts dt { color: var(--sub); }
 .vfacts dd { margin: 0; }
+.vfact { display: grid; gap: 5px; padding: 10px 0; border-top: 1px solid var(--line); }
+.vfact:first-of-type { border-top: 0; }
+.vfact b { display: block; overflow-wrap: anywhere; }
+.vfact blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+.vfact blockquote small { display: block; color: var(--sub); }
 .vturns { display: flex; flex-direction: column; gap: 9px; max-height: 420px; overflow: auto; padding: 4px; }
 .vturn { max-width: 82%; padding: 9px 12px; border-radius: 11px; background: var(--hover); align-self: flex-start; }
 .vturn.customer { align-self: flex-end; background: var(--pale); }

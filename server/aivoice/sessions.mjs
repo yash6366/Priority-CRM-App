@@ -10,7 +10,7 @@ import { z } from "zod";
 import { check } from "../meta.mjs";
 import { AI_KINDS, LANGUAGES, LANGUAGE_CODES, workspaceOf } from "../../app/voice-config.mjs";
 import { aiAdapters } from "./ai.mjs";
-import { KINDS, aiFor, context, leadPhone } from "./calls.mjs";
+import { KINDS, aiFor, context, factsOf, leadPhone, saveFacts } from "./calls.mjs";
 import { converse } from "./live.mjs";
 import { aiBlock, recordAi } from "./usage.mjs";
 import { accept } from "./websocket.mjs";
@@ -108,7 +108,7 @@ export const sessionHandlers = {
   },
   async session_get(c) {
     const r = await mine(c);
-    return { session: { ...view(r), turns: r.turns, summary: r.summary, metrics: r.metrics }, actions: (await c.s.all("SELECT name,arguments,result,ok,applied,at FROM voice_tool_calls WHERE conversation=? AND workspace_id=? ORDER BY at,id LIMIT 100", r.id, c.ws)), usage: await usageOf(c.s, r.id) };
+    return { facts: await factsOf(c.s, c.ws, r.id), session: { ...view(r), turns: r.turns, summary: r.summary, metrics: r.metrics }, actions: (await c.s.all("SELECT name,arguments,result,ok,applied,at FROM voice_tool_calls WHERE conversation=? AND workspace_id=? ORDER BY at,id LIMIT 100", r.id, c.ws)), usage: await usageOf(c.s, r.id) };
   },
   async session_save(c) {
     const r = await mine(c), note = z.string().trim().max(1000).default("").parse(c.x.note);
@@ -121,6 +121,7 @@ export const sessionHandlers = {
     const r = await mine(c);
     check(r.created_by === c.email || c.gate.voice("settings"), "Only the person who ran this test can delete it.");
     check(["ended", "failed"].includes(r.status), "End the conversation first.");
+    await c.s.run("DELETE FROM voice_facts WHERE conversation=?", r.id);
     await c.s.run("DELETE FROM voice_sessions WHERE id=?", r.id);
     await c.audit("Deleted playground conversation", r.id);
     return { ok: true };
@@ -192,6 +193,7 @@ export async function handleSession(env, actor, req, socket, head) {
     end = await talk.done;
     const good = !/^(engine unavailable|connection lost|The voice engine|The model|.*failed)/.test(end.reason);
     await s.run("UPDATE voice_sessions SET status=?,turns=?,summary=?,metrics=?,outcome=?,end_reason=?,seconds=?,ended_at=? WHERE id=?", good ? "ended" : "failed", JSON.stringify(end.result.turns), JSON.stringify(end.result.summary), JSON.stringify(end.metrics), end.result.outcome, end.reason.slice(0, 300), end.seconds, Date.now(), row.id);
+    await saveFacts(ctx, { w, conversation: row.id, lead: row.lead_id, kept: end.result, now: Date.now() });
     await recordAi(ctx, { w, agent, conversation: row.id, mode: "playground", ready, usage: end.metrics.usage, now: Date.now() });
     send(good ? { type: "ended", reason: end.reason, outcome: end.result.outcome } : { type: "state", state: "failed", message: end.reason });
   } catch (e) {
@@ -208,6 +210,7 @@ export async function handleSession(env, actor, req, socket, head) {
 /** Closes conversations left open by a restart and removes ones nobody kept. */
 export async function tidySessions(ctx, now) {
   await ctx.s.run("UPDATE voice_sessions SET status='failed',end_reason='The server restarted',ended_at=? WHERE status='active' AND started_at<?", now, now - 35 * 60000);
+  await ctx.s.run("DELETE FROM voice_facts WHERE conversation IN (SELECT id FROM voice_sessions WHERE expires_at<?)", now);
   await ctx.s.run("DELETE FROM voice_tool_calls WHERE conversation IN (SELECT id FROM voice_sessions WHERE expires_at<?)", now);
   return ctx.s.run("DELETE FROM voice_sessions WHERE expires_at<? OR (status='waiting' AND token_expires_at<?)", now, now - HOUR);
 }

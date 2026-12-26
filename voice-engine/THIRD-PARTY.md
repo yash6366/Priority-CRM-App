@@ -21,6 +21,7 @@ The `av` and `soundfile` packages contain compiled FFmpeg and libsndfile librari
 | `stt-kn` | adalat-ai/koyal-kn-120m-1.0-onnx | CC BY 4.0, credit required |
 | `whisper-small` | Systran/faster-whisper-small | MIT |
 | `llm` | unsloth/gemma-4-E2B-it-qat-GGUF | Apache-2.0 |
+| `embed` | gpustack/bge-m3-GGUF, from BAAI/bge-m3 | MIT |
 
 ### The two Kannada voices
 
@@ -31,4 +32,4 @@ The `av` and `soundfile` packages contain compiled FFmpeg and libsndfile librari
 
 Credit for both: indic-tiny-tts-kannada by sulabhkatiyar; AI4Bharat Rasa; SYSPIN corpus, Indian Institute of Science, Bangalore. The engine makes the female voice louder and faster than the original.
 
-llama.cpp (MIT) runs the language model and is installed separately.
+llama.cpp (MIT) runs the language model and the search model and is installed separately.

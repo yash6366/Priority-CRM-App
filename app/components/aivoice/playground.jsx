@@ -3,7 +3,7 @@ import { Mic, Square, Trash2 } from "lucide-react";
 import { useCRM } from "../ui";
 import { AI_KINDS, SESSION_STATES } from "../../voice-config.mjs";
 import { converse, microphonePermission, openMicrophone } from "../../microphone.mjs";
-import { Area, Loaded, Pick, Pill, Tick, Turns, length, money, plural, useDo, useLoad, useVoice, when } from "./kit";
+import { Area, Facts, Loaded, Pick, Pill, Tick, Turns, length, money, plural, useDo, useLoad, useVoice, when } from "./kit";
 
 const TONES = { listening: "good", speaking: "good", processing: "warm", connecting: "warm", interrupted: "warm", reconnecting: "warm", failed: "bad", ended: "off", off: "off" };
 const MIC = { granted: ["good", "Microphone allowed"], denied: ["bad", "Microphone blocked in this browser"], prompt: ["warm", "The browser will ask for the microphone"], unsupported: ["bad", "No microphone access here"] };
@@ -109,8 +109,9 @@ function Review({ id, close, reload }) {
         const v = d.session, s = v.summary || {}, m = v.metrics || {};
         return <div className="stack">
           <div className="inline"><Pill value={v.status === "failed" ? "failed" : v.outcome} /><Pill tone="sim">Test conversation</Pill><span className="muted">{length(v.seconds)}{v.reason ? " · " + v.reason : ""}</span></div>
-          <div className="vbox"><div className="between"><h4>Summary</h4><Pill tone="warm">AI-generated</Pill></div><p>{s.requirement || "No requirement was stated."}</p>{s.answers?.length > 0 && <dl className="vfacts">{s.answers.map((a) => <div key={a.question}><dt>{a.question}</dt><dd>{a.answer}</dd></div>)}</dl>}{s.unanswered?.length > 0 && <p><b>Questions to answer:</b> {s.unanswered.join("; ")}</p>}</div>
+          <div className="vbox"><div className="between"><h4>Summary</h4><Pill tone="warm">AI-generated</Pill></div><p>{s.requirement || "No requirement was stated."}</p>{s.answers?.length > 0 && <dl className="vfacts">{s.answers.map((a) => <div key={a.question}><dt>{a.question}</dt><dd>{a.answer}</dd></div>)}</dl>}{s.review?.map((r) => <p key={r} className="warning">{r}</p>)}{s.unanswered?.length > 0 && <p><b>Questions to answer:</b> {s.unanswered.join("; ")}</p>}</div>
           {m.turns > 0 && <p className="muted">Median reply {seconds(m.medianReplyMs)}, slowest {seconds(m.slowestReplyMs)}, {plural(m.interruptions, "interruption")}.</p>}
+          <Facts facts={d.facts} reload={from.reload} />
           {d.actions.length > 0 && <div className="vbox"><h4>CRM actions</h4>{d.actions.map((a, i) => <div key={i} className="between"><span>{action(a.name)}</span><Pill tone={a.ok ? "good" : "warm"}>{a.ok ? "Done" : "Refused"}</Pill></div>)}</div>}
           {allowed("billing") && d.usage.length > 0 && <div className="vbox"><h4>Usage</h4>{d.usage.map((u) => <div key={u.kind} className="between"><span>{u.name}</span><span>{u.kind === "stt" ? u.seconds + " s heard" : u.kind === "tts" ? u.characters + " characters" : u.tokensIn + " + " + u.tokensOut + " tokens"}{u.source === "estimate" ? " · about " + money(u.costMinor) : " · no provider charge"}</span></div>)}</div>}
           {v.turns?.length > 0 && <Turns turns={v.turns} />}

@@ -6,11 +6,12 @@
 //   3. answers come from the knowledge base; without a good match the agent says so and escalates
 //   4. an optional language model may only phrase replies, and its text is checked before it is spoken
 import { LANGUAGES, LINES, NOTICES } from "../../app/voice-config.mjs";
-import { spokenTime, timeParts } from "./time.mjs";
+import { dayPart, hourUnclear, spokenTime, timeParts } from "./time.mjs";
+import { HOLDING, QUESTION, THINKING, isAnswer, refresh, unclearBudget } from "./evidence.mjs";
 import { search, terms } from "./knowledge.mjs";
 
 // Speech recognition writes common English words in Kannada letters, so both spellings are listed.
-const intents = {
+export const intents = {
   stop: /\b(stop|don'?t|do not|never) (call|calling|phone|contact|disturb)|remove (me|my number)|not call me|(ಕರೆ|call|ಕಾಲ್|phone|ಫೋನ್) (ಮಾಡಬೇಡಿ|ಮಾಡ್ಬೇಡಿ|ಮಾಡಬೇಡ|ಮಾಡ್ಬೇಡ|ಮಾಡೋದು ಬೇಡ)|कॉल मत|फोन मत|కాల్ చేయకండి|అழைக்காதீர்கள்|அழைக்காதீர்கள்|വിളിക്കരുത്|कॉल करू नका/i,
   human: /\b(human|real person|a person|someone else|manager|representative|team member|agent please)\b|ತಂಡದವರ|(team|ಟೀಮ್|ಟೀಂ) ?ಅವರ|ಮ್ಯಾನೇಜರ್|ಮನುಷ್ಯ|किसी व्यक्ति|किसी इंसान|టీమ్ వాళ్ళతో|குழுவினரிடம்|ടീമിലെ ആരോ|टीममधील कोणा/i,
   book: /\b(meet|meeting|appointment|book|visit|schedule a|demo)\b|ಭೇಟಿ|meet ಆಗ|ಅಪಾಯಿಂಟ್|ಅಪಾಯ್ಂಟ್|ಅಪ್ಪಾಯಿಂಟ್|ಮೀಟಿಂಗ್|ಮೀಟ್ (ಆಗ|ಮಾಡ)|(?<!ಫೇಸ್ ?)ಬುಕ್ ಮಾಡ|ಡೆಮೋ|मिल सकते|अपॉइंटमेंट|కలవ|சந்திக்க|കാണാമോ|भेटू/i,
@@ -26,6 +27,18 @@ const digitsIn = (s) => (String(s).normalize("NFKC").match(/\d[\d,.]*/g) || []).
 export function profilePassages(config) {
   const b = config.business;
   return [["About " + b.name, b.about], ["Services", b.services], ["Pricing", b.pricing]].filter(([, v]) => v?.trim()).map(([title, body]) => ({ title, body, id: "profile" }));
+}
+const inWords = (n) => n.toLocaleString("en-IN");
+/** "Wait one minute" and nothing else. "Call me after one minute" and "one minute, what do you charge?" ask for something. */
+const holding = (said) => HOLDING.test(said) && !QUESTION.test(said) && !callMe.test(said) && !intents.callback.test(said) && !timeParts(said).hour && !/ಹೇಳಿ|ಮಾತಾಡಿ|ಮಾತಾಡೋಣ|go ahead|tell me|speak|बोलिए|बताइए|बोलो/i.test(said) && said.split(/\s+/).length <= 7;
+/** Evidence-checked details as short sentences for the language model. */
+export const knownFacts = (facts = {}) => Object.entries({ city: "Their area or city is", company: "Their business is called", service: "They want", budget: "Their budget is", timeline: "They want to start:", notes: "" }).filter(([k]) => facts[k] && facts[k].status !== "inferred").map(([k, words]) => (words + " " + (facts[k].status === "approximate" ? "about " : "") + facts[k].value + (k === "budget" && !/[a-z]$/i.test(facts[k].value) ? " rupees" : "") + ".").trim().replace(/\.\.$/, "."));
+/** The remembered detail a customer asks back for, such as "which area did I say?", or "". */
+export function recalled(text, facts = {}) {
+  const said = plain(text);
+  if (/ನಿಮ್ಮ|\byour?\b|आप(का|की|के)/i.test(said) || !/ನನ್ನ|ನಮ್ಮ|ನಾನು|\b(my|our|i|we)\b|मेर|हमार|मैंने/i.test(said) || !/ಯಾವ|ಎಷ್ಟು|ಏನು|ಎಲ್ಲಿ|\b(which|where|what|how much)\b|कौन|कहाँ|कहां|कितन|क्या/i.test(said) || !/ಹೇಳಿ|ನೆನಪ|ಗೊತ್ತ|\b(remember|told|said|say|know|mention\w*)\b|याद|बताय|कहा/i.test(said)) return "";
+  const topic = /budget|ಬಜೆಟ್|बजट/i.test(said) ? "budget" : /ಏರಿಯಾ|ಎಲ್ಲಿ|ಊರ|ಸಿಟಿ|\b(area|where|city|place)\b|इलाक|कहाँ|कहां|शहर/i.test(said) ? "city" : /ಸರ್ವಿಸ್|ಬೇಕು|\b(service|need|want)\b|सर्विस|चाहिए/i.test(said) ? "service" : "";
+  return topic && facts[topic] ? knownFacts({ [topic]: facts[topic] })[0] || "" : "";
 }
 const fill = (s, name, config) => String(s).replaceAll("{agent}", () => name).replaceAll("{business}", () => config.business.name);
 
@@ -73,7 +86,13 @@ export function score(s) {
   return Math.round(50 * got(need) + 20 * got(q) + (s.keen ? 30 : 0));
 }
 const requestSlot = (s, kind, text, now) => {
+  if (s.unclear && dayPart(text) && !timeParts(text).hour) text = s.unclear + " " + text;
   const at = spokenTime(text, now, s.config.timezone);
+  if (at && hourUnclear(text) && !s.unclear) {
+    s.unclear = text;
+    s.pending = kind;
+    return say(s, line(s, "amPm"), now);
+  }
   if (!at && !s.pending) {
     s.pending = kind;
     return say(s, line(s, kind === "book" ? "bookAsk" : "callback"), now);
@@ -98,6 +117,8 @@ export async function hear(s, text, now, { passages = [], llm = null } = {}) {
   if (intents.stop.test(said)) return finish(s, "opted_out", "stop", now);
   if (intents.human.test(said)) return finish(s, tool(s, "transfer_human") ? "handoff" : "callback", "human", now);
   if (s.turns.length >= s.config.limits.turns * 2) return finish(s, "incomplete", "passOn", now);
+  if (holding(said)) return say(s, line(s, "hold"), now);
+  if (THINKING.test(said) && !callMe.test(said) && !intents.callback.test(said)) s.pending = null;
   if (s.pending) return requestSlot(s, s.pending, said, now);
   if (intents.refuse.test(said) && !intents.keen.test(said)) return finish(s, "not_interested", "closing", now);
   if (tool(s, "book_appointment") && intents.book.test(said)) return requestSlot(s, "book", said, now);
@@ -123,7 +144,8 @@ export async function hear(s, text, now, { passages = [], llm = null } = {}) {
     s.unanswered.push(said.slice(0, 300));
     return s.step < 0 ? advance(s, now, line(s, "unsure")) : say(s, line(s, "unsure") + " " + line(s, "more"), now);
   }
-  if (s.step >= 0 && s.step < s.config.questions.length) s.answers[s.config.questions[s.step].key] = said.slice(0, 500);
+  // "Wait", "I will think about it" and a bare "okay" answer nothing.
+  if (s.step >= 0 && s.step < s.config.questions.length && isAnswer(said)) s.answers[s.config.questions[s.step].key] = said.slice(0, 500);
   return advance(s, now);
 }
 
@@ -134,6 +156,7 @@ export async function hear(s, text, now, { passages = [], llm = null } = {}) {
 export function decide(s, text, now) {
   const said = plain(text).trim().slice(0, 1500);
   s.misses = 0;
+  s.waiting = 0;
   s.engine = "model";
   s.turns.push({ who: "customer", text: said, at: now });
   const last = (outcome, key, act, args = {}) => {
@@ -147,21 +170,42 @@ export function decide(s, text, now) {
   if (intents.keen.test(said)) s.keen = true;
   // A time the customer asked for is recorded here. A model may say "I'll call you at 11" without arranging anything.
   const book = tool(s, "book_appointment") && intents.book.test(said), back = (tool(s, "schedule_callback") || tool(s, "create_task")) && (intents.callback.test(said) || callMe.test(said));
-  const parts = timeParts(said);
+  let parts = timeParts(said);
+  if (holding(said)) return (s.waiting = 3), { say: line(s, "hold") };
+  // "I will think about it" settles nothing, and ends a request that had no time yet.
+  if (THINKING.test(said) && !back) return (s.pending = null), {};
   if (intents.refuse.test(said) && !parts.day && !parts.hour) {
     if (book || back) s.pending = null; // "No appointment, thanks."
     return {};
   }
   if (book || back) s.pending = { ...s.pending, kind: book ? "book" : s.pending?.kind || "callback", said: s.pending?.said ? s.pending.said + " / " + said : said };
   const p = s.pending;
-  if (!p) return {};
+  if (!p) {
+    // A bare amount is checked with the customer once instead of being taken for a budget.
+    const n = unclearBudget(s.turns);
+    if (!n || (s.asked ||= []).includes(n)) return {};
+    s.asked.push(n);
+    return { say: line(s, "budgetAsk").replace("{amount}", () => inWords(n)) };
+  }
+  // The answer to "morning or evening?".
+  if (p.unclear && dayPart(said) && !parts.hour) {
+    if (p.day === p.hour) p.day = p.hour + " " + said;
+    p.hour += " " + said;
+    parts = { day: false, hour: true };
+    return arrange(s, p, said, parts, now);
+  }
+  return arrange(s, p, said, parts, now);
+}
+function arrange(s, p, said, parts, now) {
+  const answered = p.unclear && dayPart(said) && p.hour?.endsWith(said) && p.hour !== said;
   // The day and the hour often come in separate sentences: "evening at 4", then "tomorrow".
   if (parts.day) p.day = said;
-  if (parts.hour) p.hour = said;
+  if (parts.hour && !answered) p.hour = said;
   if (!parts.day && !parts.hour) return {};
   const words = p.day === p.hour || !p.day || !p.hour ? p.hour || p.day : p.day + " " + p.hour;
   const when = [said, words].find((x) => spokenTime(x, now, s.config.timezone));
-  if (when) {
+  if (when && hourUnclear(when) && !p.unclear) return (p.unclear = true), { say: line(s, "amPm") };
+  if (when && !hourUnclear(when)) {
     s.pending = null;
     return p.kind === "book" ? { act: "request_appointment", args: { when: when.slice(-120) }, say: line(s, "book") } : { act: "create_followup_task", args: { about: "Call back " + (s.lead.name || "customer"), when: when.slice(-120) }, say: line(s, "callbackOk") };
   }
@@ -186,7 +230,7 @@ export function unfinished(s) {
   if (!(p?.said || p?.day || p?.hour)) return null;
   return { act: "create_followup_task", args: { about: ((p.kind === "book" ? "Arrange an appointment" : "Call back") + ", no clear time given. Customer said: " + [...new Set([p.said, p.day, p.hour])].filter(Boolean).join(" / ")).slice(0, 160) } };
 }
-const callMe = /\bcall me\b|(ಕರೆ|ಕಾಲ್|call|ಫೋನ್|phone) ಮಾಡಿ|(कॉल|फोन) कर/i;
+export const callMe = /\bcall me\b|(ಕರೆ|ಕಾಲ್|call|ಫೋನ್|phone) ಮಾಡಿ|(कॉल|फोन) कर/i;
 // What an agent may claim to have arranged or written down, in either spelling.
 const things = "ಕರೆ|ಕಾಲ್|call|ಫೋನ್|phone|(?<!ಫೇಸ್ ?)ಬುಕ್|(?<!face)book|ಬುಕಿಂಗ್|booking|ಶೆಡ್ಯೂಲ್|schedule|create|save|ಸೇವ್|note|ನೋಟ್|request|ರಿಕ್ವೆಸ್ಟ್|ವಿನಂತಿ|register|ರಿಜಿಸ್ಟರ್|ನೋಂದಣಿ|arrange|ಅರೇಂಜ್|fix|ಫಿಕ್ಸ್|appointment|ಅಪಾಯಿಂಟ್ ?ಮೆಂಟ್|meeting|ಮೀಟಿಂಗ್";
 const past = "ಮಾಡಿದ್ದೇನೆ|ಮಾಡಿದ್ದೀನಿ|ಮಾಡಿದೀನಿ|ಮಾಡಿದ್ದೇವೆ|ಮಾಡಿದ್ದೀವಿ|ಮಾಡಿದೀವಿ|ಮಾಡಿದೆ|ಮಾಡ್ದೆ|ಮಾಡಲಾಗಿದೆ|ಮಾಡಾಯ್ತು|ಮಾಡ್ಕೊಂಡಿದ್ದೇನೆ|ಮಾಡ್ಕೊಂಡಿದೀನಿ|ಮಾಡಿಕೊಂಡಿದ್ದೇನೆ|ಹಾಕಿದ್ದೇನೆ|ಹಾಕಿದೀನಿ|ಇಟ್ಟಿದ್ದೇನೆ|ಇಟ್ಟಿದೀನಿ|ಆಗಿದೆ|ಆಯ್ತು|ಆಯಿತು";
@@ -251,6 +295,7 @@ export function supported(reply, found, said = "") {
 
 /** Everything the CRM may use after a call. Statements are what was said, not verified facts. */
 export function result(s) {
+  if (s.engine === "model") refresh(s);
   // What the language model saved during the conversation answers the agent's own questions.
   const saved = s.requirements || {};
   for (const q of s.config.questions) {
@@ -264,13 +309,14 @@ export function result(s) {
   // Needs the agent was allowed to save count even when none of its own questions asked for them.
   if (tool(s, "save_requirements")) for (const k of ["service", "city", "company"]) if (saved[k] && s.config.fields.includes(k)) fields[k] ||= String(saved[k]).slice(0, 120);
   return {
-    outcome, language: s.lang, turns: s.turns, score: score(s), fields, slot: s.slot,
+    outcome, language: s.lang, turns: s.turns, score: score(s), fields, slot: s.slot, facts: s.facts || {}, refused: s.refused || {},
     summary: {
       requirement: answers[0]?.answer || saved.service || saved.notes || "",
       ...(s.requirements ? { requirements: saved } : {}),
       answers,
       objections: s.turns.filter((t) => t.who === "customer" && s.config.objections.some((o) => o.when && terms(o.when).every((w) => terms(t.text).includes(w)))).map((t) => t.text).slice(0, 5),
       unanswered: s.unanswered,
+      ...(s.review?.length ? { review: [...new Set(s.review)].slice(0, 5) } : {}),
       sources: [...new Map(s.sources.map((x) => [x.id + x.title, x])).values()],
       requested: s.slot ? s.slot.said : "",
       score: score(s),

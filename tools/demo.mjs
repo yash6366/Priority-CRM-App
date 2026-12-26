@@ -2,6 +2,8 @@
 //   node tools/demo.mjs            -> http://localhost:4390
 // With CRM_VOICE_ENGINE_URL and CRM_VOICE_ENGINE_TOKEN set, the Playground talks to that local voice engine,
 // using the language model at DEMO_MODEL_URL (default http://127.0.0.1:8080/v1) and the key in DEMO_MODEL_KEY.
+// Documents are searched by meaning with the embedding server at DEMO_EMBED_URL (default http://127.0.0.1:8081/v1).
+// tools/voice-service.mjs starts all of these.
 import { randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { openStorage } from "../server/storage.mjs";
@@ -12,8 +14,8 @@ import { engineConfig } from "../server/aivoice/net.mjs";
 import { defaultAgentConfig } from "../app/voice-config.mjs";
 
 const port = Number(process.env.DEMO_PORT || 4390), origin = "http://localhost:" + port;
-const voiceEngine = engineConfig(), model = process.env.DEMO_MODEL_URL || "http://127.0.0.1:8080/v1";
-if (voiceEngine) process.env.CRM_VOICE_PRIVATE_HOSTS ||= new URL(model).host;
+const voiceEngine = engineConfig(), model = process.env.DEMO_MODEL_URL || "http://127.0.0.1:8080/v1", meaning = process.env.DEMO_EMBED_URL || "http://127.0.0.1:8081/v1";
+if (voiceEngine) process.env.CRM_VOICE_PRIVATE_HOSTS ||= new URL(model).host + "," + new URL(meaning).host;
 const pg = new PGlite();
 const query = async (input, params = []) => {
   const { text, values } = typeof input === "string" ? { text: input, values: params } : input;
@@ -62,7 +64,7 @@ if (process.env.DEMO_EMPTY !== "1") {
   await pg.query("UPDATE records SET data=(data::jsonb || '{\"demo\":true}'::jsonb)::text WHERE kind='lead'"); // All three are fictional.
   if (voiceEngine) {
     const add = async (kind, type, settings, name) => { const { id } = await voice("provider_save", { data: { kind, type, name, settings } }); await voice("provider_enable", { id }); return id; };
-    const providers = { telephony: "", embedding: "", stt: await add("stt", "engine_kannada", {}, "Kannada recognition (own server)"), llm: await add("llm", "own_model", { url: model, model: "local", key: process.env.DEMO_MODEL_KEY || "" }, "Own language model"), tts: await add("tts", "engine_kannada", { voice: "female" }, "Kannada voice (own server)") };
+    const providers = { telephony: "", embedding: await add("embedding", "own_model", { url: meaning, model: "bge-m3", key: process.env.DEMO_MODEL_KEY || "" }, "Meaning search (own server)"), stt: await add("stt", "engine_kannada", {}, "Kannada recognition (own server)"), llm: await add("llm", "own_model", { url: model, model: "local", key: process.env.DEMO_MODEL_KEY || "" }, "Own language model"), tts: await add("tts", "engine_kannada", { voice: "female" }, "Kannada voice (own server)") };
     await add("stt", "engine_whisper", {}, "Whisper, English (own server)");
     await voice("workspace_settings", { rev: (await voice("workspace_get")).rev, data: { providers } });
     const kavya = (await voice("agent_template", { template: "kavya" })).id;
