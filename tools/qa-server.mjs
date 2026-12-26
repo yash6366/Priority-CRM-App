@@ -63,7 +63,10 @@ const query = async (input, params = []) => {
 const storage = await openStorage({ poolOverride: { query, connect: async () => ({ query, release() {} }), end: () => pg.close() } });
 storage.CHANNEL_KEY = randomBytes(32).toString("base64");
 const auth = accounts(storage, { business: "QA Interiors (synthetic)", workflows: [] });
-const app = webServer({ storage, auth, origin, external: false });
+// Optional: a voice engine of this computer, to write down practice recordings.
+const voiceEngine = process.env.PRIORITY_QA_ENGINE ? { url: process.env.PRIORITY_QA_ENGINE, token: process.env.PRIORITY_QA_ENGINE_TOKEN } : undefined;
+const app = webServer({ storage, auth, origin, external: false, dedicated: !!voiceEngine, voiceEngine });
+if (voiceEngine) setInterval(() => app.runRecordings().catch((e) => console.error("recordings", e.message)), 5000).unref();
 const handler = app.listeners("request")[0];
 const server = useTls
   ? https.createServer({ key: readFileSync(join(dir, "server.key")), cert: readFileSync(join(dir, "server.pem")) }, handler)
@@ -97,7 +100,7 @@ const member = async (id, name, access) => {
   ok(await c.call("/api/auth", { action: "activate", code, email: id + "@qa.invalid", password: id === "riya" ? PASS.own : PASS.all }));
   return c;
 };
-const riya = await member("riya", "Riya (own records)", { scope: "own" });
+const riya = await member("riya", "Riya (own records)", { scope: "own", modules: { calls: { create: true, read: true, edit: true, delete: false, export: false, download: false, listen: true, transcript: true, aiReview: true } } });
 const arjun = await member("arjun", "Arjun (all records)");
 const day = 86400000, now = Date.now();
 const leads = [

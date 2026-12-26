@@ -184,8 +184,16 @@ fun ConfigStudioScreen(vm:CrmViewModel,nav:NavHostController){
                 "Notifications"->{
                     val n=draft.optJSONObject("notifications")?:JSONObject()
                     listOf("leadAssigned" to "Notify employee when a lead is assigned","stageChanged" to "Notify owner when a lead changes stage","taskAssigned" to "Notify employee when a task is assigned","followupDue" to "Follow-up due reminders").forEach{(key,label)->Row(verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(n.optBoolean(key,true),{n.put(key,it);draft=JSONObject(draft.toString()).put("notifications",n)})}}
-                    val sec=draft.optJSONObject("security")?:JSONObject();var retention by remember(sec.toString()){mutableStateOf(sec.optInt("retentionDays",365).toString())};OutlinedTextField(retention,{retention=it.filter(Char::isDigit);sec.put("retentionDays",retention.toIntOrNull()?.coerceIn(30,3650)?:365);draft=JSONObject(draft.toString()).put("security",sec)},label={Text("Recording retention in days (30â€“3650)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    val sec=draft.optJSONObject("security")?:JSONObject();var retention by remember(sec.toString()){mutableStateOf(sec.optInt("retentionDays",365).toString())};OutlinedTextField(retention,{retention=it.filter(Char::isDigit);sec.put("retentionDays",retention.toIntOrNull()?.coerceIn(30,3650)?:365);draft=JSONObject(draft.toString()).put("security",sec)},label={Text("Recording retention in days (30–3650)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                     Row(verticalAlignment=Alignment.CenterVertically){Text("Require explicit recording consent",Modifier.weight(1f));Switch(sec.optBoolean("requireRecordingConsent",true),{sec.put("requireRecordingConsent",it);draft=JSONObject(draft.toString()).put("security",sec)})}
+                    val rec=draft.optJSONObject("recording")?:JSONObject()
+                    fun setRec(k:String,v:Any){rec.put(k,v);draft=JSONObject(draft.toString()).put("recording",rec)}
+                    Text("Recordings of employee calls",style=MaterialTheme.typography.titleMedium)
+                    listOf("enabled" to "Allow recordings of employee calls","nativeImport" to "Import automatically from the phone's dialer","manual" to "Allow attaching by hand").forEach{(k,label)->Row(verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(rec.optBoolean(k,true),{setRec(k,it)})}}
+                    Text("Reading through with your own AI",style=MaterialTheme.typography.labelMedium)
+                    FilterRow(listOf("off" to "Never","manual" to "On request","auto" to "Every recording"),rec.optString("analysis","manual"),{setRec("analysis",it)})
+                    FilterRow(listOf("auto" to "Kannada and English","kn" to "Kannada only","en" to "English only"),rec.optString("language","auto"),{setRec("language",it)})
+                    Text("Every recording needs the customer's agreement. This cannot be switched off.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                 }
                 "Fields"->{
                     val fields=draft.optJSONArray("leadFields")?:JSONArray()

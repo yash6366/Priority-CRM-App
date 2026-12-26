@@ -10,6 +10,8 @@ import { handleHook } from "./aivoice/hooks.mjs";
 import { handleMedia } from "./aivoice/media.mjs";
 import { handleSession } from "./aivoice/sessions.mjs";
 import { tick } from "./aivoice/calls.mjs";
+import { runJobs } from "./jobs.mjs";
+import { repairStates } from "./call-analysis.mjs";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 const staticDir = fileURLToPath(new URL("../dist/static/", import.meta.url));
 const files = new Map(
@@ -49,6 +51,7 @@ const localOps = [
   "ai",
   "leads",
   "businesses",
+  "call",
   // The voice service applies its own external-service checks to every provider.
   "aivoice",
 ];
@@ -60,6 +63,15 @@ const localCalls = [
   "text",
   "upload",
   "approve",
+  // Own services only; none of these sends anything outside.
+  "history",
+  "overview",
+  "part",
+  "parts",
+  "assemble",
+  "process",
+  "item",
+  "to_lead",
 ];
 async function body(req, max) {
   const chunks = [];
@@ -262,7 +274,11 @@ export function webServer({
             }
           : upload
           ? {
-              action: "upload",
+              action: q.has("part") ? "part" : "upload",
+              ...(q.has("part") ? { sha: q.get("sha"), part: Number(q.get("part")) } : {}),
+              source: q.get("source") || undefined,
+              match: q.get("match") || undefined,
+              agreedAt: Number(q.get("agreed")) || undefined,
               business: q.get("business") || undefined,
               id: q.get("call"),
               version: Number(q.get("v")),
@@ -357,7 +373,7 @@ export function webServer({
           actor,
           x,
         );
-        if (result.stream) return send(200, result.stream, result.type, result.filename ? { "Content-Disposition": `attachment; filename="${result.filename}"` } : {});
+        if (result.stream) return send(200, result.stream, result.type, { ...(result.filename ? { "Content-Disposition": `attachment; filename="${result.filename}"` } : {}), ...(result.size ? { "X-Audio-Size": String(result.size) } : {}) });
         send(200, result);
       } catch (e) {
         if (e.safe) return fail(400, e.message, e.code);
@@ -402,5 +418,13 @@ export function webServer({
   /** Runs due voice work once. The dedicated server calls this on a timer. */
   server.environment = environment;
   server.runVoiceJobs = async () => tick(await environment());
+  /** Writes down and reads through recordings. Slow, so it has a timer of its own. Only where the voice engine is. */
+  server.runRecordings = async () => {
+    const env = await environment();
+    if (!env.VOICE_ENGINE) return 0;
+    const done = await runJobs(env, { slow: true, limit: 1 });
+    await repairStates(env, Date.now());
+    return done.length;
+  };
   return server;
 }

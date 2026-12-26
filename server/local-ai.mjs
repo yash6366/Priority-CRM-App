@@ -24,7 +24,7 @@ export function localTranscribe(config, audio, info, exec = run) {
   return guarded(async () => {
     const dir = await mkdtemp(join(tmpdir(),"priority-audio-"));
     try {
-      if (!/^(mp3|mpeg|wav|m4a|mp4|webm|ogg|flac)$/.test(info.ext)) fail("Unsupported audio format.");
+      if (!/^(mp3|mpeg|wav|m4a|mp4|webm|ogg|flac|amr|3gp|aac)$/.test(info.ext)) fail("Unsupported audio format.");
       const input = join(dir,"call."+info.ext);
       await writeFile(input, Buffer.from(audio), {mode:0o600});
       await exec(config.executable,[input,"--model",config.whisper,"--output_dir",dir,"--output_format","txt","--task","transcribe","--fp16","False","--verbose","False"],{timeout:240000,maxBuffer:1000000,windowsHide:true});

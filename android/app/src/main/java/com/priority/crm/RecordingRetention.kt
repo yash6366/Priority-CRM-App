@@ -18,17 +18,17 @@ object RecordingRetention {
 
     fun persist(ctx:Context,scope:String,days:Int){
         // One rule per business, so that opening another business does not change how long this one keeps recordings.
-        SecurePrefs(ctx,PREF).put("policy:$scope",JSONObject().put("scope",scope).put("days",days.coerceIn(30,3650)).toString())
+        SecurePrefs(ctx,PREF).put("policy:$scope",JSONObject().put("scope",scope).put("days",days.coerceIn(1,3650)).toString())
     }
     fun policy(ctx:Context,scope:String):Policy? {
         return try{
             val raw=SecurePrefs(ctx,PREF).get("policy:$scope")?:SecurePrefs(ctx,PREF).get("policy")?:return null
             val j=JSONObject(raw)
             if(j.optString("scope")!=scope)return null
-            Policy(scope,j.optInt("days",365).coerceIn(30,3650))
+            Policy(scope,j.optInt("days",365).coerceIn(1,3650))
         }catch(_:Exception){null}
     }
-    fun expired(created:Long,now:Long,days:Int)=created>0L&&created<=now-days.coerceIn(30,3650)*86_400_000L
+    fun expired(created:Long,now:Long,days:Int)=created>0L&&created<=now-days.coerceIn(1,3650)*86_400_000L
     fun schedule(ctx:Context){
         val w=WorkManager.getInstance(ctx)
         w.enqueueUniqueWork("$WORK-now",ExistingWorkPolicy.REPLACE,OneTimeWorkRequestBuilder<RecordingRetentionWorker>().build())
@@ -41,6 +41,7 @@ object RecordingRetention {
             db.withTransaction{
                 rows.filter{p->limits[p.ownerScope]?.let{expired(p.created,now,it)}==true}.forEach{p->
                     File(ctx.filesDir,"recordings/"+p.file).delete()
+                    dao.captureState(p.record,CaptureState.CLOSED,"The recording waited longer than your business keeps recordings.")
                     dao.error(p.id,"Pending recording expired under the last authorized workspace retention policy; it was not uploaded.","rejected",now)
                 }
             }

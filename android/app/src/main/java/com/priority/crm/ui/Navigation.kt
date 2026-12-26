@@ -96,7 +96,7 @@ fun CrmApp(vm:CrmViewModel){
                 !ready->LoadingState("Opening secure storage")
                 session==null->Scaffold(snackbarHost={SnackbarHost(snackbar)}){p->Box(Modifier.padding(p)){LoginScreen(vm)}}
                 // Another business starts from Home. A form of the one before must not stay open.
-                else->key(opened){MainShell(vm,snackbar)}
+                else->key(opened){MainShell(vm,snackbar);SharedRecordingDialog(vm)}
             }
         }
     }

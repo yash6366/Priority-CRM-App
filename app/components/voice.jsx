@@ -29,31 +29,19 @@ import {
 import { Modal, Field, Add, Avatar, Page, useCRM, Empty } from "./ui";
 import { uid, date, time, digits } from "../crm-utils.mjs";
 import { inBusiness } from "../open-business.mjs";
+import { normalizeStudioConfig } from "../config-studio.mjs";
+import { fetchRecording, Insights, MAX_FILE, mins, RecordingBadge, RecordingOverview, sendRecording, simOf } from "./recordings";
 import { outline } from "../transcript-analysis.mjs";
-const accept = ".mp3,.m4a,.wav,.mp4,.flac,.webm,.ogg,.mpeg";
+const accept = ".mp3,.m4a,.wav,.mp4,.flac,.webm,.ogg,.mpeg,.amr,.3gp,.aac";
 async function request(input, file) {
-  const path =
-    "/api/voice" +
-    (file
-      ? "?" +
-        new URLSearchParams({
-          ...inBusiness({}),
-          call: input.id,
-          v: String(input.version),
-          ext: file.name.split(".").pop(),
-        })
-      : "");
-  const r = await fetch(path, {
+  if (file) return sendRecording(input.id, input.version, file);
+  if (["audio", "download"].includes(input.action)) return fetchRecording(input);
+  const r = await fetch("/api/voice", {
     method: "POST",
-    headers: {
-      "Content-Type": file ? "application/octet-stream" : "application/json",
-      "X-Priority": "1",
-      "X-Confirmed": input.consent ? "yes" : "no",
-    },
-    body: file || JSON.stringify(inBusiness(input)),
+    headers: { "Content-Type": "application/json", "X-Priority": "1" },
+    body: JSON.stringify(inBusiness(input)),
     cache: "no-store",
   });
-  if (r.ok && ["audio", "download"].includes(input.action)) return r.blob();
   if (!r.headers.get("content-type")?.includes("application/json"))
     throw Error("Please sign in again or use a smaller audio file.");
   const result = await r.json();
@@ -179,7 +167,8 @@ function Audio({ blob }) {
   ) : null;
 }
 function Review({ call, lead }) {
-  const { user, run, busy, load, open, go, setError, notify, api } = useCRM();
+  const { user, run, busy, load, open, go, setError, notify, api, studioConfig, can } = useCRM(),
+    policy = normalizeStudioConfig(studioConfig).recording;
   const [d, D] = useState(null),
     [fail, F] = useState(""),
     [tab, T] = useState("Recording"),
@@ -196,12 +185,13 @@ function Review({ call, lead }) {
     [local, L] = useState(false);
   useEffect(() => {
     let stop = false;
+    if (call.recording?.state !== "transcription_pending") H((h) => (h.startsWith("Waiting for your own") ? "" : h));
     request({ action: "read", id: call.id })
       .then((r) => {
         if (!stop) {
           D(r);
           E(r.transcript);
-          T(r.brief ? "Review" : r.transcript ? "Transcript" : "Recording");
+          T(r.brief || r.insights ? "Review" : r.transcript ? "Transcript" : "Recording");
         }
       })
       .catch((e) => {
@@ -210,7 +200,7 @@ function Review({ call, lead }) {
     return () => {
       stop = true;
     };
-  }, []);
+  }, [call.recording?.state]);
   if (fail)
     return <Empty Icon={LockKeyhole} title="Private call review" sub={fail} />;
   if (!d) return <Empty Icon={LoaderCircle} title="Loading call…" />;
@@ -250,6 +240,10 @@ function Review({ call, lead }) {
           H("Transcript saved. Check names and numbers.");
         }
         if (action === "analyse" || action === "localAnalyse") T("Review");
+        if (action === "process" || action === "to_lead") {
+          H(action === "process" ? "Waiting for your own voice engine. The call shows when it is done." : "Added to the customer as a note.");
+          await load();
+        }
       } finally {
         W("");
       }
@@ -326,6 +320,20 @@ function Review({ call, lead }) {
       </div>
     );
   };
+  // Runs only on the company's own computer. It is a wish: the work itself takes minutes and shows on the call.
+  function ownAI() {
+    const waiting = call.recording?.state === "transcription_pending";
+    if (policy.analysis === "off" || !d.permissions?.aiReview || !d.permissions?.transcript || !d.permissions?.edit) return null;
+    return (
+      <div className="agentaction">
+        <button className="btn" disabled={busy || waiting} onClick={() => act("process", { consent: true })}>
+          <AudioLines />
+          {waiting ? "Waiting for your own voice engine" : d.transcript ? "Read through with your own AI" : "Write down with your own voice engine"}
+        </button>
+        <small>Runs only on your own computer, for conversations you may process. Nothing goes to another company.</small>
+      </div>
+    );
+  }
   const labels = {
     need: "Customer request",
     budget: "Budget",
@@ -342,8 +350,8 @@ function Review({ call, lead }) {
           <div>
             <b>{lead.name}</b>
             <small>
-              {lead.service} · {call.minutes} min · {date(call.created)}{" "}
-              {time(call.created)}
+              {lead.service} · {mins(call.minutes)} · {date(call.created)}{" "}
+              {time(call.created)}{simOf(call) ? " · " + simOf(call) : ""}
             </small>
           </div>
         </div>
@@ -369,6 +377,7 @@ function Review({ call, lead }) {
         ))}
       </div>
       {hint && <div className="notice">{hint}</div>}
+      {call.recording && <div className="row gap wrap"><RecordingBadge call={call} />{call.recording.reason && <small>{call.recording.reason}</small>}</div>}
       {call.note && tab === "Recording" && <p>{call.note}</p>}
       {tab === "Recording" && (
         <>
@@ -393,6 +402,7 @@ function Review({ call, lead }) {
                 )}
               </div>
               {d.permissions?.download && <button className="btn" disabled={busy} onClick={downloadRecording}><Download size={16}/> Download</button>}
+              {!d.transcript && ownAI()}
               {!d.transcript && d.permissions?.aiReview ? (
                 aiControls("transcribe")
               ) : d.transcript && d.permissions?.transcript ? (
@@ -401,6 +411,10 @@ function Review({ call, lead }) {
                 </button>
               ) : <small>You do not have permission to view or process this transcript.</small>}
             </>
+          ) : d.stored ? (
+            <small>A recording is stored. Your access does not include listening to it.</small>
+          ) : !policy.enabled || !policy.manual ? (
+            <small>Your business does not allow attaching recordings by hand.</small>
           ) : (
             <>
               {d.permissions?.edit && <label className="checkbox">
@@ -417,7 +431,7 @@ function Review({ call, lead }) {
                   <label className="dropaudio">
                     <Upload />
                     <b>Attach a recording</b>
-                    <span>From your phone or computer · max 4 MB</span>
+                    <span>From your phone or computer · max 20 MB</span>
                     <input
                       type="file"
                       accept={accept}
@@ -430,7 +444,7 @@ function Review({ call, lead }) {
                       <Audio blob={file} />
                       <button
                         className="primary"
-                        disabled={busy || file.size > 4000000}
+                        disabled={busy || file.size > MAX_FILE}
                         onClick={() => act("upload", { consent }, file)}
                       >
                         Save audio · {(file.size / 1000000).toFixed(2)} MB
@@ -476,6 +490,7 @@ function Review({ call, lead }) {
                 />
                 I have permission to store these notes.
                 {d.brief ? " Saving changes clears the old review." : ""}
+                {d.transcript ? " The first written version is kept." : ""}
               </label>
               <button
                 className="btn"
@@ -486,6 +501,14 @@ function Review({ call, lead }) {
               </button>
             </>
           )}
+          {d.original && d.original.text !== d.transcript && (
+            <details>
+              <summary>Original, before it was corrected</summary>
+              <p style={{ whiteSpace: "pre-wrap" }}>{d.original.text}</p>
+            </details>
+          )}
+          {d.original && <small>Written by a machine{d.original.model ? " (" + d.original.model + ")" : ""}. It may contain mistakes and does not say who speaks.</small>}
+          {d.transcript && text === d.transcript && ownAI()}
           {text.trim() && (
             <button
               className="btn"
@@ -542,7 +565,8 @@ function Review({ call, lead }) {
       )}
       {tab === "Review" && d.permissions?.aiReview && (
         <>
-          {!brief ? (
+          {d.insights && !local && <Insights insights={d.insights} canEdit={d.permissions?.edit} canNote={can("leads", "create")} busy={busy} act={act} />}
+          {d.insights && !brief ? null : !brief ? (
             <Empty
               Icon={Sparkles}
               title="Review a conversation"
@@ -659,7 +683,7 @@ function Review({ call, lead }) {
         </>
       )}
       <div className="privacy">
-        <LockKeyhole size={15} /> Private to the caller and owner
+        <LockKeyhole size={15} /> Only for people whose role includes it. Listening is noted.
       </div>
       {(d.audio || d.transcript) &&
         (!deleteNow ? (
@@ -692,7 +716,8 @@ function Review({ call, lead }) {
 export default function CallDesk() {
   const { calls, byId, opts, open, user, busy } = useCRM();
   const [q, Q] = useState(""),
-    [selected, S] = useState(opts.id || "");
+    [selected, S] = useState(opts.id || ""),
+    [oversight, setOversight] = useState(false);
   const rows = calls.filter(
     (c) =>
       byId[c.lead] &&
@@ -714,13 +739,19 @@ export default function CallDesk() {
         </button>
         <Add label="New call" click={() => open("call")} />
       </Page>
+      {(user.owner || user.admin) && (
+        <details className="panel pad" onToggle={(e) => setOversight(e.currentTarget.open)}>
+          <summary>How recordings stand</summary>
+          {oversight && <RecordingOverview />}
+        </details>
+      )}
       <section className="voiceStats panel">
         {[
           [Phone, "Calls logged", calls.length],
           [
             Headphones,
             "Talk time",
-            calls.reduce((sum, x) => sum + x.minutes, 0) + " min",
+            mins(calls.reduce((sum, x) => sum + x.minutes, 0)),
           ],
           [PhoneOutgoing, "Call method", "Phone SIM"],
           [
@@ -786,8 +817,9 @@ export default function CallDesk() {
                         ) : (
                           <PhoneOutgoing size={14} />
                         )}{" "}
-                        {c.outcome} · {c.minutes} min
+                        {c.outcome} · {mins(c.minutes)}
                       </small>
+                      <RecordingBadge call={c} />
                     </div>
                     <small>
                       {date(c.created)}

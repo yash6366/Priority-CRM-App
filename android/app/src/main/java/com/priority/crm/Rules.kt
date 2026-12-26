@@ -1,7 +1,10 @@
 package com.priority.crm
 import java.net.URI
 object Rules {
-    const val MAX_AUDIO_BYTES = 4_000_000L
+    const val MAX_AUDIO_BYTES = 20_000_000L
+    /** Vercel and the CRM accept at most 4 MB in one request; larger recordings go in parts. */
+    const val PART_BYTES = 3_500_000
+    val AUDIO=setOf("wav","mp3","mpeg","m4a","mp4","ogg","flac","webm","amr","3gp","aac")
     fun origin(raw: String): String {
         val u=URI(raw.trim())
         require(u.scheme=="https" && u.host!=null && u.userInfo==null && (u.path.isEmpty() || u.path=="/") && u.query==null && u.fragment==null) { "Use your CRM HTTPS address, without a path." }
@@ -22,7 +25,7 @@ object Rules {
     } catch (_: Exception) { false }
     fun audioExtension(name:String):String {
         val ext=name.substringAfterLast('.', "").lowercase()
-        require(ext in setOf("wav","mp3","mpeg","m4a","mp4","ogg","flac","webm")) {"Unsupported audio format"}
+        require(ext in AUDIO) {"Unsupported audio format"}
         return ext
     }
 }

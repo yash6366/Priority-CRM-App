@@ -10,6 +10,7 @@ import { checkRules, runAutomations } from "./automations.mjs";
 import { handleAi } from "./ai-features.mjs";
 import { aivoice } from "./aivoice/index.mjs";
 import { isMissed } from "./aivoice/auto.mjs";
+import { recordingSchema, sessionSchema, updateCall } from "./recordings.mjs";
 import { exportVoice } from "./aivoice/export.mjs";
 import { vault } from "./vault.mjs";
 import { MAIN_WORKSPACE, workspaceOf } from "../app/voice-config.mjs";
@@ -62,6 +63,8 @@ const schemas = {
     minutes: z.number().min(0).max(1440),
     direction: z.enum(["Incoming", "Outgoing"]),
     at: z.number().int().positive().optional(), // When the call was, if it is added later. It becomes `created`.
+    session: sessionSchema.optional(), // A call from the app is saved before the dialer opens and completed afterwards.
+    recording: recordingSchema.optional(),
   }),
   note: z.object({ lead: id, body }),
   member: z.object({
@@ -297,9 +300,30 @@ export async function handle(env, user, x) {
       insert,
       audit,
       vault,
-      ownerName,
+      authorName: async () => (owner ? ownerName() : member.name),
       gate,
+      within,
+      unpack,
+      admin,
+      business,
+      policy: studioConfig.recording,
     });
+  if (x.op === "call") {
+    // The phone completes a call it began: it ended, how long it took, how far its recording is.
+    const jobs = [], done = await updateCall({
+      x, find, gate, user, update, db, now,
+      event: (call) => {
+        const place = workspaceOf(call) === MAIN_WORKSPACE ? home : workspaceOf(call), add = (kind, key, payload) => { const k = jobKey(kind, key); if (!jobs.includes(k)) jobs.push(k); return { ...jobStatement(stmt, { business: place, kind, key: k, payload, now }), optional: true }; };
+        return [
+          add("record_event", call.id + ":ended", { trigger: "call_logged", id: call.id, rev: call.rev + 1, by: email, actor: gate.access.memberId }),
+          contactedStatement(stmt, call.lead, now),
+          ...(studioConfig.modules?.aivoice?.enabled === true && isMissed(call) ? [add("missed_call", call.id, { lead: call.lead, ref: call.id, by: email })] : []),
+        ];
+      },
+    });
+    await runJobs(env, { keys: jobs, now });
+    return { saved: done.saved };
+  }
   if (x.op === "android_sync") return androidSync(c);
   if (x.op === "start" || x.op === "load") {
     const rows = await all(
@@ -551,7 +575,8 @@ export async function handle(env, user, x) {
         else if (old.stage !== row.stage) event("stage_changed", { previous: { stage: old.stage } });
         if (old && old.owner !== row.owner) event("lead_assigned");
       }
-      if (kind === "call") {
+      // A call that is only being dialled is no contact yet. Its rules run when it is completed.
+      if (kind === "call" && row.session?.state !== "dialling") {
         event("call_logged");
         changes.push({ ...contactedStatement(stmt, data.lead, now), optional: true });
       }

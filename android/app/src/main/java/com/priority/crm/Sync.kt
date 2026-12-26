@@ -135,6 +135,7 @@ object Sync {
         store.withLock{
             val dao=CrmDatabase.get(ctx).dao()
             dao.moveScope(WorkspaceBinding.scope(session),WorkspaceBinding.scope(next))
+            dao.moveCaptures(WorkspaceBinding.scope(session),WorkspaceBinding.scope(next))
             // What is cached may come from all businesses together, so it is loaded again.
             dao.clearVoice();SyncCursorStore.clear(ctx)
             Vault(ctx).save(next)
@@ -181,6 +182,26 @@ object Sync {
         schedule(ctx);Reminders.schedule(ctx)
     }}
 
+    /**
+     * Completes a call that is already saved: that it ended, how long it took, how far its recording is. It needs no
+     * revision, because the server only lets it move forward, so it can never end in a conflict.
+     */
+    suspend fun enqueueCall(ctx:Context,id:String,patch:JSONObject)=withContext(Dispatchers.IO){store.withLock{
+        val scope=WorkspaceBinding.scope(requireNotNull(Vault(ctx).load()){"Sign in again"})
+        val db=CrmDatabase.get(ctx);val dao=db.dao()
+        db.withTransaction{
+            val cached=dao.get(id)?.let{JSONObject(it.json)}
+            val waiting=dao.pendingFor(id).lastOrNull{it.operation=="call"&&it.id!=sending&&it.ownerScope==scope}
+            if(waiting!=null){
+                val body=JSONObject(waiting.payload)
+                dao.update(waiting.copy(payload=body.put("data",Outbox.joinCall(body.getJSONObject("data"),patch)).toString(),state="",error="",updated=System.currentTimeMillis()))
+            }else dao.enqueue(Pending(UUID.randomUUID().toString(),"call",payload("call",JSONObject(patch.toString()).put("id",id)).toString(),record=id,
+                base=cached?.takeUnless{it.optBoolean("pendingSync")}?.let(::clean).orEmpty(),ownerScope=scope))
+            cached?.let{dao.upsert(listOf(Record(id,"call",Outbox.overlayCall(it,patch).toString())))}
+        }
+        schedule(ctx)
+    }}
+
     /** Queues a deletion. A record created offline and never synced is simply dropped locally. */
     suspend fun enqueueRemove(ctx:Context,row:JSONObject)=withContext(Dispatchers.IO){store.withLock{
         val session=requireNotNull(Vault(ctx).load()){"Sign in again"}
@@ -225,6 +246,8 @@ object Sync {
                 if(q.operation=="remove"){
                     shown=null
                     if(body.optInt("rev")==sent.optInt("rev"))dao.update(q.copy(payload=body.put("rev",saved.getInt("rev")).toString(),base=saved.toString()))
+                }else if(q.operation=="call"){
+                    shown=shown?.let{Outbox.overlayCall(it,body.getJSONObject("data"))};dao.update(q.copy(base=saved.toString()))
                 }else Outbox.rebase(body.getJSONObject("data"),sent.optInt("rev"),saved.getInt("rev"))?.let{shown=Outbox.overlay(saved,it);dao.update(q.copy(payload=body.put("data",it).toString(),base=saved.toString()))}
             }
             shown?.let{dao.upsert(listOf(Record(p.record,saved.getString("kind"),it.toString())))}
@@ -276,10 +299,11 @@ object Sync {
             // The copy of another business is never put next to the open one.
             if(p.record.isNotEmpty()&&p.ownerScope==scope){
                 if(restore.isNotEmpty()){val j=JSONObject(restore);dao.upsert(listOf(Record(j.getString("id"),j.getString("kind"),restore)))}
-                else if(p.operation!="upload")dao.deleteRecord(p.record)
+                else if(p.operation !in setOf("upload","call"))dao.deleteRecord(p.record)
             }
         }
         if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
+        if(p.operation=="upload")dao.captureState(p.record,CaptureState.CLOSED,"Discarded on the phone.")
     }}
 
     suspend fun retry(ctx:Context,pendingId:String)=withContext(Dispatchers.IO){store.withLock{
@@ -312,7 +336,7 @@ object Sync {
         cancel(ctx)
         val db=CrmDatabase.get(ctx)
         store.withLock{
-            db.withTransaction{db.dao().clearOutbox();db.dao().clearRecords();db.dao().clearVoice()}
+            db.withTransaction{db.dao().clearOutbox();db.dao().clearRecords();db.dao().clearVoice();db.dao().clearCaptures()}
             File(ctx.filesDir,"recordings").deleteRecursively()
         }
         SyncCursorStore.clear(ctx)
@@ -357,8 +381,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                 val remote=pull.records
                 Profile.save(ctx,pull.user,pull.channels)
                 val retentionDays=CrmData.settings(remote.values.filter{it.kind=="studio_config"},CrmData.STUDIO_CONFIG_ID){it.id}
-                    ?.let{runCatching{JSONObject(it.json).getJSONObject("config").getJSONObject("security").optInt("retentionDays",365)}.getOrDefault(365)}
-                    ?.coerceIn(30,3650)?:365
+                    ?.let{runCatching{RecordingPolicy.from(JSONObject(it.json).getJSONObject("config")).audioDays}.getOrDefault(365)}?:365
                 RecordingRetention.persist(ctx,activeScope,retentionDays)
                 val cutoff=System.currentTimeMillis()-retentionDays*86_400_000L
                 for(p in dao.pending())if(p.ownerScope==activeScope&&p.file.isNotEmpty()&&p.created<cutoff){
@@ -406,6 +429,10 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                                 val server=rows[p.record]?.let{JSONObject(it.json)}
                                 rows[p.record]=Record(p.record,data.getString("kind"),Outbox.overlay(server,data).toString())
                             }
+                            "call"->rows[p.record]?.let{r->
+                                val data=runCatching{JSONObject(p.payload).getJSONObject("data")}.getOrNull()?:return@let
+                                rows[p.record]=Record(r.id,r.kind,Outbox.overlayCall(JSONObject(r.json),data).toString())
+                            }
                         }
                     }
                     dao.clearRecords();dao.upsert(rows.values.toList())
@@ -415,6 +442,8 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     CrmData.settings(remote.values.filter{it.kind=="studio_config"},CrmData.STUDIO_CONFIG_ID){it.id}?.let{JSONObject(it.json).optJSONObject("config")},accessChanged=pull.reset||pull.revoked.isNotEmpty())
                 Sync.record(ctx,success=System.currentTimeMillis(),error="",locked="")
                 Reminders.schedule(ctx)
+                try{AutoCallCapture.run(ctx,CrmData(rows.values.map{JSONObject(it.json)}),session,Access.from(Profile.user.value,session.identity).can("calls","create"))}
+                catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e/* The call list is not needed for syncing. */}
                 Reminders.announce(ctx,rows.values.filter{it.kind=="notification"}.map{JSONObject(it.json)})
                 Result.success()
             }catch(e:ApiError){
@@ -476,6 +505,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
         if(!reset){
             for(p in waiting)if(p.ownerScope==scope){
                 if(p.state=="conflict"&&p.server.isNotBlank())remote[p.record]=Record(p.record,JSONObject(p.server).optString("kind"),p.server)
+                else if(p.operation=="call"){if(p.base.isNotBlank())remote[p.record]=Record(p.record,"call",p.base)}
                 else if(p.operation in setOf("save","studio","remove")){
                     if(p.base.isNotBlank()){val base=JSONObject(p.base);remote[p.record]=Record(p.record,base.optString("kind"),p.base)}else remote.remove(p.record)
                 }
@@ -552,13 +582,21 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     try {
                         val review=api.voice(Sync.review("read",id))
                         val audio=review.optJSONObject("audio")
+                        val sha=Sync.hash(plain);val wanted=payload.optInt("version",-1)
                         if(audio==null){
-                            if(review.getInt("version")!=payload.getInt("version"))throw ApiError(409,"Review changed. Discard and reselect recording with consent.")
-                            api.upload(id,review.getInt("version"),p.extension,plain)
+                            if(wanted>=0&&review.getInt("version")!=wanted)throw ApiError(409,"Review changed. Discard and reselect recording with consent.")
+                            val stored=api.sendRecording(id,review.getInt("version"),p.extension,plain,sha,payload).optJSONObject("audio")?.optString("sha256").orEmpty()
+                            // The copy on the phone goes only after the server named exactly this file.
+                            if(stored!=sha)throw IOException("The server did not confirm the recording")
                         }
-                        else if(audio.optString("sha256")!=Sync.hash(plain))throw ApiError(409,"A different recording already exists. Review on web.")
+                        else if(audio.optString("sha256")!=sha)throw ApiError(409,"A different recording already exists. Review on web.")
                     } finally { plain.delete() }
-                    dao.remove(p.id);file.delete()
+                    dao.remove(p.id);file.delete();dao.captureState(id,CaptureState.UPLOADED)
+                }
+                "call"->{
+                    val saved=api.crm(payload).getJSONArray("saved").getJSONObject(0)
+                    remote[p.record]=Record(p.record,"call",saved.toString())
+                    Sync.delivered(ctx,p,JSONObject().put("rev",-1),saved)
                 }
                 "remove"->{
                     val id=payload.getString("id")
@@ -575,7 +613,8 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     val id=data.getString("id")
                     val current=remote[id]?.let{Sync.record(it)}
                     // Creates have stable ids: after a lost response, the record already exists with our values.
-                    val already=current!=null && data.keys().asSequence().filter{it !in setOf("rev","created","at")}.all{Sync.equivalent(current.opt(it),data.opt(it))}
+                    // A new call has an id only this phone knows. Finding it means that it arrived.
+                    val already=current!=null && (data.optString("kind")=="call"&&data.optInt("rev")==0 || data.keys().asSequence().filter{it !in setOf("rev","created","at")}.all{Sync.equivalent(current.opt(it),data.opt(it))})
                     var stored=current
                     if(!already){
                         if(current!=null && current.optInt("rev")!=data.optInt("rev")){
@@ -594,6 +633,8 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
             if(e.businessClosed)throw e
             if(e.status in 400..499 && e.status!=429){
                 val changed=e.message.orEmpty().contains("changed",true)
+                // Somebody else was faster. Such a change is simply sent again.
+                if(changed&&p.operation=="call")return
                 dao.error(p.id,e.message?:"Rejected",if(changed)"conflict" else "rejected")
             } else throw e
         }catch(e:org.json.JSONException){

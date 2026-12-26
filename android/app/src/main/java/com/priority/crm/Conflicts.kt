@@ -95,4 +95,20 @@ object Outbox {
         data.keys().forEach{k->if(k!="rev" || server==null)o.put(k,data.get(k))}
         return o.put("pendingSync",true)
     }
+    /** What the phone learned about a call after it began. Later knowledge replaces earlier, part by part. */
+    fun joinCall(first:JSONObject,next:JSONObject):JSONObject {
+        val out=JSONObject(first.toString())
+        next.keys().forEach{k->
+            val a=out.optJSONObject(k);val b=next.optJSONObject(k)
+            if(k=="session"&&a!=null&&b!=null)b.keys().forEach{a.put(it,b.get(it))} else out.put(k,next.get(k))
+        }
+        return out
+    }
+    /** Shows such a change on the phone at once. Once the CRM holds a recording, only the server says how far it is. */
+    fun overlayCall(record:JSONObject,patch:JSONObject):JSONObject {
+        val p=JSONObject(patch.toString());val known=record.optJSONObject("recording")?.optString("state").orEmpty()
+        if(known.isNotEmpty()&&known !in RecordingState.PHONE)p.remove("recording")
+        val out=joinCall(record,p);patch.optJSONObject("session")?.optLong("startedAt")?.takeIf{it>0}?.let{out.put("created",it)}
+        return out.put("pendingSync",true)
+    }
 }

@@ -710,6 +710,40 @@ export default function ConfigStudioPanel() {
                 </label>
               </Field>
             </div>
+            <h4>Recordings of employee calls</h4>
+            <small className="muted">The app takes over a recording that the phone's own dialer made. The customer's agreement is always needed and cannot be switched off.</small>
+            {[
+              ["enabled", "Allow recordings of employee calls"],
+              ["nativeImport", "Import automatically from the phone's dialer"],
+              ["manual", "Allow attaching by hand"],
+            ].map(([k, label]) => (
+              <label key={k} className="row gap card">
+                <input type="checkbox" checked={draft.recording[k]} onChange={(e) => setDraft({ ...draft, recording: { ...draft.recording, [k]: e.target.checked } })} />
+                <span>{label}</span>
+              </label>
+            ))}
+            <div className="grid2">
+              <Field name="Write down and read through with your own AI">
+                <select value={draft.recording.analysis} onChange={(e) => setDraft({ ...draft, recording: { ...draft.recording, analysis: e.target.value } })}>
+                  <option value="off">Never</option>
+                  <option value="manual">On request</option>
+                  <option value="auto">Every recording</option>
+                </select>
+              </Field>
+              <Field name="Language of the calls">
+                <select value={draft.recording.language} onChange={(e) => setDraft({ ...draft, recording: { ...draft.recording, language: e.target.value } })}>
+                  <option value="auto">Kannada and English</option>
+                  <option value="kn">Kannada only</option>
+                  <option value="en">English only</option>
+                </select>
+              </Field>
+              <Field name="Delete the sound after (days)">
+                <input type="number" min="1" max={draft.security.retentionDays} value={draft.recording.audioDays} onChange={(e) => setDraft({ ...draft, recording: { ...draft.recording, audioDays: Number(e.target.value) || draft.security.retentionDays } })} />
+              </Field>
+              <Field name="What employees say before recording">
+                <input maxLength={300} value={draft.recording.disclosure} onChange={(e) => setDraft({ ...draft, recording: { ...draft.recording, disclosure: e.target.value } })} />
+              </Field>
+            </div>
           </div>
         </div>
       )}

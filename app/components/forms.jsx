@@ -2,6 +2,7 @@ import { AccessTools, SessionButtons } from "../auth";
 import { PhoneSetup } from "./voice";
 import { LeadVoice } from "./aivoice/lead";
 import { LeadStatus } from "./lead-desk";
+import { LeadCalls } from "./recordings";
 import { isBusinessAdmin } from "../config-studio.mjs";
 import { useState } from "react";
 import {
@@ -706,6 +707,7 @@ function Detail({ l }) {
         )}
         {!l.archived && <LeadStatus lead={l} />}
         {!l.archived && <LeadVoice lead={l} />}
+        <LeadCalls lead={l} />
         {Array.isArray(l.stageHistory) && l.stageHistory.length > 0 && (
           <div className="notice" style={{ fontSize: 12 }}>
             <b>Stage history</b>

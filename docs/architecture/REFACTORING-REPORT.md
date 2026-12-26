@@ -70,6 +70,10 @@ The [audit](../audit/FEATURE-ACCEPTANCE-MATRIX.md) gave 72% built and 57% proved
 | Telephone calls | Built, never proven with a provider |
 | Operation | Backup proven. Monitoring and containers open |
 
+## Added afterwards: employee calls and recordings
+
+Built and tested on a virtual phone; no real call yet. Everything about it, with the table of phones: [CALL-RECORDING.md](CALL-RECORDING.md).
+
 ## What blocks what
 
 | Goal | Blocked by |

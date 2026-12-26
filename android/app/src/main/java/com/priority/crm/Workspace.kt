@@ -118,4 +118,42 @@ object RecordingMatch {
         val best=(named.ifEmpty{possible}).singleOrNull()?:return null
         return best.takeIf{calls.none{o->(o.date!=call.date||o.number!=call.number)&&fits(o,files[best])}}
     }
+    sealed interface Verdict
+    data class Sure(val index:Int):Verdict
+    /** These may be it. [elsewhere] are those that fit another call just as well, perhaps a private one. */
+    data class Unsure(val indices:List<Int>,val elsewhere:Set<Int>):Verdict
+    object None:Verdict
+    /** Like [pick], but says what an employee could decide by hand. A file that clearly belongs to another call is never offered. */
+    fun judge(call:HistoryCall,files:List<CallAudio>,calls:List<HistoryCall>):Verdict {
+        pick(call,files,calls)?.let{return Sure(it)}
+        if(call.duration<=0)return None
+        val others=calls.filter{it.date!=call.date||it.number!=call.number}
+        val maybe=files.indices.filter{i->
+            val f=files[i];val named=numbers(f.name)
+            isCallRecording(f.name,f.path)&&f.millis>0&&f.savedAt in (call.date-5_000)..(call.date+call.duration*1000+900_000)&&
+                (named.isEmpty()||names(call,f))&&(fits(call,f)||others.none{fits(it,f)})
+        }.take(5)
+        return if(maybe.isEmpty())None else Unsure(maybe,maybe.filter{i->others.any{fits(it,files[i])}}.toSet())
+    }
+}
+
+/** Finds the entry of the phone's call list that belongs to a call the employee started from the CRM. */
+object CallSessions {
+    const val WAIT=30*60_000L
+    data class Open(val id:String,val number:String,val started:Long)
+    /**
+     * The first outgoing call to that number after the dialer was opened. The time ends where the same customer was
+     * dialled again, so two calls to one customer are never mixed up. [claimed] are entries that already have a call.
+     */
+    fun match(open:List<Open>,calls:List<HistoryCall>,claimed:Set<Long>):Map<String,HistoryCall> {
+        val taken=claimed.toMutableSet();val out=mutableMapOf<String,HistoryCall>()
+        val sorted=open.sortedBy{it.started}
+        sorted.forEachIndexed{i,s->
+            val next=sorted.drop(i+1).firstOrNull{Rules.matchIndian(it.number,s.number)}?.started
+            val until=minOf(s.started+WAIT,next?.minus(5_000)?:Long.MAX_VALUE)
+            calls.sortedBy{it.date}.firstOrNull{it.direction=="Outgoing"&&it.date !in taken&&it.date in (s.started-5_000)..until&&Rules.matchIndian(it.number,s.number)}
+                ?.let{taken+=it.date;out[s.id]=it}
+        }
+        return out
+    }
 }

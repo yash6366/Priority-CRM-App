@@ -5,6 +5,8 @@
     <application android:label="@string/app_name" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/AppTheme" android:icon="@drawable/brand_icon">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+            <!-- A dialer that only offers Share (Phone by Google) hands its recording over here. The employee then chooses the call. -->
+            <intent-filter android:label="Attach to a CRM call"><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="audio/*"/></intent-filter>
         </activity>
     </application>
 </manifest>

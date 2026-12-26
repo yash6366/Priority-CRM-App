@@ -1,6 +1,6 @@
 """Private speech worker for the CRM. Only the CRM may connect to it.
 
-GET /health and the /session WebSocket need the shared token in the Authorization header.
+GET /health, POST /transcribe and the /session WebSocket need the shared token in the Authorization header.
 """
 
 import asyncio
@@ -11,12 +11,14 @@ import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from loguru import logger
 
+import recording
 import session
 import speech
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 # What people say and what the agent is told are personal: they are written nowhere. Finer levels would include them.
 logger.remove()
 logger.add(sys.stderr, level="INFO", backtrace=False, diagnose=False)
@@ -46,6 +48,31 @@ async def health(request: Request):
     if not allowed(request.headers):
         return Response(status_code=401)
     return {"ok": True, "version": VERSION, "active": len(active), "limit": LIMIT, "installed": speech.installed()}
+
+
+@app.post("/transcribe")
+async def transcribe(request: Request, language: str = "auto"):
+    """Writes down one finished recording. Conversations with customers always go first."""
+    if not allowed(request.headers) or request.headers.get("origin"):
+        return Response(status_code=401)
+    if active or recording.busy.locked():
+        return Response(status_code=429)
+    async with recording.busy:
+        data = bytearray()
+        async for part in request.stream():
+            data += part
+            if len(data) > recording.LIMIT:
+                return JSONResponse({"error": "The recording is too large."}, 422)
+        try:
+            return await recording.write_down(bytes(data), language, lambda: bool(active))
+        except recording.Unreadable as e:
+            return JSONResponse({"error": str(e)}, 422)
+        except speech.NotReady as e:
+            return JSONResponse({"error": str(e)}, 503)
+        except Exception as e:
+            # Never the text or the file: only what kind of fault it was.
+            logger.error("a recording could not be written down: {}", type(e).__name__)
+            return JSONResponse({"error": "The voice engine could not read this recording."}, 500)
 
 
 @app.websocket("/session")

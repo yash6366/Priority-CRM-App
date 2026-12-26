@@ -83,6 +83,7 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
 
 @Composable
 fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
+    val data by vm.data.collectAsStateWithLifecycle()
     val ctx=LocalContext.current
     val profile by vm.profile.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
@@ -200,8 +201,9 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
                         else recordingPermission.launch(audioPermissionName)
                     },modifier=Modifier.testTag("auto-recording-import-switch"))
                 }
-                Text("SIM calls always use Android's native dialer, which lets you choose SIM1 or SIM2 when the device supports it. Priority CRM does not intercept or record cellular audio. Recording import depends on the dialer exposing its recording file and the employee granting audio access.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                Text("Calls always go through your phone's own dialer. Priority CRM cannot hear or record them. It only takes over a recording the dialer saved as a file, and only after you confirm that the customer agreed.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             }
+            RecordingCheck(data,autoCallLog to autoRecordingImport)
             CrmCard{
                 Text("Server & AI",style=MaterialTheme.typography.titleMedium)
                 KeyValue("Server",session?.origin.orEmpty())
@@ -262,12 +264,12 @@ fun SyncScreen(vm:CrmViewModel,nav:NavHostController){
             items(pending,key={it.id}){p->
                 val payload=try{JSONObject(p.payload)}catch(_:Exception){JSONObject()}
                 val rec=payload.optJSONObject("data")?:payload
-                val kind=rec.optString("kind").ifEmpty{if(p.operation=="upload")"recording" else "record"}
+                val kind=rec.optString("kind").ifEmpty{when(p.operation){"upload"->"recording";"call"->"call";else->"record"}}
                 val title=rec.optString("name").ifBlank{rec.optString("title")}.ifBlank{rec.optString("body").take(40)}.ifBlank{data.leadName(rec.optString("lead")).orEmpty()}.ifBlank{data.byId[p.record]?.optString("name").orEmpty()}
                 CrmCard(Modifier.testTag("pending-${p.state.ifEmpty{"waiting"}}")){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){
-                            Text((when(p.operation){"remove"->"Delete ";"upload"->"Upload ";else->if(rec.optInt("rev")>0)"Edit " else "New "})+kind+if(title.isNotBlank())" · $title" else "",style=MaterialTheme.typography.titleSmall)
+                            Text((when(p.operation){"remove"->"Delete ";"upload"->"Upload ";"call"->"Complete ";else->if(rec.optInt("rev")>0)"Edit " else "New "})+kind+if(title.isNotBlank())" · $title" else "",style=MaterialTheme.typography.titleSmall)
                             Text("Queued "+when_(p.created)+(if(p.attempts>0)" · ${p.attempts} attempt(s)" else ""),style=MaterialTheme.typography.labelSmall,color=Brand.Sub)
                         }
                         when(p.state){"conflict"->Pill("Conflict",Brand.Danger,Brand.DangerBg);"rejected"->Pill("Rejected",Brand.Warn,Brand.WarnBg);else->Pill(if(online)"Pending" else "Offline",Brand.Blue,Brand.BlueBg)}

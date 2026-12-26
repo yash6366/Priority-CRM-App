@@ -59,6 +59,7 @@ fun CallsScreen(vm:CrmViewModel,nav:NavHostController){
     }){
         Column(Modifier.padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             SearchField(query,{query=it},"Search customer, outcome, notes")
+            CallTasks(vm,data)
             FilterRow(listOf("all" to "All","mine" to "Logged by me","out" to "Outgoing","in" to "Incoming","missed" to "Not answered"),filter,{filter=it})
         }
         if(!access.can("calls","read"))EmptyState(Icons.Filled.Block,"No access to calls","Ask the owner to grant call history access.")
@@ -70,29 +71,25 @@ fun CallsScreen(vm:CrmViewModel,nav:NavHostController){
                     modifier=Modifier.testTag("call-row"),
                     leading={Box(Modifier.size(40.dp).background(if(out)Brand.BlueBg else Brand.Pale,RoundedCornerShape(20.dp)),contentAlignment=Alignment.Center){Icon(if(out)Icons.AutoMirrored.Filled.CallMade else Icons.AutoMirrored.Filled.CallReceived,null,tint=if(out)Brand.Blue else Brand.Green)}},
                     meta=when_(c.optLong("created"))+" · "+minutes(c.optDouble("minutes",0.0))+(c.optString("agent").let{if(it.isBlank())"" else " · $it"})+(if(c.optBoolean("pendingSync"))" · waiting to sync" else ""),
-                    trailing={Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)}){nav.navigate(Routes.call(c.optString("id")))}
+                    trailing={Column(horizontalAlignment=Alignment.End){RecordingPill(c);Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)}}){nav.navigate(Routes.call(c.optString("id")))}
             }
         }
-        if(dialpad)DialpadDialog(onDismiss={dialpad=false},onCall={number,recordingConsent->
-            try{Phone.dial(ctx,number);if(recordingConsent)AutoCallCapture.consent(ctx,number);dialpad=false;true}
-            catch(e:Exception){vm.say(e.message?:"Phone dialer unavailable")}
-                false
-        })
+        if(dialpad)DialpadDialog(vm,data){dialpad=false}
     }
 }
 
 @Composable
-private fun DialpadDialog(onDismiss:()->Unit,onCall:(String,Boolean)->Boolean){
-    val ctx=LocalContext.current
+private fun DialpadDialog(vm:CrmViewModel,data:CrmData,onDismiss:()->Unit){
     var number by rememberSaveable{mutableStateOf("")}
-    var authorized by rememberSaveable(number){mutableStateOf(false)}
-    var recordingConsent by rememberSaveable(number){mutableStateOf(false)}
+    val who=remember(number,data){data.leads.filter{!it.optBoolean("archived")&&Rules.matchIndian(number,it.optString("phone"))}}
+    var chosen by rememberSaveable(number){mutableStateOf("")}
+    val lead=who.singleOrNull()?:who.firstOrNull{it.optString("id")==chosen}
     val keys=listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "" to "", "0" to "+", "" to "")
     AlertDialog(
         onDismissRequest=onDismiss,
         title={Text("Dial a number")},
         text={
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 OutlinedTextField(
                     value=number,
                     onValueChange={},
@@ -124,20 +121,23 @@ private fun DialpadDialog(onDismiss:()->Unit,onCall:(String,Boolean)->Boolean){
                         }
                     }
                 }
-                CheckRow(authorized,{authorized=it},"I am authorised to contact this customer.")
-                if(BuildConfig.CALL_LOG_ENABLED&&AutoCallCapture.audioEnabled(ctx))CheckRow(recordingConsent,{recordingConsent=it},"Customer agreed to recording and CRM import.")
-                Text("Your phone's dialer opens so you can review and place the call.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                if(who.size>1){
+                    Text("Several customers have this number. Which one do you call?",style=MaterialTheme.typography.bodySmall)
+                    FilterRow(who.map{it.optString("id") to it.optString("name")},chosen,{chosen=it})
+                }
+                if(runCatching{Rules.phone(number)}.isSuccess){
+                    Text(lead?.let{"Customer: "+it.optString("name")}?:if(who.isEmpty())"Not a customer in this CRM, so the call is not followed." else "",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                    val open=lead==null||lead.optString("permission")!="Opted out"
+                    DialOptions(vm,data,number,open&&(who.isEmpty()||lead!=null),tracked=lead!=null){sim,agreed->vm.placeCall(lead?.optString("id"),number,sim,agreed,onDismiss)}
+                    if(!open)Text("Opted out. Outbound calling disabled.",style=MaterialTheme.typography.bodySmall,color=Brand.Danger)
+                }
             }
         },
-        confirmButton={
-            Button(enabled=authorized&&runCatching{Rules.phone(number)}.isSuccess,onClick={if(onCall(number,recordingConsent))onDismiss()},modifier=Modifier.testTag("dialpad-call")){
-                Icon(Icons.Filled.Call,null);Spacer(Modifier.width(6.dp));Text("Call")
-            }
-        },
+        confirmButton={},
         dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}}
     )
 }
-private fun minutes(m:Double)=if(m<1)"${(m*60).toInt()}s" else "${"%.1f".format(m)} min"
+internal fun minutes(m:Double)=if(m<1)"${(m*60).toInt()}s" else "${"%.1f".format(m)} min"
 
 @Composable
 fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
@@ -157,7 +157,7 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
     var note by remember(id){mutableStateOf("")}
     var targetLanguage by remember(id){mutableStateOf("English")}
     var translation by remember(id){mutableStateOf<JSONObject?>(null)}
-    var pickTarget by remember{mutableStateOf<Pair<String,Int>?>(null)}
+    var pickTarget by rememberSaveable{mutableStateOf<String?>(null)}
     var downloadTarget by remember{mutableStateOf<Pair<String,Int>?>(null)}
     val localAI=status?.optBoolean("localAI")==true;val cloudAI=status?.optBoolean("cloudAI")==true
     val cloudTranscribe=status?.optBoolean("cloudTranscribe")==true;val gateway=status?.optBoolean("aiGateway")==true
@@ -173,12 +173,9 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val target=pickTarget;pickTarget=null
         if(uri!=null&&target!=null)vm.run{
-            withContext(Dispatchers.IO){Sync.store.withLock{
-                require(Vault(ctx).load()?.identity==session?.identity){"Sign in again"}
-                val p=Phone.importRecording(ctx,uri,target.first,target.second)
-                try{CrmDatabase.get(ctx).dao().enqueue(p.copy(ownerScope=WorkspaceBinding.scope(Vault(ctx).load()?:error("Sign in again"))))}catch(e:Exception){File(ctx.filesDir,"recordings/"+p.file).delete();throw e}
-            }}
-            Sync.schedule(ctx);consent=false;vm.say("Recording stored encrypted and queued for upload.")
+            require(Vault(ctx).load()?.identity==session?.identity){"Sign in again"}
+            AutoCallCapture.attach(ctx,target,uri,true)
+            consent=false;vm.say("Recording stored encrypted and queued for upload.")
         }
     }
     val downloadPicker=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")){uri->
@@ -193,13 +190,16 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
             }finally{sealed.delete()}
         }
     }
-    fun act(action:String){
+    val policy=remember(data.studioConfig){RecordingPolicy.from(data.studioConfig)}
+    fun act(action:String,more:JSONObject=JSONObject()){
         val r=review?:return
         vm.run{
             val x=Sync.review(action,id).put("version",r.getInt("version")).put("consent",consent).put("nonce",UUID.randomUUID().toString())
             if(action=="text")x.put("text",note)
+            more.keys().forEach{x.put(it,more.get(it))}
             review=withContext(Dispatchers.IO){vm.api().voice(x)}
             consent=false;cloudConsent=false;vm.say("Review updated")
+            if(action in setOf("process","to_lead","item"))Sync.schedule(ctx)
         }
     }
     ScreenFrame(vm,nav,"Call review",subtitle=call?.let{data.leadName(it.optString("lead"))},back=true,actions={IconButton(onClick={load()},enabled=online){Icon(Icons.Filled.Refresh,"Refresh review")}}){
@@ -208,22 +208,34 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
             CrmCard{
                 Text(call.optString("direction")+" · "+call.optString("outcome"),style=MaterialTheme.typography.titleMedium)
                 KeyValue("When",stamp(call.optLong("created")));KeyValue("Duration",minutes(call.optDouble("minutes",0.0)));KeyValue("Agent",call.optString("agent"));KeyValue("Notes",call.optString("note"))
+                call.optJSONObject("session")?.let{s->KeyValue("SIM",(s.optJSONObject("sim")?:s.optJSONObject("simWanted"))?.let{(if(it.optInt("slot")>0)"SIM ${it.optInt("slot")} · " else "")+it.optString("label")+(if(s.has("sim"))"" else " (wanted, not confirmed)")}.orEmpty())}
+                RecordingPill(call)
+                call.optJSONObject("recording")?.optString("reason")?.takeIf{it.isNotBlank()}?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}
                 TextButton(onClick={nav.navigate(Routes.lead(call.optString("lead")))}){Text("Open customer")}
             }
+            CallTasks(vm,data,call=id)
             val r=review
             when{
-                call.optBoolean("pendingSync")->CrmCard{Text("This call is waiting to sync. Recording and AI review are available after it reaches the server.",color=Brand.Sub)}
-                !online->CrmCard{Text("Recording review and AI summaries need a connection.",color=Brand.Sub)}
+                call.optBoolean("pendingSync")||!online->CrmCard{
+                    Text(if(online)"This call is waiting to sync. Its recording and AI review open after it reaches the server." else "Listening and AI summaries need a connection.",color=Brand.Sub)
+                    // A recording can be handed over offline. It waits encrypted on this phone.
+                    if(policy.enabled&&policy.manual&&!uploading&&RecordingState.of(call).let{it==null||it in RecordingState.PHONE}&&access.can("calls","edit")){
+                        CheckRow(consent,{consent=it},"Customer agreed to recording, storage and this processing.")
+                        Button(enabled=consent,onClick={pickTarget=id;picker.launch(arrayOf("audio/*","video/mp4","application/octet-stream"))}){Icon(Icons.Filled.UploadFile,null);Spacer(Modifier.width(6.dp));Text("Choose recording (max 20 MB)")}
+                    }
+                    if(uploading)Text("Recording encrypted on this phone, waiting to upload.",color=Brand.Sub)
+                }
                 loadError!=null->ErrorState(loadError!!){load()}
                 r==null->LoadingState("Loading review")
                 else->{
-                    val hasAudio=r.optJSONObject("audio")!=null
+                    val hasAudio=r.optJSONObject("audio")!=null||r.optBoolean("stored")
                     val perms=r.optJSONObject("permissions")
                     CrmCard{
                         Text("Recording",style=MaterialTheme.typography.titleSmall)
                         Text(if(hasAudio)"Private recording saved" else if(uploading)"Recording encrypted on this phone, uploading…" else "No recording stored",color=Brand.Sub)
                         CheckRow(consent,{consent=it},"Customer agreed to recording, storage and this processing.")
-                        if(!hasAudio&&!uploading)Button(enabled=consent,onClick={pickTarget=id to r.getInt("version");picker.launch(arrayOf("audio/*","video/mp4","application/octet-stream"))}){Icon(Icons.Filled.UploadFile,null);Spacer(Modifier.width(6.dp));Text("Choose recording (max 4 MB)")}
+                        if(!hasAudio&&!uploading&&!(policy.enabled&&policy.manual))Text("Your business does not allow attaching recordings by hand.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                        else if(!hasAudio&&!uploading)Button(enabled=consent,onClick={pickTarget=id;picker.launch(arrayOf("audio/*","video/mp4","application/octet-stream"))}){Icon(Icons.Filled.UploadFile,null);Spacer(Modifier.width(6.dp));Text("Choose recording (max 20 MB)")}
                         if(hasAudio&&perms?.optBoolean("listen")==true)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             OutlinedButton(enabled=!playing,onClick={vm.run{
                                 val f=File.createTempFile("review-",".audio",ctx.cacheDir)
@@ -237,7 +249,7 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
                         }
                         if(hasAudio&&perms?.optBoolean("listen")!=true)Text("You do not have permission to listen to this recording.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                         if(hasAudio&&perms?.optBoolean("download")==true)TextButton(onClick={downloadTarget=id to r.getInt("version");downloadPicker.launch("call-recording.m4a")}){Icon(Icons.Filled.Download,null);Text("Download recording")}
-                        Text("This app does not intercept SIM call audio. Import a recording made by a supported dialer.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                        Text("Priority CRM does not record telephone audio. It only takes over a recording that your phone's own dialer made, after the customer agreed.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                     }
                     CrmCard{
                         Text("Transcript",style=MaterialTheme.typography.titleSmall)
@@ -247,7 +259,12 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
                             if(localAI)Button(enabled=consent,onClick={act("localTranscribe")}){Text("Transcribe on server (Whisper)")}
                             else if(cloudTranscribe)Button(enabled=consent&&cloudConsent,onClick={act("transcribe")}){Text("Transcribe with OpenAI")}
                         }
-                        if(perms?.optBoolean("transcript")==true&&r.optString("transcript").isNotBlank())Text(r.optString("transcript"),style=MaterialTheme.typography.bodyMedium)
+                        if(perms?.optBoolean("transcript")==true&&perms.optBoolean("aiReview")&&policy.analysis!="off"&&(hasAudio||r.optString("transcript").isNotBlank())){
+                            val waiting=RecordingState.of(call)=="transcription_pending"
+                            OutlinedButton(enabled=consent&&!waiting,onClick={act("process")}){Icon(Icons.Filled.AutoAwesome,null);Spacer(Modifier.width(6.dp));Text(if(waiting)"Waiting for the voice engine" else if(r.optString("transcript").isBlank())"Write down with own voice engine" else "Read through with own AI")}
+                            Text("Runs only on your own computer. Nothing goes to another company.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                        }
+                        if(perms?.optBoolean("transcript")==true&&r.optString("transcript").isNotBlank())Transcript(r)
                         if(perms?.optBoolean("transcript")==true&&cloudAI&&r.optString("transcript").isNotBlank()){
                             Text("Translation keeps the original transcript unchanged.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                             CheckRow(cloudConsent,{cloudConsent=it},"I authorize cloud AI to process this transcript.")
@@ -263,6 +280,7 @@ fun CallReviewScreen(vm:CrmViewModel,nav:NavHostController,id:String){
                         }
                         if(!consent)Text("Tick the customer consent above to save a transcript.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                     }
+                    if(perms?.optBoolean("aiReview")==true)r.optJSONObject("insights")?.let{Insights(it,access.can("calls","edit"),access.can("leads","create"),::act)}
                     CrmCard{
                         Text("AI summary",style=MaterialTheme.typography.titleSmall)
                         val canSummarise=r.optString("transcript").isNotBlank()

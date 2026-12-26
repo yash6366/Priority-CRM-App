@@ -2,6 +2,7 @@
 // Shared between the web app, Node backend, and configuration export/import.
 
 import { defaultVoiceFlags, normalizeVoiceFlags } from "./voice-config.mjs";
+import { normalizeRecording } from "./recordings.mjs";
 
 export const STUDIO_CONFIG_ID = "priority_studio_config";
 
@@ -245,6 +246,7 @@ export function defaultStudioConfig() {
       retentionDays: 365,
       requireRecordingConsent: true,
     },
+    recording: normalizeRecording(null, 365),
   };
 }
 
@@ -435,6 +437,7 @@ export function normalizeStudioConfig(raw) {
     retentionDays: Math.max(30, Math.min(3650, Number(secIn.retentionDays) || 365)),
     requireRecordingConsent: secIn.requireRecordingConsent !== false,
   };
+  const recording = normalizeRecording(raw.recording, security.retentionDays);
 
   return {
     version: Number(raw.version) || 1,
@@ -448,6 +451,7 @@ export function normalizeStudioConfig(raw) {
     automations,
     notifications,
     security,
+    recording,
   };
 }
 

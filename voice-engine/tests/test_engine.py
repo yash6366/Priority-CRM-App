@@ -263,3 +263,49 @@ def test_only_the_sound_changes_and_a_finished_sentence_is_known():
     assert speech.spoken_form("98450 12345") == "9 8 4 5 0, 1 2 3 4 5"
     assert "ads" in speech.spoken_form("downloads")
     assert session.finished("ನನಗೆ website ಬೇಕು.") and not session.finished("ನನಗೆ website") and not session.finished("ನನ್ನ budget ಮತ್ತು.")
+
+
+# ---- finished recordings ----
+
+
+def test_recordings_need_the_secret_and_wait_for_conversations(monkeypatch):
+    import recording
+
+    async def done(data, language, occupied):
+        return {"segments": [], "bytes": len(data), "language": language}
+
+    monkeypatch.setattr(recording, "write_down", done)
+    web = TestClient(main.app)
+    assert web.post("/transcribe", content=b"x").status_code == 401
+    assert web.post("/transcribe", content=b"x", headers={**AUTH, "Origin": "https://crm.test"}).status_code == 401
+    assert web.post("/transcribe?language=kn", content=b"xyz", headers=AUTH).json() == {"segments": [], "bytes": 3, "language": "kn"}
+    monkeypatch.setattr(recording, "LIMIT", 2)
+    assert web.post("/transcribe", content=b"xyz", headers=AUTH).status_code == 422
+    main.active.add("a conversation")
+    try:
+        assert web.post("/transcribe", content=b"x", headers=AUTH).status_code == 429
+    finally:
+        main.active.clear()
+
+
+def test_a_damaged_recording_is_refused_and_a_good_one_is_cut_at_the_pauses(monkeypatch):
+    import io
+    import wave
+
+    import recording
+
+    with pytest.raises(recording.Unreadable):
+        recording.decode(b"this is not a sound file at all")
+    file = io.BytesIO()
+    with wave.open(file, "wb") as w:
+        w.setnchannels(2), w.setsampwidth(2), w.setframerate(8000)
+        w.writeframes(np.zeros(8000 * 2 * 3, dtype=np.int16).tobytes())
+    samples = recording.decode(file.getvalue())
+    assert abs(len(samples) / 16000 - 3) < 0.05
+    assert recording.split(samples) == []  # Silence is not sent to a recogniser, which would invent words.
+    monkeypatch.setattr(recording, "split", lambda s: [(0, 16000), (16000, 48000)])
+    monkeypatch.setattr(recording, "choose", lambda s, language: "kn")
+    monkeypatch.setattr(recording, "ears", lambda language: ("test", lambda s: "one" if len(s) == 16000 else " "))
+    waits = iter([True, False, False])
+    out = asyncio.run(recording.write_down(file.getvalue(), "auto", lambda: next(waits)))
+    assert out["segments"] == [{"from": 0.0, "to": 1.0, "text": "one"}] and out["language"] == "kn"

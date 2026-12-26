@@ -100,6 +100,10 @@ The same phone number may exist in two businesses. These are two customers and a
 
 **Why customer records stay JSON.** `records` holds fields that every business can define for itself. What must be guaranteed or searched (business, owner, phone, states, handovers, enquiries) has its own column, index or table. Splitting the rest into tables would have required moving all live data at once, for no new guarantee. It remains possible later, kind by kind.
 
+## Recordings of employee calls
+
+A call is a record of kind `call`; its session and the state of its recording are part of it. Sound, transcript and AI suggestions are private and live in `call_reviews`. `recording_parts` (step `0016`) holds the parts of a large upload until they are joined. One sound file can belong to one call only.
+
 ## Moving the live data
 
 Never done yet. It needs the owner's separate approval. Rehearsed in `tests/business-upgrade.test.mjs`: a database as the live version has it (steps 0 to 13) with customers, tasks, calls and members is upgraded. Every row, link and id is compared afterwards, and the way back is tried.

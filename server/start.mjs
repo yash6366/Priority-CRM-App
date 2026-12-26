@@ -65,6 +65,20 @@ if (cmd === "recover") {
     }
   }, 5000);
   jobs.unref();
+  let reading = false;
+  const recordings = setInterval(async () => {
+    if (reading) return;
+    reading = true;
+    try {
+      while (await server.runRecordings()) if (stopped) break;
+    } catch (error) {
+      console.error("Recording work failed", { code: error.code || "", name: error.name, message: error.message });
+    } finally {
+      reading = false;
+    }
+  }, 10000);
+  recordings.unref();
+  let stopped = false;
   server.listen(port, host, () => {
     console.log("Priority CRM " + uri.origin);
     void (async () => {
@@ -78,6 +92,8 @@ if (cmd === "recover") {
   for (const sig of ["SIGINT", "SIGTERM"])
     process.once(sig, () => {
       clearInterval(jobs);
+      clearInterval(recordings);
+      stopped = true;
       server.close(async () => {
         await storage.close();
         process.exit(0);

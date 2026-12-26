@@ -24,15 +24,15 @@ export const aiAdapters = {
   llm: {
     ollama: {
       label: "Ollama (own server)", paid: false, live: true, fields: [url("http://127.0.0.1:11434", "The administrator must allow this host in CRM_VOICE_PRIVATE_HOSTS."), model("An installed model, for example qwen2.5:7b")],
-      async chat({ config }, messages, { text = false, max = 300 } = {}) {
-        const r = (await http(await endpoint(config, "/api/chat"), { method: "POST", timeout: 20000, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: config.model, stream: false, ...(text ? {} : { format: "json" }), options: { temperature: text ? 0 : 0.2, num_predict: max }, messages }) })).json();
+      async chat({ config }, messages, { text = false, max = 300, timeout = 20000 } = {}) {
+        const r = (await http(await endpoint(config, "/api/chat"), { method: "POST", timeout, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: config.model, stream: false, ...(text ? {} : { format: "json" }), options: { temperature: text ? 0 : 0.2, num_predict: max }, messages }) })).json();
         return r.message?.content || "";
       },
     },
     openai_compatible: {
       label: "OpenAI or a compatible service", paid: true, live: true, fields: [url("", "Base address ending in /v1"), model("Model name used by that service"), key],
-      async chat({ config, secret }, messages, { text = false, max } = {}) {
-        const r = (await http(await endpoint(config, "/chat/completions"), { method: "POST", timeout: 20000, headers: { "Content-Type": "application/json", ...auth(secret) }, body: JSON.stringify({ model: config.model, messages, ...(text ? { temperature: 0 } : { response_format: { type: "json_object" } }), ...(max ? { max_tokens: max } : {}) }) })).json();
+      async chat({ config, secret }, messages, { text = false, max, timeout = 20000 } = {}) {
+        const r = (await http(await endpoint(config, "/chat/completions"), { method: "POST", timeout, headers: { "Content-Type": "application/json", ...auth(secret) }, body: JSON.stringify({ model: config.model, messages, ...(text ? { temperature: 0 } : { response_format: { type: "json_object" } }), ...(max ? { max_tokens: max } : {}) }) })).json();
         return r.choices?.[0]?.message?.content || "";
       },
     },

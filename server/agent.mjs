@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { check } from "./meta.mjs";
-export const MAX = 4000000;
+export const MAX = 4000000; // One request. A hosting platform accepts little more.
+export const MAX_RECORDING = 20000000; // A whole recording, sent in parts.
 const types = {
   mp3: "audio/mpeg",
   mpeg: "audio/mpeg",
@@ -10,8 +11,11 @@ const types = {
   webm: "audio/webm",
   ogg: "audio/ogg",
   flac: "audio/flac",
+  amr: "audio/amr",
+  "3gp": "audio/3gpp",
+  aac: "audio/aac",
 };
-export function audioInfo(name, bytes) {
+export function audioInfo(name, bytes, max = MAX) {
   const ext = name.toLowerCase().split(".").pop();
   const header = new TextDecoder().decode(bytes.slice(0, 24));
   const valid = {
@@ -27,15 +31,19 @@ export function audioInfo(name, bytes) {
     m4a: header.slice(4, 8) === "ftyp",
     ogg: header.startsWith("OggS"),
     flac: header.startsWith("fLaC"),
+    // Formats some phone dialers write.
+    amr: header.startsWith("#!AMR"),
+    "3gp": header.slice(4, 8) === "ftyp",
+    aac: bytes[0] === 255 && (bytes[1] & 246) === 240,
   };
   check(
-    bytes.byteLength >= 32 && bytes.byteLength <= MAX,
-    "Use a recording of up to 4 MB.",
+    bytes.byteLength >= 32 && bytes.byteLength <= max,
+    "Use a recording of up to " + Math.round(max / 1000000) + " MB.",
   );
   check(
     Object.hasOwn(types, ext) &&
       valid[ext === "mpeg" ? "mp3" : ext === "mp4" ? "m4a" : ext],
-    "Unsupported recording. Choose an MP3, WAV, M4A, MP4, FLAC, OGG or WebM audio file.",
+    "Unsupported recording. Choose an MP3, WAV, M4A, MP4, AAC, AMR, 3GP, FLAC, OGG or WebM audio file.",
   );
   return { ext, type: types[ext], size: bytes.byteLength };
 }

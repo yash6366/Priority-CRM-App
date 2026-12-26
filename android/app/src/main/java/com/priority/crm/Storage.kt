@@ -44,7 +44,35 @@ data class Pending(
     @ColumnInfo(defaultValue="0") val updated:Long=0,
     @ColumnInfo(defaultValue="''") val ownerScope:String="",
 )
+/**
+ * One call the CRM follows on this phone: opened from the app, or found in the call list for a known customer.
+ * [id] is the id of the call in the CRM. It holds no sound; candidates are only names of files the dialer made.
+ */
+@Entity(tableName="captures")
+data class Capture(
+    @PrimaryKey val id:String,
+    val ownerScope:String,
+    val lead:String,
+    val number:String,
+    val direction:String,
+    val started:Long,
+    val state:String,
+    /** When the employee confirmed that the customer agreed to being recorded. 0 = not confirmed. */
+    @ColumnInfo(defaultValue="0") val consentAt:Long=0,
+    @ColumnInfo(defaultValue="''") val reason:String="",
+    @ColumnInfo(defaultValue="0") val date:Long=0,
+    @ColumnInfo(defaultValue="0") val duration:Long=0,
+    @ColumnInfo(defaultValue="''") val candidates:String="",
+)
 @Dao interface CrmDao {
+    @Query("SELECT * FROM captures ORDER BY started DESC") fun capturesFlow():Flow<List<Capture>>
+    @Query("SELECT * FROM captures ORDER BY started") suspend fun captures():List<Capture>
+    @Query("SELECT * FROM captures WHERE id=:id") suspend fun capture(id:String):Capture?
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun putCapture(c:Capture)
+    @Query("DELETE FROM captures WHERE id=:id") suspend fun removeCapture(id:String)
+    @Query("UPDATE captures SET state=:state,reason=:reason,candidates='' WHERE id=:id") suspend fun captureState(id:String,state:String,reason:String="")
+    @Query("UPDATE captures SET ownerScope=:to WHERE ownerScope=:from") suspend fun moveCaptures(from:String,to:String):Int
+    @Query("DELETE FROM captures") suspend fun clearCaptures()
     @Query("SELECT * FROM records ORDER BY kind,id") fun observe():Flow<List<Record>>
     @Query("SELECT * FROM records") suspend fun allRecords():List<Record>
     @Query("SELECT * FROM outbox ORDER BY created") fun pendingFlow():Flow<List<Pending>>
@@ -78,7 +106,7 @@ data class Pending(
  * - From version 2 every change ships an explicit [Migration] in [CrmDatabase.MIGRATIONS]; schemas are
  *   exported to app/schemas and destructive fallback is never enabled, so queued offline edits survive upgrades.
  */
-@Database(entities=[Record::class,Pending::class,VoiceCache::class],version=4,exportSchema=true)
+@Database(entities=[Record::class,Pending::class,VoiceCache::class,Capture::class],version=5,exportSchema=true)
 abstract class CrmDatabase:RoomDatabase() {
     abstract fun dao():CrmDao
     companion object {
@@ -91,6 +119,10 @@ abstract class CrmDatabase:RoomDatabase() {
         },object:androidx.room.migration.Migration(3,4){
             override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase){
                 db.execSQL("CREATE TABLE IF NOT EXISTS `voice_cache` (`id` TEXT NOT NULL, `ownerScope` TEXT NOT NULL, `json` TEXT NOT NULL, `fetched` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+            }
+        },object:androidx.room.migration.Migration(4,5){
+            override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS `captures` (`id` TEXT NOT NULL, `ownerScope` TEXT NOT NULL, `lead` TEXT NOT NULL, `number` TEXT NOT NULL, `direction` TEXT NOT NULL, `started` INTEGER NOT NULL, `state` TEXT NOT NULL, `consentAt` INTEGER NOT NULL DEFAULT 0, `reason` TEXT NOT NULL DEFAULT '', `date` INTEGER NOT NULL DEFAULT 0, `duration` INTEGER NOT NULL DEFAULT 0, `candidates` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`id`))")
             }
         })
         @Volatile private var instance:CrmDatabase?=null
@@ -213,11 +245,11 @@ object DataKey {
         return c.doFinal(sealed.copyOfRange(16,sealed.size))
     }
     fun isSealed(f:File):Boolean=f.inputStream().use{val h=ByteArray(4);it.read(h)==4 && h.contentEquals(MAGIC)}
-    /** Encrypts a stream into [dest] (bounded by the caller; recordings are capped at 4 MB). */
+    /** Encrypts a stream into [dest] (bounded by the caller; recordings are capped at 20 MB). */
     fun sealStream(ctx:Context,input:InputStream,dest:File,limit:Long):Long {
         val bytes=java.io.ByteArrayOutputStream()
         var total=0L;val buf=ByteArray(8192)
-        while(true){val n=input.read(buf);if(n<0)break;total+=n;require(total<=limit){"Maximum recording size is 4 MB"};bytes.write(buf,0,n)}
+        while(true){val n=input.read(buf);if(n<0)break;total+=n;require(total<=limit){"Maximum recording size is ${limit/1_000_000} MB"};bytes.write(buf,0,n)}
         dest.writeBytes(seal(ctx,bytes.toByteArray()))
         return total
     }

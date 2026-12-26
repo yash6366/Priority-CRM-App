@@ -93,6 +93,12 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     val elsewhere:StateFlow<List<Pending>> = combine(db.flatMapLatest{it.dao().pendingFlow()},session){items,s->
         if(s==null)emptyList() else items.filter{it.ownerScope!=WorkspaceBinding.scope(s)&&WorkspaceBinding.sameEmployee(it.ownerScope,s)}
     }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    /** Calls this phone follows in the open business. */
+    val captures:StateFlow<List<Capture>> = combine(db.flatMapLatest{it.dao().capturesFlow()},session){items,s->
+        val scope=s?.let{WorkspaceBinding.scope(it)};items.filter{it.ownerScope==scope}
+    }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    /** An audio file another app shared, until the employee chose its call. */
+    val shared=MutableStateFlow<android.net.Uri?>(null)
     /** Counts how often a business was opened here. The screens start again from Home each time. */
     val opened=MutableStateFlow(0)
     val access:StateFlow<Access> = combine(profile,session){u,s->Access.from(u,s?.identity.orEmpty())}.stateIn(viewModelScope,SharingStarted.Eagerly,Access.from(null,""))
@@ -264,11 +270,18 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
         say("Local data cleared.")
     }
     private var lastForeground=0L
+    private var captureJob:kotlinx.coroutines.Job?=null
     private fun processCallCapture(){
-        if(session.value!=null&&BuildConfig.CALL_LOG_ENABLED)viewModelScope.launch(Dispatchers.IO){
+        if(session.value!=null&&BuildConfig.CALL_LOG_ENABLED&&captureJob?.isActive!=true)captureJob=viewModelScope.launch(Dispatchers.IO){
             try{
                 if(!loaded.value)withContext(Dispatchers.Default){loaded.first{it}}
-                AutoCallCapture.lock.withLock{AutoCallCapture.process(ctx,data.value,session.value?.identity.orEmpty(),access.value.can("calls","create"),online.value)}
+                // A dialer may write the call and its recording some seconds after the employee is back.
+                for(wait in listOf(0L,3_000L,9_000L,30_000L)){
+                    kotlinx.coroutines.delay(wait)
+                    val s=session.value?:break
+                    AutoCallCapture.run(ctx,data.value,s,access.value.can("calls","create"))
+                    if(captures.value.none{it.state==CaptureState.DIALLING||it.state=="awaiting_import"})break
+                }
             }catch(_:Exception){/* Device permissions or a temporarily unavailable call log must not interrupt CRM use. */}
         }
     }
@@ -295,6 +308,14 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     fun queue(row:JSONObject,op:String="save",done:String="Saved. Syncing in the background.",after:()->Unit={})=store(op,row){
         Sync.enqueue(ctx,row,op);say(if(online.value)done else "Saved offline. Will sync when connected.");after()
     }
+    /** Saves the call first and opens the dialer then, so a call is known whatever happens to the app meanwhile. */
+    fun placeCall(lead:String?,number:String,sim:Phone.Sim?,agreed:Boolean,after:()->Unit={})=store("dial",JSONObject().put("id",number)){
+        val id=if(lead!=null&&access.value.can("calls","create"))AutoCallCapture.begin(ctx,lead,number,sim,agreed) else null
+        try{withContext(Dispatchers.Main){Phone.dial(ctx,number,sim)}}catch(e:Exception){id?.let{AutoCallCapture.cancel(ctx,it)};throw e}
+        if(sim!=null)AutoCallCapture.setSimChoice(ctx,sim.account)
+        after()
+    }
+    fun capture(c:String,done:String="",after:()->Unit={},block:suspend ()->Unit)=store("capture",JSONObject().put("id",c).put("rev",1)){block();if(done.isNotEmpty())say(done);after()}
     fun remove(row:JSONObject,after:()->Unit={})=store("remove",row){Sync.enqueueRemove(ctx,row);say("Deleted. Syncing in the background.");after()}
     fun discard(p:Pending)=store("discard",JSONObject().put("id",p.id).put("rev",1)){Sync.discard(ctx,p.id);say("Queued change discarded")}
     fun retry(p:Pending)=run{Sync.retry(ctx,p.id);say("Retrying")}

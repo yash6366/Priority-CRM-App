@@ -24,6 +24,11 @@ class MainActivity:ComponentActivity() {
     override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);openFrom(intent)}
     /** Only chooses a screen; what it shows still depends on the signed-in employee. */
     private fun openFrom(intent:android.content.Intent?){
+        if(intent?.action==android.content.Intent.ACTION_SEND&&intent.type?.startsWith("audio/")==true){
+            @Suppress("DEPRECATION") val file=intent.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)
+            // Only what another app hands over. A file address could point into this app's own private storage.
+            if(file?.scheme=="content"&&file.authority?.startsWith(packageName)!=true)vm.shared.value=file
+        }
         if(intent?.getBooleanExtra(AiVoice.EXTRA,false)==true)vm.openVoice.value=true
         if(intent?.getBooleanExtra(Reminders.EXTRA_NOTICES,false)==true)vm.openNotices.value=true
     }

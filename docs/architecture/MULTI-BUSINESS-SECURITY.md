@@ -73,6 +73,8 @@ Switching it on without that work would look safe and not be. Needed first: a se
 - Pages carry protection headers. **To be checked on the web address after the next release.**
 - Backups are encrypted. The readable download contains no passwords, but it does contain customers: keep it private.
 
+- Call recordings follow the same separation, with rights for listening, reading, AI and downloading: [CALL-RECORDING.md](CALL-RECORDING.md).
+
 ## Proof
 
-`tests/businesses.test.mjs`, `business-upgrade.test.mjs`, `lead-journey.test.mjs`, `backup.test.mjs` and on Android `BusinessSwitchTest.kt` try to cross from one fictional business to another through every way listed above. No outside specialist has attacked the system yet.
+`tests/businesses.test.mjs`, `business-upgrade.test.mjs`, `lead-journey.test.mjs`, `backup.test.mjs`, `call-recordings.test.mjs` and on Android `BusinessSwitchTest.kt` try to cross from one fictional business to another through every way listed above. No outside specialist has attacked the system yet.

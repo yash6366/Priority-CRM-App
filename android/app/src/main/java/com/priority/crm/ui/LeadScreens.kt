@@ -123,14 +123,13 @@ fun LeadDetailRoute(vm:CrmViewModel,nav:NavHostController,id:String){
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,access:Access){
     val ctx=LocalContext.current
     val id=l.optString("id")
     val status by vm.status.collectAsStateWithLifecycle()
     var dialog by remember(id){mutableStateOf("")}
-    var authorized by remember(id,l.optString("phone")){mutableStateOf(false)}
-    var recordingConsent by remember(id,l.optString("phone")){mutableStateOf(false)}
     var history by remember(id){mutableStateOf<List<HistoryCall>>(emptyList())}
     var confirmArchive by remember(id){mutableStateOf(false)}
     var aiSummary by remember(id){mutableStateOf<JSONObject?>(null)}
@@ -188,7 +187,7 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
         if(data.isModuleEnabled("ai")&&!l.optBoolean("archived"))CrmCard{
             Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Filled.AutoAwesome,null,tint=Brand.Purple);Spacer(Modifier.width(8.dp));Text("AI assistance",style=MaterialTheme.typography.titleSmall)}
             Text("Create an editable summary or follow-up draft from this lead’s CRM history.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Button(enabled=!aiBusy,onClick={requestLeadAi("summarize_lead")}){Text(if(aiBusy)"Working…" else "Conversation summary")}
                 OutlinedButton(enabled=!aiBusy,onClick={requestLeadAi("suggest_followup")}){Text("Follow-up draft")}
             }
@@ -209,12 +208,11 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
                 Text("Review and edit before sending in Inbox or WhatsApp.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             }
         }
+        CallTasks(vm,data,id)
         if(l.optString("phone").isNotBlank())CrmCard{
             Text("Call customer",style=MaterialTheme.typography.titleSmall)
-            CheckRow(authorized,{authorized=it},"I am authorised to contact this customer.")
-            if(BuildConfig.CALL_LOG_ENABLED&&AutoCallCapture.audioEnabled(ctx))CheckRow(recordingConsent,{recordingConsent=it},"Customer agreed to recording and CRM import.")
+            DialOptions(vm,data,l.optString("phone"),allowed){sim,agreed->vm.placeCall(id,l.optString("phone"),sim,agreed)}
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Button(enabled=allowed&&authorized&&runCatching{Rules.phone(l.optString("phone"))}.isSuccess,onClick={try{Phone.dial(ctx,l.optString("phone"));if(recordingConsent)AutoCallCapture.consent(ctx,l.optString("phone"))}catch(e:Exception){vm.say(e.message?:"Dialer unavailable")}}){Icon(Icons.Filled.Call,null);Spacer(Modifier.width(6.dp));Text("SIM dialer")}
                 if(BuildConfig.CALL_LOG_ENABLED)OutlinedButton(onClick={
                     if(ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)==PackageManager.PERMISSION_GRANTED)vm.run{history=withContext(Dispatchers.IO){Phone.history(ctx,l.optString("phone"))};if(history.isEmpty())vm.say("No calls with this number in the last 30 days")}
                     else permission.launch(Manifest.permission.READ_CALL_LOG)
@@ -262,7 +260,7 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
             (startIdx until hist.length()).forEach{i->
                 val h=hist.optJSONObject(i)
                 if(h!=null){
-                    val from=h.optString("from"); val to=h.optString("to"); val by=h.optString("byName","User")
+                    val from=(if(h.isNull("from"))"" else h.optString("from")); val to=h.optString("to"); val by=h.optString("byName","User")
                     Text((if(from.isNotBlank())"$from → " else "")+"$to · $by",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                 }
             }
@@ -271,6 +269,7 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
         SectionTitle("Follow-ups (${tasks.count{!it.optBoolean("done")}} open)"){if(access.can("tasks","create"))TextButton(onClick={nav.navigate(Routes.taskEdit(lead=id))}){Text("Add")}}
         if(tasks.isEmpty())Text("No follow-ups for this customer.",color=Brand.Sub,style=MaterialTheme.typography.bodyMedium)
         tasks.forEach{t->TaskRow(t,data,access.can("tasks","edit"),{vm.queue(taskEdit(t,done=it),done=if(it)"Follow-up completed" else "Follow-up reopened")}){nav.navigate(Routes.taskEdit(t.optString("id")))}}
+        CallHistory(vm,nav,data,id)
         SectionTitle("Activity")
         val events=timeline(l,data)
         if(events.isEmpty())Text("No activity yet.",color=Brand.Sub)

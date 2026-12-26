@@ -49,12 +49,49 @@ class Api(private val origin:String,private val cookie:String="",private val bus
     /** AI call audio, kept in memory only. */
     fun aiVoiceRecording(id:String):ByteArray=audio("/api/crm",JSONObject().put("op","aivoice").put("action","recording_audio").put("id",id))
     fun voice(payload:JSONObject)=request("/api/voice",payload.here()).json
-    fun upload(id:String,version:Int,ext:String,file:File)=request("/api/voice?call=$id&v=$version&ext=$ext"+(if(business.isEmpty())"" else "&business=$business"),null,file).json
+    private fun raw(id:String,version:Int,ext:String,about:JSONObject,file:File,more:String="")=request("/api/voice?call=$id&v=$version&ext=$ext"+
+        listOf("source","match","agreed").joinToString(""){k->about.optString(k).let{if(it.isBlank())"" else "&$k=$it"}}+more+(if(business.isEmpty())"" else "&business=$business"),null,file).json
+    /** Sends a recording. A large one goes in parts; after an interruption only the missing ones are sent. */
+    fun sendRecording(id:String,version:Int,ext:String,file:File,sha:String,about:JSONObject):JSONObject {
+        if(file.length()<=Rules.PART_BYTES)return raw(id,version,ext,about,file)
+        val count=((file.length()+Rules.PART_BYTES-1)/Rules.PART_BYTES).toInt()
+        fun x(action:String)=JSONObject().put("action",action).put("id",id).put("version",version).put("sha",sha).put("consent",true).put("source",about.optString("source","manual"))
+        repeat(2){
+            val state=voice(x("parts"))
+            // Another try already finished it and only the answer was lost.
+            if(state.optJSONObject("audio")!=null)return state
+            val there=state.getJSONArray("parts").let{a->(0 until a.length()).map{a.getJSONObject(it).getInt("part")}.toSet()}
+            for(n in 0 until count)if(n !in there){
+                val part=File(file.path+".part")
+                try{
+                    java.io.RandomAccessFile(file,"r").use{f->
+                        val from=n.toLong()*Rules.PART_BYTES;val bytes=ByteArray(minOf(Rules.PART_BYTES.toLong(),file.length()-from).toInt())
+                        f.seek(from);f.readFully(bytes);part.writeBytes(bytes)
+                    }
+                    raw(id,version,ext,about,part,"&sha=$sha&part=$n")
+                }finally{part.delete()}
+            }
+            try{return voice(x("assemble").put("parts",count).put("name","recording.$ext").put("match",about.optString("match","employee")).put("agreedAt",about.optLong("agreed")))}
+            catch(e:ApiError){if(e.code!="parts_missing")throw e}
+        }
+        throw IOException("The recording did not arrive complete")
+    }
     fun downloadAudio(ctx:Context,id:String,version:Int,destination:File,action:String="audio") {
-        try{destination.writeBytes(DataKey.seal(ctx,audio("/api/voice",JSONObject().put("action",action).put("id",id).put("version",version))))}
+        try{
+            val out=ByteArrayOutputStream();var total:Long
+            // A long recording comes in parts. A server that does not know parts sends everything at once.
+            do{
+                val (bytes,size)=slice("/api/voice",JSONObject().put("action",action).put("id",id).put("version",version).put("from",out.size()))
+                total=size;out.write(bytes)
+                require(out.size()<=Rules.MAX_AUDIO_BYTES){"Recording exceeds limit"}
+            }while(out.size()<total&&bytes.isNotEmpty())
+            if(out.size()<total)throw IOException("The recording did not arrive complete")
+            destination.writeBytes(DataKey.seal(ctx,out.toByteArray()))
+        }
         catch(e:Exception){destination.delete();throw e}
     }
-    private fun audio(path:String,payload:JSONObject):ByteArray {
+    private fun audio(path:String,payload:JSONObject)=slice(path,payload).first
+    private fun slice(path:String,payload:JSONObject):Pair<ByteArray,Long> {
         val c=(URL(origin+path).openConnection() as HttpURLConnection).apply {
             requestMethod="POST";connectTimeout=15000;readTimeout=30000;instanceFollowRedirects=false;doOutput=true
             setRequestProperty("Origin",origin);setRequestProperty("X-Priority","1");setRequestProperty("Cookie",cookie);setRequestProperty("Content-Type","application/json")
@@ -63,10 +100,11 @@ class Api(private val origin:String,private val cookie:String="",private val bus
             c.outputStream.use{it.write(payload.here().toString().toByteArray())}
             if(c.responseCode!=200)throw ApiError(c.responseCode,"Recording not available to this account")
             require(c.contentType?.startsWith("audio/")==true){"Invalid audio response"}
+            val total=c.getHeaderField("X-Audio-Size")?.toLongOrNull()?:0L
             return c.inputStream.use{input->ByteArrayOutputStream().use{out->
                 var size=0L;val buf=ByteArray(8192)
                 while(true){val n=input.read(buf);if(n<0)break;size+=n;require(size<=Rules.MAX_AUDIO_BYTES){"Recording exceeds limit"};out.write(buf,0,n)}
-                out.toByteArray()
+                out.toByteArray() to total
             }}
         }finally{c.disconnect()}
     }
