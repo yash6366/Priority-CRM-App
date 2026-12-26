@@ -46,10 +46,13 @@ node --env-file=.dev-data/voice-demo.env tools/voice-service.mjs start
 
 Use `status`, `log`, `restart llm` (or `embed`, `speech`), `off`, `on` and `stop` in place of `start`. `off` stops the models but keeps the manager, so that the owner can start them again under AI Voice, Settings, Local AI. A second start is refused. Logs are in `voice-engine/runtime/logs` and hold no conversation. Paths, ports and graphics use are settings, listed at the top of the file.
 
-**Start with Windows.** This changes the computer, so the owner decides. It has not been run or tested. Replace the folder and the settings file with your own:
+**Start with Windows.** This changes the computer, so the owner decides. The owner approved it on 26 December 2026 and the task "Priority Voice AI" is set up on the development laptop. It starts the AI without a window when that person signs in, needs no administrator rights, and never starts a second copy. Starting it through Windows was tested; a real restart of the computer was not. For another computer, replace the folder and the settings file:
 
 ```powershell
-Register-ScheduledTask -TaskName "Priority Voice AI" -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) -Action (New-ScheduledTaskAction -Execute (Get-Command node).Source -Argument "--env-file=.dev-data/voice-demo.env tools/voice-service.mjs start" -WorkingDirectory "D:\Priority\Priority-CRM")
+$me = "$env:USERDOMAIN\$env:USERNAME"
+$action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument "--headless `"$((Get-Command node).Source)`" --env-file=.dev-data/voice-demo.env tools/voice-service.mjs start" -WorkingDirectory "D:\Priority\Priority-CRM"
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName "Priority Voice AI" -Action $action -Settings $settings -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $me) -Principal (New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited)
 ```
 
 To undo it: `Unregister-ScheduledTask -TaskName "Priority Voice AI"`.

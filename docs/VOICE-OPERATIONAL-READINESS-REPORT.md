@@ -87,7 +87,7 @@ Settings, **Local AI** (owner only) shows each part, memory, graphics card, mode
 | Service away | The rest of the CRM works; the screen says what to do (automated test) |
 | A copy left behind after a crash | Cleaned up at the next start. Written, not tried |
 
-It does not start with Windows. The command is in [VOICE-ENGINE-DEVELOPMENT.md](VOICE-ENGINE-DEVELOPMENT.md) and was **not** run: it needs the owner's approval.
+**Later the same day the owner approved starting it at Windows sign-in.** The task was set up and started through Windows: all parts ready in 12 s, a second start ignored, no window, and a spoken conversation worked. A real restart of the computer has not been tried. The score is unchanged until it has. See [VOICE-ENGINE-DEVELOPMENT.md](VOICE-ENGINE-DEVELOPMENT.md).
 
 ## Faults found by trying it, now fixed
 
@@ -129,7 +129,7 @@ Open: native acceptance, a provider with number, a public HTTPS address, the cal
 
 | Requirement | Before | Now | Why |
 |---|---:|---:|---|
-| Permanently installed and starts by itself | 1.5 / 3 | 2 | Controls, health and duplicate protection; not started with Windows |
+| Permanently installed and starts by itself | 1.5 / 3 | 2 | Controls, health and duplicate protection; sign-in start set up, not yet tried with a real restart |
 | Reply delay | 0.5 / 2 | 1.5 | 0.9 to 1.5 s; not measured by telephone |
 | **Total** | **75.5** | **77** | |
 
@@ -141,4 +141,4 @@ The word check and the confirmations earn no points yet: only a computer-made ca
 2. IISc's answer about the female voice's consent.
 3. Provider, number, HTTPS address and legal check, then one approved call.
 4. Local English and Hindi voices, and Hindi recognition.
-5. Approval to start the AI with Windows.
+5. One real restart of the computer, to see the AI come up by itself.
