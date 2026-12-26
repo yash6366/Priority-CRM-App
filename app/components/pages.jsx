@@ -10,7 +10,6 @@ import {
   PhoneCall,
   PhoneIncoming,
   PhoneOutgoing,
-  CalendarDays,
   Clock3,
   RefreshCw,
   Copy,
@@ -501,101 +500,6 @@ export function Templates() {
     </>
   );
 }
-export function Planner() {
-  const { posts, open, now, user } = useCRM();
-  const [tab, T] = useState("All");
-  const status = (p) =>
-    p.published ? "Published" : p.due ? "Planned" : "Drafts";
-  const rows = posts
-    .filter((p) => tab === "All" || status(p) === tab)
-    .sort((a, b) => (a.due || Infinity) - (b.due || Infinity));
-  return (
-    <>
-      <Page
-        title="Social planner"
-        hint="Plan Facebook and Instagram posts. Publish manually when ready."
-      >
-        <Add label="Create post" click={() => open("post")} />
-      </Page>
-      <div className="filters">
-        <div className="tabs">
-          {["All", "Drafts", "Planned", "Published"].map((x) => (
-            <button
-              key={x}
-              onClick={() => T(x)}
-              className={tab === x ? "active" : ""}
-            >
-              {x}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="cards">
-        {rows.map((p) => (
-          <div key={p.id} className="panel pad stack">
-            <div className="between">
-              <b className="inline">
-                <Brand name={p.channel} />
-                {p.channel}
-              </b>
-              <span className="tag">
-                {p.published
-                  ? "Published"
-                  : p.due
-                    ? p.due <= now
-                      ? "Due now"
-                      : "Planned"
-                    : "Draft"}
-              </span>
-            </div>
-            <p className="prose">{p.body}</p>
-            {p.image && (
-              <a
-                href={p.image}
-                target="_blank"
-                rel="noreferrer"
-                className="link"
-              >
-                View image
-              </a>
-            )}
-            <small>
-              {p.published ? "Published " : p.due ? "Planned " : "Saved "}
-              {date(p.published || p.due || p.created)} ·{" "}
-              {time(p.published || p.due || p.created)} IST
-            </small>
-            {!p.published && (
-              <div className="buttons">
-                <button className="btn" onClick={() => open("post", p)}>
-                  <Edit3 />
-                  Edit
-                </button>
-                {user.canPublish && (
-                  <button
-                    className="primary"
-                    onClick={() => open("publish", p)}
-                  >
-                    <Send />
-                    Review & publish
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-      {!rows.length && (
-        <div className="panel">
-          <Empty
-            Icon={CalendarDays}
-            title="No posts here yet"
-            sub="Create a draft or set a reminder for your next post."
-          />
-        </div>
-      )}
-    </>
-  );
-}
 export function Team() {
   const { members, open, user, actions, company, business } = useCRM();
   return (
@@ -645,7 +549,6 @@ export function Team() {
             For staff access, enable a member with their email, then issue a
             sign-in code. Disabling their access or changing their email removes
             their login. All enabled staff can view leads and send replies.
-            Managers and social staff can also publish.
           </div>
           <div className="panel">
             <div className="panelhead">
@@ -680,7 +583,7 @@ export function Connections() {
       {!externalEnabled && (
         <div className="notice">
           External APIs are disabled. This server blocks provider sign-in,
-          synchronisation, messaging and publishing until your administrator
+          synchronisation and messaging until your administrator
           enables them.
         </div>
       )}
@@ -703,8 +606,8 @@ export function Connections() {
                 {
                   [
                     "Receive new enquiries, respond in the service window and send approved text templates.",
-                    "Sync DMs and comments, reply and publish a JPEG with a caption.",
-                    "Sync Messenger and comments, reply and publish text or photo posts.",
+                    "Sync DMs and comments, and reply.",
+                    "Sync Messenger and comments, and reply.",
                   ][i]
                 }
               </p>
@@ -752,8 +655,8 @@ export function Connections() {
         <p>
           Use a Meta developer app with access to your business assets. Add each
           channel separately. Access tokens are verified on the server, then
-          stored encrypted. Account verification does not guarantee publishing
-          or messaging permissions.
+          stored encrypted. Account verification does not guarantee
+          messaging permissions.
         </p>
         <p>
           Sync pulls recent messages on demand. WhatsApp needs a separate

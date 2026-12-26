@@ -19,7 +19,7 @@
   - `CHANNEL_KEY`
 - **Required Channel Credentials (entered in **Channels → Instagram / Facebook**):**
   - Page ID / Instagram Business Account ID (`asset`)
-  - Meta Page Access Token with `pages_messaging`, `instagram_manage_messages`, `pages_manage_posts`, `instagram_content_publish` (`token`)
+  - Meta Page Access Token with `pages_messaging`, `instagram_manage_messages`, `instagram_manage_comments`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_engagement` (`token`)
 - **Verification Status:** `AWAITING LIVE VERIFICATION` (mocked in `tests/main-android.test.mjs`).
 
 ## 3. Local SIM Calling and Recording

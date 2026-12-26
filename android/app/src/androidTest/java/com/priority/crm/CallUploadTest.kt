@@ -34,7 +34,7 @@ class CallUploadTest {
     private fun sync()=runBlocking{TestListenableWorkerBuilder<SyncWorker>(ctx).build().doWork()}
     private fun onServer(id:String)=owner.snapshot().records.first{it.id==id}.let{JSONObject(it.json)}
     @Before fun signIn()=runBlocking{
-        assumeTrue("needs the QA server",BuildConfig.CRM_BACKEND_URL.contains("10.0.2.2"))
+        assumeTrue("needs the QA server",listOf("10.0.2.2","127.0.0.1").any{it in BuildConfig.CRM_BACKEND_URL})
         try{WorkManagerTestInitHelper.initializeTestWorkManager(ctx,Configuration.Builder().build())}catch(_:Exception){}
         Vault(ctx).forget();Sync.purge(ctx);Vault(ctx).save(riya);AutoCallCapture.setLogEnabled(ctx,true);sync();Unit
     }

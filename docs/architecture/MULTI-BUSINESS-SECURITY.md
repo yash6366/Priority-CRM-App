@@ -26,16 +26,16 @@
 
 C create, R read, E edit, D delete, X export. Printed from the code; every right can be changed per role and person.
 
-| Role | Sees | Leads | Tasks | Calls | Inbox | Social | Workflows |
-|---|---|---|---|---|---|---|---|
-| Super Admin | everything | CREDX | CREDX | CREDX | CREDX | CREDX | CREDX |
-| Business Admin (older name: Business Owner) | all of the business | CREDX | CREDX | CREDX | CREDX | CREDX | CREDX |
-| Manager | all of the business | CREDX | CREDX | CREDX | CREDX | CREDX | CREDX |
-| Team Leader | own team | CRE | CRE | CRE | CRE | R | CRE |
-| Sales, Sales Executive, Telecaller | own | CRE | CRE | CRE | CRE | R | CRE |
-| Social media | own | R | CRE | R | CRE | CRE | R |
-| Accounts | all of the business | R | R | – | – | – | – |
-| Client | all of the business; in the agency's own business only own | R | R | – | – | – | – |
+| Role | Sees | Leads | Tasks | Calls | Inbox | Workflows |
+|---|---|---|---|---|---|---|
+| Super Admin | everything | CREDX | CREDX | CREDX | CREDX | CREDX |
+| Business Admin (older name: Business Owner) | all of the business | CREDX | CREDX | CREDX | CREDX | CREDX |
+| Manager | all of the business | CREDX | CREDX | CREDX | CREDX | CREDX |
+| Team Leader | own team | CRE | CRE | CRE | CRE | CRE |
+| Sales, Sales Executive, Telecaller | own | CRE | CRE | CRE | CRE | CRE |
+| Social media | own | R | CRE | R | CRE | R |
+| Accounts | all of the business | R | R | – | – | – |
+| Client | all of the business; in the agency's own business only own | R | R | – | – | – |
 
 Listening to employee calls, their transcripts, AI review and download: Super Admin, Business Admin, Manager. For others it is switched on by name.
 

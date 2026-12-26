@@ -3,7 +3,7 @@
 // Scope    own  = records assigned to the employee (and customers they own)
 //          team = records of members sharing the same non-empty `team`, plus their own
 //          all  = every business record
-// Modules  leads (incl. notes), tasks, calls, inbox (messages, snippets), social (posts), workflows (records)
+// Modules  leads (incl. notes), tasks, calls, inbox (messages, snippets), workflows (records)
 // Actions  create, read, edit, delete (delete also covers archiving a lead), export
 //
 // Workspace  every member belongs to one workspace (the agency's "main" or a client). Records of other
@@ -33,7 +33,7 @@ export const accessSchema = z.object({
 const full = (sensitive = false) => Object.fromEntries([...actions, ...(sensitive ? callReviewActions : [])].map((a) => [a, true]));
 
 export const moduleOf = (kind) =>
-  ({ lead: "leads", note: "leads", task: "tasks", call: "calls", msg: "inbox", snippet: "inbox", post: "social", workitem: "workflows", workflow: "workflows" })[kind] || null;
+  ({ lead: "leads", note: "leads", task: "tasks", call: "calls", msg: "inbox", snippet: "inbox", workitem: "workflows", workflow: "workflows" })[kind] || null;
 
 /** Resolved access for a signed-in principal. `memberId` is the value used in record `owner` fields. */
 export function resolve(owner, member, members = [], studioConfig = null) {

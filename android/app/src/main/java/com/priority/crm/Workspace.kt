@@ -43,9 +43,9 @@ object MemberRights {
         val all=(Access.ACTIONS+REVIEW).toSet();val work=setOf("create","read","edit");val read=setOf("read")
         return when(role){
             "Manager","Business Owner","Business Admin"->all
-            "Social media"->if(module in setOf("tasks","inbox","social"))work else read
+            "Social media"->if(module in setOf("tasks","inbox"))work else read
             "Accounts","Client"->if(module in setOf("leads","tasks"))read else emptySet()
-            else->if(module=="social")read else work
+            else->work
         }
     }
     fun of(member:JSONObject,config:JSONObject?):JSONObject {

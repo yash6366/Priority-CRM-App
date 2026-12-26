@@ -54,8 +54,6 @@ object Routes {
     const val WORKFLOWS="workflows"
     const val BOARD="board/{id}"; fun board(id:String)="board/$id"
     const val ENTRY="entry?board={board}&id={id}"; fun entry(board:String,id:String?=null)="entry?board=$board"+(id?.let{"&id=$it"}?:"")
-    const val SOCIAL="social"
-    const val POST="post-edit?id={id}"; fun post(id:String?=null)="post-edit"+(id?.let{"?id=$it"}?:"")
     const val SYNC="sync"
     const val CONFLICT="conflict/{id}"; fun conflict(id:String)="conflict/$id"
     const val PROFILE="profile"
@@ -191,8 +189,6 @@ private fun Graph(vm:CrmViewModel,nav:NavHostController){
         composable(Routes.WORKFLOWS){WorkflowsScreen(vm,nav)}
         composable(Routes.BOARD){BoardScreen(vm,nav,it.arguments?.getString("id").orEmpty())}
         composable(Routes.ENTRY,listOf(opt("board"),opt("id"))){EntryEditScreen(vm,nav,it.arguments?.getString("board").orEmpty(),it.arguments?.getString("id"))}
-        composable(Routes.SOCIAL){SocialScreen(vm,nav)}
-        composable(Routes.POST,listOf(opt("id"))){PostEditScreen(vm,nav,it.arguments?.getString("id"))}
         composable(Routes.SYNC){SyncScreen(vm,nav)}
         composable(Routes.CONFLICT){ConflictScreen(vm,nav,it.arguments?.getString("id").orEmpty())}
         composable(Routes.PROFILE){ProfileScreen(vm,nav)}

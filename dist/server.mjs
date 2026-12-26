@@ -20398,18 +20398,6 @@ function check2(ok, reason, code) {
 }
 var digits = (v) => /^\d{5,32}$/.test(v);
 var phone = (v) => String(v || "").replace(/\D/g, "").replace(/^(\d{10})$/, "91$1");
-function publicImage(url3) {
-  let img;
-  try {
-    img = new URL(url3);
-  } catch {
-  }
-  check2(
-    img && img.protocol === "https:" && !img.username && !img.password && img.hostname.includes("."),
-    "Use a public HTTPS image link."
-  );
-  return img.href;
-}
 async function graph(token2, path, query = {}, payload) {
   const u = new URL("https://graph.facebook.com/" + VERSION + "/" + path);
   for (const [key2, val] of Object.entries(query)) u.searchParams.set(key2, val);
@@ -20561,53 +20549,6 @@ async function sendReply(c, lead, request, lastInbound, comment) {
   const id9 = result2?.messages?.[0]?.id || result2?.message_id || result2?.id;
   check2(id9, "No message ID returned. Check Meta before trying again.");
   return id9;
-}
-async function publish(c, post) {
-  check2(
-    c.channel === post.channel && ["Facebook", "Instagram"].includes(c.channel),
-    "Choose the Page or Instagram account to publish to."
-  );
-  check2(post.body.trim(), "Add a caption.");
-  const image = post.image ? publicImage(post.image) : null;
-  if (c.channel === "Facebook") {
-    const r = await graph(
-      c.token,
-      c.account + (image ? "/photos" : "/feed"),
-      {},
-      image ? { url: image, caption: post.body, published: true } : { message: post.body }
-    );
-    check2(r.post_id || r.id, "Check the Page to confirm publication.");
-    return r.post_id || r.id;
-  }
-  check2(image, "Instagram requires a public JPEG URL.");
-  const container = await graph(
-    c.token,
-    c.account + "/media",
-    {},
-    { image_url: image, caption: post.body }
-  );
-  check2(container.id, "Instagram could not prepare this image.");
-  for (let n = 0; n < 5; n++) {
-    const s = await graph(c.token, container.id, { fields: "status_code" });
-    if (s.status_code === "FINISHED") {
-      const result2 = await graph(
-        c.token,
-        c.account + "/media_publish",
-        {},
-        { creation_id: container.id }
-      );
-      check2(result2.id, "Check Instagram to confirm publication.");
-      return result2.id;
-    }
-    check2(
-      s.status_code === "IN_PROGRESS",
-      "Instagram could not process the image. Check format and public access."
-    );
-    await new Promise((r) => setTimeout(r, 2e3));
-  }
-  throw new Problem(
-    "Instagram is still processing this image. No publish request was made. Try again later."
-  );
 }
 function socialMessages(c, conversations) {
   const out = [];
@@ -21183,7 +21124,6 @@ var MODULE_CATALOG = [
   { key: "tasks", label: "Tasks", order: 4, dependsOn: [] },
   { key: "calls", label: "Calls", order: 5, dependsOn: [] },
   { key: "inbox", label: "Inbox", order: 6, dependsOn: ["leads"] },
-  { key: "social", label: "Social planner", order: 7, dependsOn: [] },
   { key: "reports", label: "Reports", order: 8, dependsOn: [] },
   { key: "ai", label: "AI assistant", order: 9, dependsOn: [] },
   // Optional: installations that never switch this on behave exactly as before.
@@ -21237,7 +21177,7 @@ var allowModFlags = (...allowed2) => ({
 });
 var defaultRoleModules = (scopeOrRole = "Sales") => {
   if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || isBusinessAdmin(scopeOrRole) || scopeOrRole === "all") {
-    return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullCallFlags(), inbox: fullModFlags(), social: fullModFlags(), workflows: fullModFlags() };
+    return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullCallFlags(), inbox: fullModFlags(), workflows: fullModFlags() };
   }
   if (scopeOrRole === "Social media") {
     return {
@@ -21245,25 +21185,23 @@ var defaultRoleModules = (scopeOrRole = "Sales") => {
       tasks: allowModFlags("create", "read", "edit"),
       calls: allowModFlags("read"),
       inbox: allowModFlags("create", "read", "edit"),
-      social: allowModFlags("create", "read", "edit"),
       workflows: allowModFlags("read")
     };
   }
   if (["Accounts", "Client"].includes(scopeOrRole)) {
-    return { leads: allowModFlags("read"), tasks: allowModFlags("read"), calls: allowModFlags(), inbox: allowModFlags(), social: allowModFlags(), workflows: allowModFlags() };
+    return { leads: allowModFlags("read"), tasks: allowModFlags("read"), calls: allowModFlags(), inbox: allowModFlags(), workflows: allowModFlags() };
   }
   return {
     leads: allowModFlags("create", "read", "edit"),
     tasks: allowModFlags("create", "read", "edit"),
     calls: allowModFlags("create", "read", "edit"),
     inbox: allowModFlags("create", "read", "edit"),
-    social: allowModFlags("read"),
     workflows: allowModFlags("create", "read", "edit")
   };
 };
 var ADMIN_ROLES = ["Business Admin", "Business Owner"];
 var isBusinessAdmin = (role) => ADMIN_ROLES.includes(role);
-var ACCESS_MODULES = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
+var ACCESS_MODULES = ["leads", "tasks", "calls", "inbox", "workflows"];
 var ACCESS_ACTIONS = ["create", "read", "edit", "delete", "export"];
 var CALL_REVIEW_ACTIONS = ["listen", "transcript", "aiReview", "download"];
 var noFlags = (m) => Object.fromEntries([...ACCESS_ACTIONS, ...m === "calls" ? CALL_REVIEW_ACTIONS : []].map((a) => [a, false]));
@@ -21477,7 +21415,7 @@ function normalizeStudioConfig(raw) {
       stages
     };
   });
-  const accessMods = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
+  const accessMods = ["leads", "tasks", "calls", "inbox", "workflows"];
   const roles = Array.isArray(raw.roles) && raw.roles.length ? raw.roles.slice(0, 30).map((r, ri) => {
     const name2 = cleanStr(r.name, 40) || "Role";
     const scope = name2 === "Owner" ? "all" : ["own", "team", "all"].includes(r.scope) ? r.scope : "own";
@@ -30125,7 +30063,7 @@ var accessSchema = external_exports.object({
   voice: external_exports.record(external_exports.string(), external_exports.boolean()).optional()
 });
 var full = (sensitive = false) => Object.fromEntries([...actions2, ...sensitive ? callReviewActions : []].map((a) => [a, true]));
-var moduleOf = (kind) => ({ lead: "leads", note: "leads", task: "tasks", call: "calls", msg: "inbox", snippet: "inbox", post: "social", workitem: "workflows", workflow: "workflows" })[kind] || null;
+var moduleOf = (kind) => ({ lead: "leads", note: "leads", task: "tasks", call: "calls", msg: "inbox", snippet: "inbox", workitem: "workflows", workflow: "workflows" })[kind] || null;
 function resolve(owner, member, members2 = [], studioConfig = null) {
   if (owner) return { owner: true, memberId: "me", workspace: null, voice: defaultVoiceFlags("Owner"), scope: "all", team: "", modules: Object.fromEntries(modules.map((m) => [m, full(m === "calls")])) };
   const workspace = workspaceOf(member);
@@ -30348,7 +30286,7 @@ async function hash3(s) {
 }
 var socialTime = (m) => Number.isFinite(m.created) && m.created > 0 && m.created < Date.now() + 6e4;
 var unpack2 = (r) => r ? { ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev } : null;
-async function channels({ x, env, db, email: email4, admin, canPublish, gate, studioConfig, now, stmt, one, find, insert, update, audit, home: business }) {
+async function channels({ x, env, db, email: email4, admin, gate, studioConfig, now, stmt, one, find, insert, update, audit, home: business }) {
   const place2 = business === MAIN_WORKSPACE ? {} : { workspace: business };
   const sealed = (name2) => business === MAIN_WORKSPACE ? name2 : business + ":" + name2;
   if (x.op === "connect") {
@@ -30481,28 +30419,21 @@ async function channels({ x, env, db, email: email4, admin, canPublish, gate, st
     ).run();
     return { added };
   }
-  check2(["send", "publish"].includes(x.op), "Unknown operation.");
+  check2(x.op === "send", "Unknown operation.");
   const item = await find(x.id);
   check2(item && item.channel === channel, "Open the correct channel first.");
   deny(gate.visible(item), "This record is outside your access.");
-  deny(x.op === "publish" ? gate.can("social", "edit") : gate.can("inbox", "create"));
-  const posting = x.op === "publish";
-  const action = posting ? "post_" + item.id + "_" + item.rev : "send_" + id6.parse(x.nonce);
-  if (posting)
-    check2(
-      canPublish && item.kind === "post" && !item.published && item.rev === x.rev,
-      "Post changed or insufficient permission. Refresh before publishing."
-    );
-  else
-    check2(
-      item.kind === "lead" && item.rev === x.rev,
-      "The lead changed. Refresh before replying."
-    );
+  deny(gate.can("inbox", "create"));
+  const action = "send_" + id6.parse(x.nonce);
+  check2(
+    item.kind === "lead" && item.rev === x.rev,
+    "The lead changed. Refresh before replying."
+  );
   const reserved = await stmt(
     "INSERT OR IGNORE INTO actions(id,actor,what,at,state,business_id) VALUES(?,?,?,?,?,?)",
     action,
     email4,
-    (posting ? "Publish to " : "Reply on ") + channel,
+    "Reply on " + channel,
     now,
     "pending",
     business
@@ -30512,44 +30443,31 @@ async function channels({ x, env, db, email: email4, admin, canPublish, gate, st
     "Request already handled or pending. Check the account before retrying."
   );
   try {
-    if (posting) {
-      const postId = await publish(c, item);
-      const result2 = await update({
-        ...item,
-        published: Date.now(),
-        postId
-      }).run();
+    const m = message.parse(x.data);
+    const thread = await one(
+      "SELECT MAX(json_extract(data,'$.created')) AS t FROM records WHERE kind='msg' AND json_extract(data,'$.lead')=? AND json_extract(data,'$.dir')='in' AND coalesce(json_extract(data,'$.comment'),0)=0",
+      item.id
+    );
+    const comment = x.comment ? await find(x.comment) : null;
+    if (x.comment)
       check2(
-        result2.meta.changes,
-        "Published, but the draft changed. Check Meta before publishing again."
+        comment?.lead === item.id && comment.comment && comment.dir === "in",
+        "Invalid comment."
       );
-    } else {
-      const m = message.parse(x.data);
-      const thread = await one(
-        "SELECT MAX(json_extract(data,'$.created')) AS t FROM records WHERE kind='msg' AND json_extract(data,'$.lead')=? AND json_extract(data,'$.dir')='in' AND coalesce(json_extract(data,'$.comment'),0)=0",
-        item.id
-      );
-      const comment = x.comment ? await find(x.comment) : null;
-      if (x.comment)
-        check2(
-          comment?.lead === item.id && comment.comment && comment.dir === "in",
-          "Invalid comment."
-        );
-      const mid = await sendReply(c, item, m, thread?.t, comment?.mid);
-      const msg = {
-        id: "m_" + await hash3(channel + c.account + ":" + mid),
-        kind: "msg",
-        lead: item.id,
-        dir: "out",
-        mid,
-        body: m.template ? "Template \xB7 " + m.template + (m.parameters?.length ? " \u2014 " + m.parameters.join(" \xB7 ") : "") : m.body,
-        created: Date.now(),
-        comment: Boolean(comment),
-        replyTo: comment?.id,
-        ...place2
-      };
-      await db.batch([insert(msg, true), contactedStatement(stmt, item.id, Date.now())]);
-    }
+    const mid = await sendReply(c, item, m, thread?.t, comment?.mid);
+    const msg = {
+      id: "m_" + await hash3(channel + c.account + ":" + mid),
+      kind: "msg",
+      lead: item.id,
+      dir: "out",
+      mid,
+      body: m.template ? "Template \xB7 " + m.template + (m.parameters?.length ? " \u2014 " + m.parameters.join(" \xB7 ") : "") : m.body,
+      created: Date.now(),
+      comment: Boolean(comment),
+      replyTo: comment?.id,
+      ...place2
+    };
+    await db.batch([insert(msg, true), contactedStatement(stmt, item.id, Date.now())]);
     await stmt("UPDATE actions SET state='accepted' WHERE id=?", action).run();
     return { ok: true };
   } catch (error62) {
@@ -30827,13 +30745,7 @@ var schemas = {
       priority: external_exports.number().int().min(1).max(3).default(2)
     }).optional()
   }),
-  snippet: external_exports.object({ title: required3, body }),
-  post: external_exports.object({
-    body: body.max(2200),
-    channel: external_exports.enum(["Instagram", "Facebook"]),
-    image: external_exports.string().trim().max(2048).regex(/^(https:\/\/.+)?$/),
-    due: time3.nullable()
-  })
+  snippet: external_exports.object({ title: required3, body })
 };
 var unpack3 = (r) => r ? { ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev } : null;
 async function handle(env, user, x) {
@@ -30881,7 +30793,6 @@ async function handle(env, user, x) {
   };
   await callReviewRetention({ env, stmt, all, findAny, now });
   const gate = await load({ all, owner, member, userId: user.userId, studioConfig, business, shared });
-  const canPublish = owner || gate.can("social", "edit");
   const overdueRules = async () => [studioConfig, ...business ? [] : (await all("SELECT data FROM records WHERE kind='studio_config'")).map((r) => JSON.parse(r.data).config)].some((cfg) => cfg?.automations?.some((rule) => rule?.enabled && rule.trigger === "task_overdue"));
   if (["start", "load", "android_sync"].includes(x.op) && await overdueRules()) {
     const overdueTasks = (await all(
@@ -30982,7 +30893,6 @@ async function handle(env, user, x) {
     userId: user.userId,
     owner,
     email: email4,
-    canPublish,
     realtimeAvailable: Boolean(env.REALTIME_AVAILABLE),
     aiAvailable: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN || env.OPENAI_API_KEY),
     aiGateway: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN),
@@ -30997,7 +30907,7 @@ async function handle(env, user, x) {
     // Every business this account may open. The Super Admin may open all of them.
     businesses: owner ? (await all("SELECT id,name,status FROM voice_workspaces ORDER BY id<>'main',lower(name)")).map((b) => ({ ...b, role: "Owner" })) : memberships.filter((m) => m.active).map((m) => ({ id: m.business, name: m.name, status: "active", role: m.member.role }))
   });
-  const c = { x, env, db, user, email: email4, owner, admin, member, business, home, gate, canPublish, studioConfig, now, stmt, one, all, find, insert, update, audit, within, linkedChannels, userSummary };
+  const c = { x, env, db, user, email: email4, owner, admin, member, business, home, gate, studioConfig, now, stmt, one, all, find, insert, update, audit, within, linkedChannels, userSummary };
   if (x.op === "leads") return leads({ ...c, name: owner ? await ownerName() : member.name });
   if (x.op === "voice")
     return voice({
@@ -31141,7 +31051,6 @@ async function handle(env, user, x) {
         !old ? !r.rev : old.kind === kind && old.rev === r.rev,
         "This record changed. Refresh before editing."
       );
-      check2(!old?.published, "Published posts are read-only.");
       const data = schemas[kind].parse(x.op === "batch" && !owner && (!r.owner || r.owner === "me") ? { ...r, owner: gate.access.memberId } : r);
       const workspace = owner && !old && data.lead ? workspaceOf(await find(data.lead)) : await workspaceFor(r, old);
       if (kind === "note") {
@@ -31327,7 +31236,7 @@ async function handle(env, user, x) {
   if (x.op === "remove") {
     const row2 = await find(x.id);
     check2(
-      row2 && row2.rev === x.rev && ["snippet", "post", "task", "member"].includes(row2.kind) && !row2.published,
+      row2 && row2.rev === x.rev && ["snippet", "task", "member"].includes(row2.kind),
       "Cannot remove this record. Refresh to check its status."
     );
     check2(row2.kind !== "member" || admin && (owner || !isBusinessAdmin(row2.role)), "Owner access required.");

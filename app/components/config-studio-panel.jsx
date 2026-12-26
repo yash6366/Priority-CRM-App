@@ -442,7 +442,7 @@ export default function ConfigStudioPanel() {
                 </div>
                 {r.name !== "Owner" && (
                   <div className="grid3" style={{ fontSize: 12 }}>
-                    {["leads", "tasks", "calls", "inbox", "social", "workflows"].map((mod) => {
+                    {["leads", "tasks", "calls", "inbox", "workflows"].map((mod) => {
                       const flags = r.modules?.[mod] || { create: true, read: true, edit: true, delete: false, export: false };
                       return (
                         <div key={mod} style={{ padding: 6, border: "1px solid var(--line)", borderRadius: 6 }}>

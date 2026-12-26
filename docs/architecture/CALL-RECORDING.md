@@ -1,6 +1,6 @@
 # Employee calls and their recordings
 
-State: 26 December 2026. Not live. Tested on a virtual phone and with invented data. **No real call and no real dialer recording has been tested yet.**
+State: 26 December 2026. Not live. Tested on a virtual phone and on a real Vivo V2204, with invented data. **No real call and no real dialer recording has been tested yet.**
 
 ## What it does
 
@@ -40,7 +40,7 @@ A new source is one more entry in `app/recordings.mjs` and `Recordings.kt`. Matc
 
 | Phone or dialer | Can record | Saves a readable file | Automatic import | By hand | Proof |
 |---|---|---|---|---|---|
-| Vivo V2204, Android 12, Phone by Google (one SIM) | Unknown | None found yet | Not expected | Expected, through Share | Settings of this phone read; **no call made, app not installed** |
+| Vivo V2204, Android 12, Phone by Google (one SIM) | Unknown | None found yet | Not expected | Expected, through Share | App installed and all 50 phone tests passed with made-up calls and files; **no real call or dialer recording tried** |
 | Virtual phone, Android 16, Phone by Google | No | A test file was placed there | Worked with that file | Not tried by hand | Tested, pretend call |
 | Phone by Google in general | In some countries and models | No, only Share | Not possible | Expected | [Google](https://support.google.com/phoneapp/answer/9803950) |
 | Samsung Phone | In some countries and models | `Recordings/Call` | Expected | Expected | [Samsung](https://www.samsung.com/sa_en/support/mobile-devices/how-to-use-the-call-recording-feature-on-your-samsung-galaxy-smartphone/) |

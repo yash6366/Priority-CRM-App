@@ -13,7 +13,6 @@ object Conflicts {
         "lead"->listOf("name","company","phone","email","city","service","channel","stage","value","owner","permission","archived","tags")
         "task"->listOf("title","due","done","lead","owner")
         "workitem"->listOf("board","title","contact","stage","due","amount","values","lead","owner","note","archived")
-        "post"->listOf("channel","body","image","due")
         "note"->listOf("lead","body")
         "snippet"->listOf("title","body")
         "member"->listOf("name","email","role","enabled","access","work")

@@ -28,7 +28,6 @@ export const MODULE_CATALOG = [
   { key: "tasks", label: "Tasks", order: 4, dependsOn: [] },
   { key: "calls", label: "Calls", order: 5, dependsOn: [] },
   { key: "inbox", label: "Inbox", order: 6, dependsOn: ["leads"] },
-  { key: "social", label: "Social planner", order: 7, dependsOn: [] },
   { key: "reports", label: "Reports", order: 8, dependsOn: [] },
   { key: "ai", label: "AI assistant", order: 9, dependsOn: [] },
   // Optional: installations that never switch this on behave exactly as before.
@@ -87,7 +86,7 @@ const allowModFlags = (...allowed) => ({
 });
 export const defaultRoleModules = (scopeOrRole = "Sales") => {
   if (scopeOrRole === "Owner" || scopeOrRole === "Manager" || isBusinessAdmin(scopeOrRole) || scopeOrRole === "all") {
-    return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullCallFlags(), inbox: fullModFlags(), social: fullModFlags(), workflows: fullModFlags() };
+    return { leads: fullModFlags(), tasks: fullModFlags(), calls: fullCallFlags(), inbox: fullModFlags(), workflows: fullModFlags() };
   }
   if (scopeOrRole === "Social media") {
     return {
@@ -95,19 +94,17 @@ export const defaultRoleModules = (scopeOrRole = "Sales") => {
       tasks: allowModFlags("create", "read", "edit"),
       calls: allowModFlags("read"),
       inbox: allowModFlags("create", "read", "edit"),
-      social: allowModFlags("create", "read", "edit"),
       workflows: allowModFlags("read"),
     };
   }
   if (["Accounts", "Client"].includes(scopeOrRole)) {
-    return { leads: allowModFlags("read"), tasks: allowModFlags("read"), calls: allowModFlags(), inbox: allowModFlags(), social: allowModFlags(), workflows: allowModFlags() };
+    return { leads: allowModFlags("read"), tasks: allowModFlags("read"), calls: allowModFlags(), inbox: allowModFlags(), workflows: allowModFlags() };
   }
   return {
     leads: allowModFlags("create", "read", "edit"),
     tasks: allowModFlags("create", "read", "edit"),
     calls: allowModFlags("create", "read", "edit"),
     inbox: allowModFlags("create", "read", "edit"),
-    social: allowModFlags("read"),
     workflows: allowModFlags("create", "read", "edit"),
   };
 };
@@ -115,7 +112,7 @@ export const defaultRoleModules = (scopeOrRole = "Sales") => {
 /** Roles that manage one whole business: its people, settings and agents. Only the Super Admin can give them. */
 export const ADMIN_ROLES = ["Business Admin", "Business Owner"];
 export const isBusinessAdmin = (role) => ADMIN_ROLES.includes(role);
-export const ACCESS_MODULES = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
+export const ACCESS_MODULES = ["leads", "tasks", "calls", "inbox", "workflows"];
 export const ACCESS_ACTIONS = ["create", "read", "edit", "delete", "export"];
 export const CALL_REVIEW_ACTIONS = ["listen", "transcript", "aiReview", "download"];
 const noFlags = (m) => Object.fromEntries([...ACCESS_ACTIONS, ...(m === "calls" ? CALL_REVIEW_ACTIONS : [])].map((a) => [a, false]));
@@ -350,7 +347,7 @@ export function normalizeStudioConfig(raw) {
     };
   });
 
-  const accessMods = ["leads", "tasks", "calls", "inbox", "social", "workflows"];
+  const accessMods = ["leads", "tasks", "calls", "inbox", "workflows"];
   const roles = Array.isArray(raw.roles) && raw.roles.length
     ? raw.roles.slice(0, 30).map((r, ri) => {
         const name = cleanStr(r.name, 40) || "Role";
@@ -509,7 +506,7 @@ export const INDUSTRY_PRESETS = [
   {
     id: "digital-marketing",
     name: "Digital Marketing Agency",
-    description: "Client retainers, campaign enquiries, creative approvals, and social planning.",
+    description: "Client retainers, campaign enquiries, and creative approvals.",
     accent: "#057861",
     services: ["Performance Ads", "SEO & Content", "Social Media Management", "Branding & Design", "Web Development"],
     stages: DEFAULT_PIPELINE_STAGES,

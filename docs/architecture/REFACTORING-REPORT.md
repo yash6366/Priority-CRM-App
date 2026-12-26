@@ -89,6 +89,7 @@ Built and tested on a virtual phone; no real call yet. Everything about it, with
 - Row-level security: [why and what it needs](MULTI-BUSINESS-SECURITY.md#row-level-security).
 - Splitting customer records into many tables: [why](DATABASE-DESIGN.md#what-the-database-itself-guarantees).
 - Subscriptions, resale, client billing: not wanted.
+- Social planner: removed on 26 December 2026 at your request, on web, Android and server. Posts stored earlier stay in the database but are not shown. Facebook and Instagram messages and comments still work.
 
 ## To check by hand after a release
 

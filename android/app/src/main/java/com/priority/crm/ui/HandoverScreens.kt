@@ -121,7 +121,7 @@ fun HandoverScreen(vm:CrmViewModel,nav:NavHostController,id:String){
         if(d==null){if(error.isNotBlank())ErrorState(error){attempt++} else if(!online)EmptyState(Icons.Filled.CloudOff,"Not available offline","Connect to read this conversation.") else LoadingState();return@ScreenFrame}
         val h=d.handover
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).widthIn(max=720.dp).testTag("handover"),verticalArrangement=Arrangement.spacedBy(10.dp)){
-            CrmCard{
+            CrmCard(Modifier.testTag("handover-of-"+h.id)){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Text(h.name,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));StatusPill(h)}
                 KeyValue("Phone",d.phone);KeyValue("Interest",h.service);KeyValue("Reason",LeadStates.label(LeadStates.REASON,h.reason));KeyValue("With",if(h.person.isBlank())"Nobody yet" else data.ownerLabel(h.person));KeyValue("Why",h.why)
                 if(h.simulation)Text("From a simulation. No customer was called.",style=MaterialTheme.typography.bodySmall,color=Brand.Blue)

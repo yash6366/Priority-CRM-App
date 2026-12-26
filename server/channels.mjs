@@ -1,11 +1,11 @@
-// Linked Facebook, Instagram and WhatsApp accounts of one business: connecting, reading messages, replying, publishing.
+// Linked Facebook, Instagram and WhatsApp accounts of one business: connecting, reading messages and replying.
 // Each account belongs to exactly one business, so the business of a message follows from the account it reached.
 import { z } from "zod";
 import { MAIN_WORKSPACE } from "../app/voice-config.mjs";
 import { pipelineOf } from "../app/config-studio.mjs";
 import { deny } from "./access.mjs";
 import { vault } from "./vault.mjs";
-import { acknowledge, check, identify, inbox, networks, publish, sendReply } from "./meta.mjs";
+import { acknowledge, check, identify, inbox, networks, sendReply } from "./meta.mjs";
 import { context } from "./aivoice/calls.mjs";
 import { noteEnquiry } from "./leads/intake.mjs";
 import { contactedStatement } from "./leads/handover.mjs";
@@ -41,7 +41,7 @@ const socialTime = (m) =>
   Number.isFinite(m.created) && m.created > 0 && m.created < Date.now() + 60000;
 const unpack = (r) => (r ? { ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev } : null);
 
-export async function channels({ x, env, db, email, admin, canPublish, gate, studioConfig, now, stmt, one, find, insert, update, audit, home: business }) {
+export async function channels({ x, env, db, email, admin, gate, studioConfig, now, stmt, one, find, insert, update, audit, home: business }) {
   const place = business === MAIN_WORKSPACE ? {} : { workspace: business };
   // Bound to the business, so a stored credential cannot be used from another one.
   const sealed = (name) => (business === MAIN_WORKSPACE ? name : business + ":" + name);
@@ -180,33 +180,21 @@ export async function channels({ x, env, db, email, admin, canPublish, gate, stu
     ).run();
     return { added };
   }
-  check(["send", "publish"].includes(x.op), "Unknown operation.");
+  check(x.op === "send", "Unknown operation.");
   const item = await find(x.id);
   check(item && item.channel === channel, "Open the correct channel first.");
   deny(gate.visible(item), "This record is outside your access.");
-  deny(x.op === "publish" ? gate.can("social", "edit") : gate.can("inbox", "create"));
-  const posting = x.op === "publish";
-  const action = posting
-    ? "post_" + item.id + "_" + item.rev
-    : "send_" + id.parse(x.nonce);
-  if (posting)
-    check(
-      canPublish &&
-        item.kind === "post" &&
-        !item.published &&
-        item.rev === x.rev,
-      "Post changed or insufficient permission. Refresh before publishing.",
-    );
-  else
-    check(
-      item.kind === "lead" && item.rev === x.rev,
-      "The lead changed. Refresh before replying.",
-    );
+  deny(gate.can("inbox", "create"));
+  const action = "send_" + id.parse(x.nonce);
+  check(
+    item.kind === "lead" && item.rev === x.rev,
+    "The lead changed. Refresh before replying.",
+  );
   const reserved = await stmt(
     "INSERT OR IGNORE INTO actions(id,actor,what,at,state,business_id) VALUES(?,?,?,?,?,?)",
     action,
     email,
-    (posting ? "Publish to " : "Reply on ") + channel,
+    "Reply on " + channel,
     now,
     "pending",
     business,
@@ -216,48 +204,35 @@ export async function channels({ x, env, db, email, admin, canPublish, gate, stu
     "Request already handled or pending. Check the account before retrying.",
   );
   try {
-    if (posting) {
-      const postId = await publish(c, item);
-      const result = await update({
-        ...item,
-        published: Date.now(),
-        postId,
-      }).run();
+    const m = message.parse(x.data);
+    const thread = await one(
+      "SELECT MAX(json_extract(data,'$.created')) AS t FROM records WHERE kind='msg' AND json_extract(data,'$.lead')=? AND json_extract(data,'$.dir')='in' AND coalesce(json_extract(data,'$.comment'),0)=0",
+      item.id,
+    );
+    const comment = x.comment ? await find(x.comment) : null;
+    if (x.comment)
       check(
-        result.meta.changes,
-        "Published, but the draft changed. Check Meta before publishing again.",
+        comment?.lead === item.id && comment.comment && comment.dir === "in",
+        "Invalid comment.",
       );
-    } else {
-      const m = message.parse(x.data);
-      const thread = await one(
-        "SELECT MAX(json_extract(data,'$.created')) AS t FROM records WHERE kind='msg' AND json_extract(data,'$.lead')=? AND json_extract(data,'$.dir')='in' AND coalesce(json_extract(data,'$.comment'),0)=0",
-        item.id,
-      );
-      const comment = x.comment ? await find(x.comment) : null;
-      if (x.comment)
-        check(
-          comment?.lead === item.id && comment.comment && comment.dir === "in",
-          "Invalid comment.",
-        );
-      const mid = await sendReply(c, item, m, thread?.t, comment?.mid);
-      const msg = {
-        id: "m_" + (await hash(channel + c.account + ":" + mid)),
-        kind: "msg",
-        lead: item.id,
-        dir: "out",
-        mid,
-        body: m.template
-          ? "Template · " +
-            m.template +
-            (m.parameters?.length ? " — " + m.parameters.join(" · ") : "")
-          : m.body,
-        created: Date.now(),
-        comment: Boolean(comment),
-        replyTo: comment?.id,
-        ...place,
-      };
-      await db.batch([insert(msg, true), contactedStatement(stmt, item.id, Date.now())]);
-    }
+    const mid = await sendReply(c, item, m, thread?.t, comment?.mid);
+    const msg = {
+      id: "m_" + (await hash(channel + c.account + ":" + mid)),
+      kind: "msg",
+      lead: item.id,
+      dir: "out",
+      mid,
+      body: m.template
+        ? "Template · " +
+          m.template +
+          (m.parameters?.length ? " — " + m.parameters.join(" · ") : "")
+        : m.body,
+      created: Date.now(),
+      comment: Boolean(comment),
+      replyTo: comment?.id,
+      ...place,
+    };
+    await db.batch([insert(msg, true), contactedStatement(stmt, item.id, Date.now())]);
     await stmt("UPDATE actions SET state='accepted' WHERE id=?", action).run();
     return { ok: true };
   } catch (error) {

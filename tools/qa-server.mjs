@@ -6,6 +6,7 @@
 // plays the "web user" and can expire or revoke sessions.
 //
 //   node tools/qa-server.mjs <qa-dir>     (qa-dir receives the throwaway CA for the QA APK)
+//   A real phone on a USB cable: PRIORITY_QA_HOST=127.0.0.1, its own qa-dir, and "adb reverse tcp:8443 tcp:8443".
 import https from "node:https";
 import http from "node:http";
 import { execFileSync } from "node:child_process";
@@ -126,7 +127,6 @@ for (const [id, title, due, lead, o] of [["t-1", "Share kitchen quote", now - 2 
 ok(await riya.crm({ op: "save", data: { kind: "note", id: "n-1", lead: "l-anita", body: "Prefers matte finish; budget flexible." } }));
 ok(await riya.crm({ op: "save", data: { kind: "call", id: "c-1", lead: "l-anita", outcome: "Connected", note: "Discussed layout options", minutes: 6, direction: "Outgoing" } }));
 ok(await arjun.crm({ op: "save", data: { kind: "call", id: "c-2", lead: "l-meera", outcome: "Not answered", note: "", minutes: 0, direction: "Outgoing" } }));
-ok(await owner.crm({ op: "save", data: { kind: "post", id: "p-1", channel: "Instagram", body: "Before & after: compact kitchen makeover", image: "https://example.invalid/kitchen.jpg", due: now + 2 * day } }));
 const tpl = JSON.parse(readFileSync(new URL("../workflow-templates/04-repairs-service.json", import.meta.url), "utf8"));
 ok(await owner.crm({ op: "studio", data: { id: "wf-repairs", kind: "workflow", config: tpl } }));
 console.log("Workflow fields:", tpl.fields.map((f) => f.label + ":" + f.type).join(", "));

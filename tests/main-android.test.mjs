@@ -148,22 +148,14 @@ test("native staff authentication and disabled account handling",async t=>{
   assert.equal(reenabled.code,200,JSON.stringify(reenabled.body));
   assert.equal((await request("/api/crm",{op:"load"},{cookie:staffCookie})).code,401);
 });
-test("native social drafts work while integrations disabled and publishing is blocked",async t=>{
-  const {crm}=await fixture(t);
-  const p=await crm({op:"save",data:{id:"post-offline",kind:"post",channel:"Facebook",body:"Test draft",image:"",due:null}});
-  assert.equal(p.code,200,JSON.stringify(p.body));
-  assert.equal((await crm({op:"load"})).body.records.find(r=>r.id==="post-offline").body,"Test draft");
-  assert.match((await crm({op:"publish",id:"post-offline",rev:1,channel:"Facebook",account:"12345"})).body.error,/disabled/);
-});
-test("mock Meta approved WhatsApp template, Facebook post, duplicate-send protection; no live services",async t=>{
+test("mock Meta approved WhatsApp template, duplicate-send protection; no live services",async t=>{
   const {crm}=await fixture(t,null,true);
-  let sends=0,posts=0;
+  let sends=0;
   t.mock.method(globalThis,"fetch",async(url,opts)=>{
     const u=new URL(url);assert.equal(u.hostname,"graph.facebook.com");
     if(u.pathname.endsWith("/12345"))return Response.json({id:"12345",display_phone_number:"TEST NUMBER",verified_name:"Mock business"});
     if(u.pathname.endsWith("/12345/messages")){sends++;const b=JSON.parse(opts.body);assert.equal(b.type,"template");assert.equal(b.template.name,"approved_test");return Response.json({messages:[{id:"mock-message"}]});}
     if(u.pathname.endsWith("/me"))return Response.json({id:"54321",name:"Mock Facebook Page"});
-    if(u.pathname.endsWith("/54321/feed")){posts++;return Response.json({id:"mock-post"});}
     throw Error("Unexpected mock request: "+u.pathname);
   });
   for(const [channel,asset] of [["WhatsApp","12345"],["Facebook","54321"]]){
@@ -177,12 +169,6 @@ test("mock Meta approved WhatsApp template, Facebook post, duplicate-send protec
   assert.equal((await crm(send)).code,400);assert.equal(sends,1);
   const optOut=await crm({op:"save",data:{...l.body.saved[0],permission:"Opted out"}});assert.equal(optOut.code,200);
   assert.equal((await crm({...send,rev:2,nonce:"native-optout-test"})).code,400);assert.equal(sends,1);
-  const draft=await crm({op:"save",data:{kind:"post",id:"post-qa",channel:"Facebook",body:"Mock draft",image:"",due:null}});
-  assert.equal(draft.code,200);
-  const pub={op:"publish",id:"post-qa",rev:1,channel:"Facebook",account:"54321"};
-  assert.equal((await crm(pub)).code,200);assert.equal(posts,1);
-  assert.equal((await crm(pub)).code,400);assert.equal(posts,1);
-  assert.ok((await crm({op:"load"})).body.records.find(r=>r.id==="post-qa").published);
 });
 test("mock optional cloud AI gate and transcript analysis requires explicit consent",async t=>{
   const {request,crm,voice}=await fixture(t,null,true,"mock-openai-key");

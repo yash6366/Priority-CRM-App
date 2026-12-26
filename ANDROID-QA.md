@@ -14,7 +14,7 @@ Last run: 21 Dec 2026, Android emulator `Medium_Phone_API_36.1` (API 36, headles
   - Migration: the v1 plaintext cache and outbox are imported into the encrypted v2 database, then deleted. Schemas are exported to `android/app/schemas`.
 - **Access control:** enforced on the server for both web and Android (`server/access.mjs`).
   - Scope: own, team or all.
-  - Each module (leads, tasks, calls, inbox, social, workflows) has create/read/edit/delete/export rights.
+  - Each module (leads, tasks, calls, inbox, workflows) has create/read/edit/delete/export rights.
   - Unconfigured Sales and Social media users receive own-scope least privilege. Call recording, transcript, AI-review and download capabilities are separate opt-in permissions.
   - The owner edits access on the web Team page. Android shows it read-only on Profile.
 
@@ -49,7 +49,6 @@ Screenshots are in `android/build/qa-apk/` (QA builds allow screenshots; normal 
 | Backend restart, app upgraded in place | Pass. The upgrade keeps the encrypted cache; the foreground sync detects the dead session and locks out | — |
 | Inbox thread and mark-as-read | Pass. Thread bubbles show; `readAt` syncs and the unread count drops to 0. Sending is disabled because external channels are off | 31, 32 |
 | Workflow job card (dynamic fields) | Pass after fix. Text, notes and amount values are stored by the server | 25, 26, 33 |
-| Social planner | Pass. The planned post shows; publishing was not attempted (no live account) | 28 |
 | Profile and permission matrix | Pass | 29 |
 | SIM dialer | Pass. Requires the "authorised to contact" checkbox, then opens the system dialer with the number filled in; the app never places a call itself | 34, 35 |
 | Device call-history import (internal build) | Pass. The emulator call appears; importing twice creates one record | 36, 37 |

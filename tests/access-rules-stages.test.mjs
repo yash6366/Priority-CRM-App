@@ -25,7 +25,7 @@ test("one changed access box gives nothing else away", async (t) => {
   assert.equal(user.access.scope, "own");
   assert.equal(user.access.modules.tasks.delete, true, "the box that was ticked counts");
   assert.deepEqual({ ...user.access.modules.leads }, { create: true, read: true, edit: true, delete: false, export: false });
-  assert.equal(user.access.modules.social.create, false);
+  assert.equal(user.access.modules.inbox.delete, false);
   assert.ok(!records.some((r) => r.id === "other"));
   assert.equal((await a.crm({ op: "export", kind: "leads" })).code, 400);
   assert.equal(user.access.modules.calls.listen, false);

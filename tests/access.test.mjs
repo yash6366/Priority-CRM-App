@@ -89,13 +89,13 @@ test("team scope shares records between members of the same team only", async (t
 
 test("module permissions: read-only, no delete, no export, hidden module", async (t) => {
   const { owner, staff } = await backend(t);
-  const a = await staff("staff-a", { access: { scope: "all", modules: deny({ leads: { create: false, edit: false, delete: false, export: false }, tasks: { delete: false }, social: { read: false } }) } });
+  const a = await staff("staff-a", { access: { scope: "all", modules: deny({ leads: { create: false, edit: false, delete: false, export: false }, tasks: { delete: false }, inbox: { read: false } }) } });
   await owner.crm({ op: "save", data: lead("lead-1", "me", "9876500001") });
   await owner.crm({ op: "save", data: task("task-1", "staff-a", "lead-1") });
-  await owner.crm({ op: "save", data: { id: "post-1", kind: "post", channel: "Facebook", body: "Draft", image: "", due: null } });
+  await owner.crm({ op: "save", data: { id: "reply-1", kind: "snippet", title: "Hello", body: "Draft" } });
   const seen = await ids(a);
   assert.ok(seen.includes("lead-1"));
-  assert.ok(!seen.includes("post-1"), "social module hidden");
+  assert.ok(!seen.includes("reply-1"), "inbox module hidden");
   const l = await get(a, "lead-1");
   assert.equal((await a.crm({ op: "save", data: { ...l, stage: "Won" } })).code, 400);
   assert.equal((await a.crm({ op: "save", data: lead("lead-2", "staff-a", "9876500002") })).code, 400);
@@ -104,7 +104,7 @@ test("module permissions: read-only, no delete, no export, hidden module", async
   assert.equal((await a.crm({ op: "save", data: { ...tk, done: true } })).code, 200);
   const t2 = await get(a, "task-1");
   assert.equal((await a.crm({ op: "remove", id: t2.id, rev: t2.rev })).code, 400);
-  assert.equal((await a.crm({ op: "save", data: { id: "post-2", kind: "post", channel: "Facebook", body: "x", image: "", due: null } })).code, 400);
+  assert.equal((await a.crm({ op: "save", data: { id: "reply-2", kind: "snippet", title: "x", body: "x" } })).code, 400);
   // Archiving a lead counts as delete.
   const b = await staff("staff-b", { access: { scope: "all", modules: deny({ leads: { delete: false } }) } });
   const l2 = await get(b, "lead-1");

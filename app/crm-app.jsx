@@ -9,7 +9,6 @@ import {
   Columns3,
   SquareCheckBig,
   Phone,
-  CalendarDays,
   Plug,
   Users,
   Search,
@@ -53,7 +52,6 @@ import {
   Inbox,
   Tasks,
   Calls,
-  Planner,
   Team,
   Templates,
   Connections,
@@ -85,7 +83,6 @@ const menu = [
   [
     "Engagement",
     [
-      ["Social planner", CalendarDays],
       ["Quick replies", BookOpen],
       ["Reports", ChartNoAxesCombined],
     ],
@@ -415,7 +412,6 @@ export default function App({ signedIn, externalEnabled }) {
       },
       tasks: rows("task").sort((a, b) => a.done - b.done || a.due - b.due),
       calls: rows("call"),
-      posts: rows("post"),
       notes: rows("note"),
       designs: rows("blueprint"),
       boards: rows("workflow"),
@@ -423,10 +419,9 @@ export default function App({ signedIn, externalEnabled }) {
       snippets: rows("snippet"),
     };
   }, [data]);
-  const { threads, tasks, posts, owners } = groups;
+  const { threads, tasks, owners } = groups;
   const alerts =
-    tasks.filter((t) => !t.done && t.due < today + day).length +
-    posts.filter((p) => !p.published && p.due && p.due < now).length;
+    tasks.filter((t) => !t.done && t.due < today + day).length;
   const unread = threads.filter((t) => t.unread).length;
   function merge(saved) {
     const ids = new Set(saved.map((r) => r.id));
@@ -650,7 +645,6 @@ export default function App({ signedIn, externalEnabled }) {
                 Tasks: "tasks",
                 Calls: "calls",
                 Inbox: "inbox",
-                "Social planner": "social",
                 Reports: "reports",
                 "AI Voice": "aivoice",
               };
@@ -658,7 +652,7 @@ export default function App({ signedIn, externalEnabled }) {
                 if (n === "CRM Studio") return user.owner || user.admin;
                 if (n === "Businesses") return user.owner;
                 if (n === "Lead desk") return can("leads", "read");
-                if (["Leads", "Tasks", "Calls", "Inbox", "Workflows", "Social planner"].includes(n) && !can(modKey[n], "read")) return false;
+                if (["Leads", "Tasks", "Calls", "Inbox", "Workflows"].includes(n) && !can(modKey[n], "read")) return false;
                 if (n === "AI Voice") return studioConfig.modules?.aivoice?.enabled === true && (user.owner || user.access?.voice?.view);
                 const k = modKey[n];
                 return !k || studioConfig.modules?.[k]?.enabled !== false;
@@ -793,8 +787,6 @@ export default function App({ signedIn, externalEnabled }) {
               <Calls />
             ) : page === "AI Voice" && studioConfig.modules?.aivoice?.enabled ? (
               <AiVoice />
-            ) : page === "Social planner" ? (
-              <Planner />
             ) : page === "Quick replies" ? (
               <Templates />
             ) : page === "Channels" ? (

@@ -26,7 +26,6 @@ class CrmData(val all:List<JSONObject>) {
     val calls=kind("call").sortedByDescending{it.optLong("created")}
     val notes=kind("note").sortedByDescending{it.optLong("created")}
     val messages=kind("msg").groupBy{it.optString("lead")}.mapValues{(_,v)->v.sortedByDescending{it.optLong("created")}}
-    val posts=kind("post").sortedByDescending{it.optLong("due").takeIf{d->d>0}?:it.optLong("created")}
     val workflows=kind("workflow")
     val workitems=kind("workitem")
     val members=kind("member").sortedBy{it.optString("name")}

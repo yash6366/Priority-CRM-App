@@ -43,7 +43,7 @@ class BusinessSwitchTest {
     private fun edit(id:String,vararg kv:Pair<String,Any>)=runBlocking{Sync.enqueue(ctx,com.priority.crm.ui.leadEdit(JSONObject(dao.get(id)!!.json)).also{j->kv.forEach{(k,v)->j.put(k,v)}})}
 
     @Before fun signIn()=runBlocking{
-        assumeTrue("needs the QA server",BuildConfig.CRM_BACKEND_URL.contains("10.0.2.2"))
+        assumeTrue("needs the QA server",listOf("10.0.2.2","127.0.0.1").any{it in BuildConfig.CRM_BACKEND_URL})
         try{WorkManagerTestInitHelper.initializeTestWorkManager(ctx,Configuration.Builder().build())}catch(_:Exception){}
         Vault(ctx).forget();Sync.purge(ctx);Vault(ctx).save(riya)
         for((id,o) in listOf("l-vikram" to "riya","l-anita" to "riya"))onServer(id).let{if(it.optString("owner")!=o)save(it.put("owner",o))}
@@ -114,13 +114,14 @@ class BusinessSwitchTest {
     @Test fun aCustomerFromTheAiIsAcceptedOnThePhone(){
         runBlocking{Sync.open(ctx,session.copy(business=academy))};sync()
         ActivityScenario.launch(MainActivity::class.java).use{
-            fun shown(tag:String)=compose.waitUntil(20_000){compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
+            // A slower phone has no screen at all for a moment.
+            fun shown(tag:String)=compose.waitUntil(30_000){runCatching{compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}.getOrDefault(false)}
             shown("tab-more");compose.onNodeWithTag("tab-more").performClick()
             shown("more-notices");shown("more-handovers");compose.onNodeWithTag("more-handovers").performClick()
             shown("handovers");val open=Handover.list(Api(session).leads("handovers")).first{it.status=="assigned"}
-            compose.onNodeWithTag("handovers").performScrollToNode(hasTestTag("handover-"+open.id))
+            compose.onNodeWithTag("handovers").performScrollToNode(hasTestTag("handover-"+open.id));compose.waitForIdle()
             compose.onNodeWithTag("handover-"+open.id).performClick()
-            shown("handover");compose.onNodeWithTag("handover-accepted").performScrollTo().performClick()
+            shown("handover-of-"+open.id);compose.onNodeWithTag("handover-accepted").performScrollTo().performClick()
             compose.waitUntil(20_000){compose.onAllNodesWithText("Accepted").fetchSemanticsNodes().isNotEmpty()}
             assertEquals("accepted",Handover.list(Api(session).leads("handovers")).first{it.id==open.id}.status)
         }
@@ -129,7 +130,8 @@ class BusinessSwitchTest {
     @Test fun theEmployeeOpensTheOtherBusinessOnTheScreen(){
         sync()
         ActivityScenario.launch(MainActivity::class.java).use{
-            fun shown(tag:String)=compose.waitUntil(20_000){compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
+            // A slower phone has no screen at all for a moment.
+            fun shown(tag:String)=compose.waitUntil(30_000){runCatching{compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}.getOrDefault(false)}
             shown("tab-more");compose.onNodeWithTag("tab-more").performClick()
             shown("more-businesses");compose.onNodeWithTag("more-businesses").performClick()
             shown("business-$academy");compose.onNodeWithTag("business-$academy").onChildren().filterToOne(hasClickAction()).performClick()

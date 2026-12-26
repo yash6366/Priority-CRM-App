@@ -84,16 +84,6 @@ const schemas = {
     }).optional(),
   }),
   snippet: z.object({ title: required, body }),
-  post: z.object({
-    body: body.max(2200),
-    channel: z.enum(["Instagram", "Facebook"]),
-    image: z
-      .string()
-      .trim()
-      .max(2048)
-      .regex(/^(https:\/\/.+)?$/),
-    due: time.nullable(),
-  }),
 };
 const unpack = (r) =>
   r ? { ...JSON.parse(r.data), id: r.id, kind: r.kind, rev: r.rev } : null;
@@ -155,7 +145,6 @@ export async function handle(env, user, x) {
   await callReviewRetention({ env, stmt, all, findAny, now });
   // Record scope and module permissions; enforced for every read and write below.
   const gate = await accessFor({ all, owner, member, userId: user.userId, studioConfig, business, shared });
-  const canPublish = owner || gate.can("social", "edit");
   const overdueRules = async () =>
     [studioConfig, ...(business ? [] : (await all("SELECT data FROM records WHERE kind='studio_config'")).map((r) => JSON.parse(r.data).config))].some((cfg) => cfg?.automations?.some((rule) => rule?.enabled && rule.trigger === "task_overdue"));
   if (["start", "load", "android_sync"].includes(x.op) && (await overdueRules())) {
@@ -265,7 +254,6 @@ export async function handle(env, user, x) {
     userId: user.userId,
     owner,
     email,
-    canPublish,
     realtimeAvailable: Boolean(env.REALTIME_AVAILABLE),
     aiAvailable: !!((env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN) || env.OPENAI_API_KEY),
     aiGateway: !!(env.NEON_AI_GATEWAY_BASE_URL && env.NEON_AI_GATEWAY_TOKEN),
@@ -282,7 +270,7 @@ export async function handle(env, user, x) {
       ? (await all("SELECT id,name,status FROM voice_workspaces ORDER BY id<>'main',lower(name)")).map((b) => ({ ...b, role: "Owner" }))
       : memberships.filter((m) => m.active).map((m) => ({ id: m.business, name: m.name, status: "active", role: m.member.role })),
   });
-  const c = { x, env, db, user, email, owner, admin, member, business, home, gate, canPublish, studioConfig, now, stmt, one, all, find, insert, update, audit, within, linkedChannels, userSummary };
+  const c = { x, env, db, user, email, owner, admin, member, business, home, gate, studioConfig, now, stmt, one, all, find, insert, update, audit, within, linkedChannels, userSummary };
   if (x.op === "leads") return leads({ ...c, name: owner ? await ownerName() : member.name });
   if (x.op === "voice")
     return voice({
@@ -417,7 +405,6 @@ export async function handle(env, user, x) {
         !old ? !r.rev : old.kind === kind && old.rev === r.rev,
         "This record changed. Refresh before editing.",
       );
-      check(!old?.published, "Published posts are read-only.");
       // An employee's list belongs to that employee unless it names somebody else.
       const data = schemas[kind].parse(x.op === "batch" && !owner && (!r.owner || r.owner === "me") ? { ...r, owner: gate.access.memberId } : r);
       // Records about a customer live in the customer's workspace.
@@ -629,8 +616,7 @@ export async function handle(env, user, x) {
     check(
       row &&
         row.rev === x.rev &&
-        ["snippet", "post", "task", "member"].includes(row.kind) &&
-        !row.published,
+        ["snippet", "task", "member"].includes(row.kind),
       "Cannot remove this record. Refresh to check its status.",
     );
     check(row.kind !== "member" || (admin && (owner || !isBusinessAdmin(row.role))), "Owner access required.");

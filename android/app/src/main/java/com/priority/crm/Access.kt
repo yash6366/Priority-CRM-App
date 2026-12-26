@@ -33,9 +33,9 @@ data class Access(
     fun can(module:String,action:String):Boolean { val m=module(module); return when(action){"create"->m.create;"read"->m.read;"edit"->m.edit;"delete"->m.delete;"export"->m.export;else->false} }
     val scopeLabel get()=when(scope){"own"->"Own records";"team"->if(team.isBlank())"Team records" else "Team records · $team";else->"All business records"}
     companion object {
-        val MODULES=listOf("leads","tasks","calls","inbox","social","workflows")
+        val MODULES=listOf("leads","tasks","calls","inbox","workflows")
         val ACTIONS=listOf("create","read","edit","delete","export")
-        fun moduleFor(kind:String)=when(kind){"lead","note"->"leads";"task"->"tasks";"call"->"calls";"msg","snippet"->"inbox";"post"->"social";"workitem","workflow"->"workflows";else->""}
+        fun moduleFor(kind:String)=when(kind){"lead","note"->"leads";"task"->"tasks";"call"->"calls";"msg","snippet"->"inbox";"workitem","workflow"->"workflows";else->""}
         /** Servers without the access model (older deployments) are treated as legacy full access. */
         fun from(user:JSONObject?,identity:String):Access {
             val owner=user?.optBoolean("owner")==true

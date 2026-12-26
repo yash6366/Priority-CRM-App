@@ -209,7 +209,6 @@ function Edit({ kind, row, extra }) {
     lead: "lead",
     task: "task",
     note: "note",
-    post: "post",
     member: "member",
     call: "call",
     snippet: "quick reply",
@@ -217,7 +216,7 @@ function Edit({ kind, row, extra }) {
   const title =
     kind === "call"
       ? "Call & log outcome"
-      : (row?.id ? "Edit " : kind === "post" ? "Create " : "Add ") +
+      : (row?.id ? "Edit " : "Add ") +
         names[kind];
   const l = byId[r.lead];
   const submit = (e) => {
@@ -228,9 +227,7 @@ function Edit({ kind, row, extra }) {
         ? "Call logged"
         : kind === "note"
           ? "Note added"
-          : kind === "post"
-            ? "Draft saved"
-            : "Saved",
+          : "Saved",
       (saved) => {
         if (kind === "note") open("detail", byId[r.lead]);
         if (kind === "call") go("Calls", { id: saved.id });
@@ -489,41 +486,7 @@ function Edit({ kind, row, extra }) {
             <small className="span">
               Create a sign-in code from Team after saving. No email will be
               sent. Record access applies to the web CRM and the Android app
-              and is enforced by the server. Managers and social staff can
-              publish posts.
-            </small>
-          </>
-        )}
-        {kind === "post" && (
-          <>
-            {select("channel", "Publish to", ["Facebook", "Instagram"])}
-            <Field name="Reminder · IST (optional)">
-              <input
-                type="datetime-local"
-                value={r.due ? dateTime(r.due) : ""}
-                onChange={(e) =>
-                  field("due")(
-                    e.target.value ? parseDate(e.target.value) : null,
-                  )
-                }
-              />
-            </Field>
-            {area("body", "Caption", 2200)}
-            {input(
-              "image",
-              "Public image URL",
-              {
-                type: "url",
-                pattern: "https://.+",
-                placeholder: "https://…/photo.jpg",
-                maxLength: 2048,
-              },
-              true,
-            )}
-            <small className="span">
-              Instagram needs a public JPEG when publishing. Facebook also
-              supports text only. Reminders appear here in the app. Posts stay
-              private until you publish.
+              and is enforced by the server.
             </small>
           </>
         )}
@@ -540,14 +503,12 @@ function Edit({ kind, row, extra }) {
           label={
             kind === "call"
               ? "Log call"
-              : kind === "post"
-                ? "Save draft"
-                : row?.id
-                  ? "Save changes"
-                  : "Save " + names[kind]
+              : row?.id
+                ? "Save changes"
+                : "Save " + names[kind]
           }
           remove={
-            row?.id && ["member", "post", "snippet", "task"].includes(kind)
+            row?.id && ["member", "snippet", "task"].includes(kind)
               ? r
               : null
           }
@@ -834,8 +795,8 @@ function Connect({ channel }) {
           {wa
             ? "In Meta for Developers, open WhatsApp → API Setup. Use your Phone Number ID, not your mobile number. For ongoing use, choose a business system user token with WhatsApp messaging and management permissions."
             : channel === "Instagram"
-              ? "Link a professional Instagram account to your Facebook Page. Use that Page’s token with instagram_basic, instagram_manage_messages, instagram_manage_comments, instagram_content_publish and Page read access."
-              : "Use your Page ID and a Page token with pages_messaging, pages_manage_posts, pages_read_engagement, pages_read_user_content and pages_manage_engagement."}
+              ? "Link a professional Instagram account to your Facebook Page. Use that Page’s token with instagram_basic, instagram_manage_messages, instagram_manage_comments and Page read access."
+              : "Use your Page ID and a Page token with pages_messaging, pages_read_engagement, pages_read_user_content and pages_manage_engagement."}
         </p>
         <a
           className="link"
@@ -888,7 +849,7 @@ function Connect({ channel }) {
         )}
         <small>
           Only enter credentials for this business. Verification checks the
-          asset with Meta. It sends no messages or posts.
+          asset with Meta. It sends no messages.
         </small>
         <div className="buttons">
           <button className="primary" disabled={busy}>
@@ -989,7 +950,7 @@ function Import() {
   );
 }
 function Find() {
-  const { leads, tasks, posts, open, go, messages } = useCRM();
+  const { leads, tasks, open, messages } = useCRM();
   const [q, Q] = useState("");
   const query = q.trim().toLowerCase();
   const m = (s) => !!query && s?.toLowerCase().includes(query);
@@ -999,15 +960,14 @@ function Find() {
       messages[l.id]?.some((t) => m(t.body)),
   );
   const matchingTasks = tasks.filter((t) => m(t.title));
-  const matchingPosts = posts.filter((p) => m(p.body));
-  const matchCount = matchingLeads.length + matchingTasks.length + matchingPosts.length;
+  const matchCount = matchingLeads.length + matchingTasks.length;
   return (
     <Modal title="Search workspace">
       <div className="stack">
         <SearchBox
           value={q}
           set={Q}
-          placeholder="Name, phone, message, task or post"
+          placeholder="Name, phone, message or task"
           autoFocus
         />
         {matchingLeads
@@ -1032,28 +992,15 @@ function Find() {
               Task · {t.title}
             </button>
           ))}
-        {matchingPosts
-          .slice(0, 3)
-          .map((p) => (
-            <button
-              key={p.id}
-              className="link truncate"
-              onClick={() =>
-                p.published ? go("Social planner") : open("post", p)
-              }
-            >
-              Post · {p.body.slice(0, 50)}
-            </button>
-          ))}
-        {query && !matchingLeads.length && !matchingTasks.length && !matchingPosts.length && (
+        {query && !matchingLeads.length && !matchingTasks.length && (
           <small>No matches. Try a name, phone number or keyword.</small>
         )}
         <small>
           {query
             ? matchCount
-              ? `Showing top matches: ${Math.min(7, matchingLeads.length)} leads, ${Math.min(4, matchingTasks.length)} tasks, ${Math.min(3, matchingPosts.length)} posts.`
+              ? `Showing top matches: ${Math.min(7, matchingLeads.length)} leads, ${Math.min(4, matchingTasks.length)} tasks.`
               : "No results found."
-            : "Type to search leads, messages, tasks and posts."}
+            : "Type to search leads, messages and tasks."}
         </small>
       </div>
     </Modal>
@@ -1153,7 +1100,6 @@ export default function Forms() {
     now,
     today,
     tasks,
-    posts,
     notifications = [],
     api,
     merge,
@@ -1202,8 +1148,7 @@ export default function Forms() {
       </Modal>
     );
   if (type === "alerts") {
-    const pending = tasks.filter((t) => !t.done && t.due < today + day),
-      planned = posts.filter((p) => !p.published && p.due && p.due <= now);
+    const pending = tasks.filter((t) => !t.done && t.due < today + day);
     const unreadNotifs = notifications.filter((n) => !n.read);
     return (
       <Modal title="Notifications & Reminders">
@@ -1249,17 +1194,7 @@ export default function Forms() {
           {pending.map((t) => (
             <TaskRow item={t} key={t.id} />
           ))}
-          {planned.map((p) => (
-            <button
-              className="line"
-              key={p.id}
-              onClick={() => open("publish", p)}
-            >
-              <Brand name={p.channel} />
-              Post due · {date(p.due)}
-            </button>
-          ))}
-          {!pending.length && !planned.length && !notifications.length && (
+          {!pending.length && !notifications.length && (
             <Empty title="You’re up to date" />
           )}
           <button className="btn" onClick={() => go("Tasks")}>
@@ -1352,58 +1287,6 @@ export default function Forms() {
         </div>
       </Modal>
     );
-  if (type === "publish") {
-    const c = connections.find((c) => c.name === item.channel);
-    return (
-      <Modal title="Review post">
-        <div className="stack">
-          <div className="inline">
-            <Brand name={item.channel} />
-            <b>{c?.label || item.channel}</b>
-          </div>
-          <p className="prose">{item.body}</p>
-          {item.image && (
-            <a
-              href={item.image}
-              className="link"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Check attached image
-            </a>
-          )}
-          {!user.canPublish ? (
-            <p>Ask your manager to publish this draft.</p>
-          ) : !c ? (
-            <button className="btn" onClick={() => go("Channels")}>
-              Connect {item.channel}
-            </button>
-          ) : (
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() =>
-                external(
-                  {
-                    op: "publish",
-                    channel: item.channel,
-                    id: item.id,
-                    rev: item.rev,
-                  },
-                  "Published to " + item.channel,
-                )
-              }
-            >
-              Publish now on {item.channel}
-            </button>
-          )}
-          <button className="btn" onClick={() => open("post", item)}>
-            Edit draft
-          </button>
-        </div>
-      </Modal>
-    );
-  }
   return <Edit kind={type} row={item} extra={extra} />;
 }
 
@@ -1412,7 +1295,6 @@ const modules = [
   ["tasks", "Follow-ups"],
   ["calls", "Calls"],
   ["inbox", "Inbox"],
-  ["social", "Social planner"],
   ["workflows", "Workflow records"],
 ];
 const allAccessVerbs = [...ACCESS_ACTIONS, ...CALL_REVIEW_ACTIONS];

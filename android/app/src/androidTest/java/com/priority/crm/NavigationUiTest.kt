@@ -81,8 +81,9 @@ class NavigationUiTest {
         compose.waitUntil(10_000){compose.onAllNodesWithTag("tab-more").fetchSemanticsNodes().isNotEmpty()}
         fun open(tag:String,title:String){
             compose.onNodeWithTag("tab-more").performClick()
+            compose.waitUntil(10_000){compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
             compose.onNodeWithTag(tag).performScrollTo().performClick()
-            compose.waitUntil(5_000){compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()}
+            compose.waitUntil(10_000){compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()}
             compose.onNodeWithText(title).assertExists()
         }
         open("more-reports","Sales reports")

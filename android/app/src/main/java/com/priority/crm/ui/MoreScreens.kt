@@ -66,7 +66,6 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
             if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(Icons.Filled.ViewKanban,"Pipeline","Leads by stage","more-pipeline"){nav.navigate(Routes.PIPELINE)}
             if(data.isModuleEnabled("workflows")&&access.can("workflows","read"))item(Icons.Filled.AccountTree,"Workflows","${data.workflows.size} installed","more-workflows"){nav.navigate(Routes.WORKFLOWS)}
             if(voiceAllowed)item(Icons.Filled.SupportAgent,"AI Voice",(voice?.let{it.requests.size+it.undecided.size}?:0).let{if(it>0)"$it waiting for a person" else "Calls, campaigns and appointments"},"more-ai-voice"){nav.navigate(Routes.AI_VOICE)}
-            if(data.isModuleEnabled("social")&&access.can("social","read"))item(Icons.Filled.CalendarMonth,"Social planner","${data.posts.count{it.optLong("published")==0L}} unpublished","more-social"){nav.navigate(Routes.SOCIAL)}
             if(data.isModuleEnabled("reports")&&access.can("leads","read"))item(Icons.Filled.Assessment,"Sales reports","Pipeline, conversion and team performance","more-reports"){nav.navigate(Routes.REPORTS)}
             if(access.admin)item(Icons.Filled.Tune,"CRM Studio","Branding, modules, workflows and dashboard","more-studio"){nav.navigate(Routes.STUDIO)}
             if(data.isModuleEnabled("inbox")&&access.can("inbox","read"))item(Icons.Filled.Forum,"Quick replies","Reusable, personalized message templates","more-quick-replies"){nav.navigate(Routes.QUICK_REPLIES)}

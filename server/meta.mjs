@@ -19,21 +19,6 @@ export const phone = (v) =>
   String(v || "")
     .replace(/\D/g, "")
     .replace(/^(\d{10})$/, "91$1");
-export function publicImage(url) {
-  let img;
-  try {
-    img = new URL(url);
-  } catch {}
-  check(
-    img &&
-      img.protocol === "https:" &&
-      !img.username &&
-      !img.password &&
-      img.hostname.includes("."),
-    "Use a public HTTPS image link.",
-  );
-  return img.href;
-}
 export async function graph(token, path, query = {}, payload) {
   const u = new URL("https://graph.facebook.com/" + VERSION + "/" + path);
   for (const [key, val] of Object.entries(query)) u.searchParams.set(key, val);
@@ -201,55 +186,6 @@ export async function sendReply(c, lead, request, lastInbound, comment) {
   const id = result?.messages?.[0]?.id || result?.message_id || result?.id;
   check(id, "No message ID returned. Check Meta before trying again.");
   return id;
-}
-export async function publish(c, post) {
-  check(
-    c.channel === post.channel && ["Facebook", "Instagram"].includes(c.channel),
-    "Choose the Page or Instagram account to publish to.",
-  );
-  check(post.body.trim(), "Add a caption.");
-  const image = post.image ? publicImage(post.image) : null;
-  if (c.channel === "Facebook") {
-    const r = await graph(
-      c.token,
-      c.account + (image ? "/photos" : "/feed"),
-      {},
-      image
-        ? { url: image, caption: post.body, published: true }
-        : { message: post.body },
-    );
-    check(r.post_id || r.id, "Check the Page to confirm publication.");
-    return r.post_id || r.id;
-  }
-  check(image, "Instagram requires a public JPEG URL.");
-  const container = await graph(
-    c.token,
-    c.account + "/media",
-    {},
-    { image_url: image, caption: post.body },
-  );
-  check(container.id, "Instagram could not prepare this image.");
-  for (let n = 0; n < 5; n++) {
-    const s = await graph(c.token, container.id, { fields: "status_code" });
-    if (s.status_code === "FINISHED") {
-      const result = await graph(
-        c.token,
-        c.account + "/media_publish",
-        {},
-        { creation_id: container.id },
-      );
-      check(result.id, "Check Instagram to confirm publication.");
-      return result.id;
-    }
-    check(
-      s.status_code === "IN_PROGRESS",
-      "Instagram could not process the image. Check format and public access.",
-    );
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-  throw new Problem(
-    "Instagram is still processing this image. No publish request was made. Try again later.",
-  );
 }
 export function socialMessages(c, conversations) {
   const out = [];

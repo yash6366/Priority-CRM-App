@@ -95,6 +95,17 @@ test("acceptance: Configuration Studio settings persist, enforce dependencies, a
   assert.equal(blockedLead.code, 400);
 });
 
+test("the social planner is gone; posts stored earlier stay in the database but are neither shown nor published", async (t) => {
+  const { owner, storage } = await backend(t);
+  const old = { id: "post-old", kind: "post", channel: "Facebook", body: "Older draft", image: "", due: null, created: 1 };
+  await storage.DB.prepare("INSERT INTO records(id,kind,data,updated) VALUES(?,?,?,?)").bind(old.id, "post", JSON.stringify(old), Date.now()).run();
+  const { user, records } = (await owner.crm({ op: "load" })).body;
+  assert.ok(!records.some((r) => r.kind === "post"));
+  assert.deepEqual([user.access.modules.social, user.canPublish], [undefined, undefined]);
+  // An older app may still try.
+  for (const x of [{ op: "save", data: { ...old, id: "post-new" } }, { op: "save", data: { ...old, rev: 1 } }, { op: "publish", id: old.id, rev: 1, channel: "Facebook" }, { op: "remove", id: old.id, rev: 1 }]) assert.equal((await owner.crm(x)).code, 400, x.op);
+  assert.equal((await storage.DB.prepare("SELECT count(*)::int AS n FROM records WHERE kind='post'").first()).n, 1);
+});
 test("acceptance: security controls, role scopes, notifications, and audit trail", async (t) => {
   const { owner, staff } = await backend(t);
   const sales = await staff("sales-1", { role: "Sales" });
@@ -112,8 +123,8 @@ test("acceptance: security controls, role scopes, notifications, and audit trail
   assert.equal((await sales.crm({ op: "config_export" })).code, 400);
   assert.equal((await sales.crm({ op: "backup" })).code, 400);
 
-  // Social media (own scope) can create social draft, cannot create leads by default
-  assert.equal((await social.crm({ op: "save", data: { id: "post-1", kind: "post", body: "Draft post", channel: "Instagram", image: "", due: null } })).code, 200);
+  // Social media (own scope) can write quick replies, cannot create leads by default
+  assert.equal((await social.crm({ op: "save", data: { id: "reply-1", kind: "snippet", title: "Hello", body: "Thank you for writing" } })).code, 200);
   assert.equal((await social.crm({ op: "save", data: lead("l-soc-new", "social-1", "9876502003") })).code, 400);
 
   // Manager preserves full access and can view employee insights
@@ -223,6 +234,7 @@ test("acceptance: custom roles enforce backend permissions and fall back safely 
       tasks: { create: true, read: true, edit: true, delete: false, export: false },
       calls: { create: true, read: true, edit: false, delete: false, export: false },
       inbox: { create: true, read: true, edit: false, delete: false, export: false },
+      // A module that no longer exists: older settings must still be accepted.
       social: { create: false, read: false, edit: false, delete: false, export: false },
       workflows: { create: false, read: true, edit: false, delete: false, export: false },
     },
