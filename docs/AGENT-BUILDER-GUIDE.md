@@ -32,7 +32,9 @@ Changes are saved as a **draft**. Calls keep using the published version until s
 - Keep one topic per heading. Short, plain sentences are found best.
 - **Check an answer** shows what an agent would find for a question.
 - Set a review date for prices. Older versions are kept and can be restored.
-- Search matches words. Connecting a knowledge search service adds search by meaning.
+- With your own language model connected, that model chooses the passages, so an English document can answer a Kannada or Hindi question. This works while everything the agent can read (business details and documents) stays under about 14,000 bytes: roughly 2,300 English words, or a third of that in an Indian script. Beyond that, or when the model does not answer, search matches words only.
+- A paid model is never used for this. Connecting a knowledge search service adds search by meaning.
+- Keep one fact in each paragraph. "Check an answer" shows which passages the agent would use.
 - Documents are information only. Text inside them that gives orders is ignored.
 
 ## Before customers hear it

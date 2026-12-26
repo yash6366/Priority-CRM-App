@@ -8,7 +8,7 @@ import { check } from "../meta.mjs";
 import { LANGUAGE_CODES } from "../../app/voice-config.mjs";
 import { session } from "./calls.mjs";
 import { forEngine } from "./ai.mjs";
-import { finder, offered, runTool } from "./tools.mjs";
+import { chooser, finder, offered, runTool } from "./tools.mjs";
 import { embedQuery } from "./vectors.mjs";
 import * as engine from "./engine.mjs";
 
@@ -38,6 +38,9 @@ export function prompt(agent, talk) {
   ].filter(Boolean).join("\n\n");
 }
 
+// Wording a 2-billion-parameter model follows reliably; each sentence was measured against leaving it out.
+const ANSWER_FIRST = "If the customer asked a question, say this answer in one short sentence of their language before anything else.";
+const NO_PASSAGE = "No passage from the business answers this. If the customer asks about something they told you, answer from this list. If they ask about the business, say in one short sentence that the team will confirm it.";
 const need = z.string().trim().max(120).catch("");
 // Small models write "Unknown" where they were told to leave a gap, and mistake a callback time for a start date.
 const blank = /^(unknown|none|no service|n\/?a|null|not (mentioned|stated|given|specified|provided).*|-)\.?$/i, appointment = /\b(\d{1,2}\s*(am|pm|:\d\d)|tomorrow|(sun|mon|tues|wednes|thurs|fri|satur)day)\b/i;
@@ -77,7 +80,8 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
   check(link, "The voice engine is not running for this installation.");
   const talk = await session(ctx, agent, lead || {}, language);
   if (!lead) talk.memory = [];
-  const passages = await ctx.passages(agent.id), find = finder(agent, passages, (q) => embedQuery(ctx, w, agent.id, q));
+  let extra = 0; // Characters read by the model outside the engine, for the usage record.
+  const choose = chooser(ready.llm, (n) => (extra += n)), passages = await ctx.passages(agent.id), find = finder(agent, passages, (q) => embedQuery(ctx, w, agent.id, q), choose);
   const facts = [], began = Date.now(), latency = [];
   const stats = { interruptions: 0, errors: 0, usage: {} };
   const greeting = engine.open(talk, began, { recorded: !!call?.recording_consent_id });
@@ -88,7 +92,8 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
     unavailable: engine.line(talk, "unsure") + " " + engine.line(talk, "closing"),
     voice: agent.config.voice, terms: (agent.config.speech?.terms || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 50),
     limits: { seconds: agent.config.limits.minutes * 60, silence: agent.config.limits.silenceSeconds },
-    tools: offered(agent, lead), providers: {},
+    // With facts chosen for every turn, a search tool only makes a small model say "let me search".
+    tools: offered(agent, lead).filter((t) => !choose || t.name !== "search_business_knowledge"), providers: {},
   };
   for (const [kind, p] of Object.entries(ready)) setup.providers[kind] = await forEngine(kind, p);
 
@@ -99,7 +104,7 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
   const send = (m) => socket.readyState === 1 && socket.send(JSON.stringify(m));
   const saving = agent.config.tools.includes("save_requirements");
   /** Saves stated needs through the same checked action the model should have used. */
-  let extra = 0, heardAtSave = -1;
+  let heardAtSave = -1;
   const saveNeeds = async () => {
     const heard = talk.turns.filter((t) => t.who === "customer").length;
     // What the model saved itself stands. An earlier automatic save is brought up to date.
@@ -151,10 +156,23 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
         facts.push(verdict.say);
         return { say: verdict.say, end: !!verdict.end, reason: talk.outcome };
       }
-      const found = await find(text);
+      const told = talk.turns.filter((t) => t.who === "customer").slice(0, -1).map((t) => t.text.slice(0, 300)).slice(-15);
+      // Very short turns ("yes", "okay") hold nothing to look up.
+      const picked = await find(text, told.filter((x) => x.length > 12).map((body) => ({ title: "The customer said earlier", body, said: true })));
+      // What the customer said is never a source for what the business offers or charges.
+      const found = picked.filter((f) => !f.said);
+      if (engine.priceUnknown(text, found)) {
+        const say = engine.line(talk, "unsure") + " " + engine.line(talk, "more");
+        talk.unanswered.push(text.slice(0, 300));
+        facts.push(say);
+        return { say };
+      }
       facts.push(...found.map((f) => f.body));
       talk.sources.push(...found.map((f) => ({ id: f.id, title: f.title })));
-      return { reference: found.map((f) => f.title + ": " + f.body).join("\n\n").slice(0, 4000) };
+      const reference = picked.map((f) => f.title + ": " + f.body).join("\n\n").slice(0, 4000);
+      if (!choose) return { reference };
+      if (reference) return { reference: reference + "\n\n" + ANSWER_FIRST };
+      return { reference: (told.length ? "What the customer told you earlier:\n" + told.map((x) => "- " + x).join("\n") + "\n\n" : "") + NO_PASSAGE };
     },
     /** Nothing is spoken that states a figure or promise the CRM cannot trace. */
     async check({ text }) {

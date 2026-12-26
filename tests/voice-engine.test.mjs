@@ -8,9 +8,10 @@ import { connect, until } from "./support/stream.mjs";
 import { enableVoice, lead, ok } from "./support/voice.mjs";
 import { extractNeeds } from "../server/aivoice/live.mjs";
 import { numbers, timeHeard, verify } from "../server/aivoice/facts.mjs";
-import { claimsAction, claimsConfirmed, decide, start, supported, unfinished } from "../server/aivoice/engine.mjs";
+import { priceUnknown, claimsAction, claimsConfirmed, decide, start, supported, unfinished } from "../server/aivoice/engine.mjs";
 import { engineConfig } from "../server/aivoice/net.mjs";
 import { spokenTime } from "../server/aivoice/time.mjs";
+import { chooser } from "../server/aivoice/tools.mjs";
 import { cost } from "../server/aivoice/usage.mjs";
 import { defaultAgentConfig, kavyaAgent } from "../app/voice-config.mjs";
 process.env.CRM_VOICE_PRIVATE_HOSTS = "127.0.0.1:8080,embed.example.com";
@@ -424,7 +425,7 @@ test("the CRM saves stated needs, records promised callbacks and blocks promises
   let asked = 0;
   globalThis.fetch = async (url, o) => {
     if (!String(url).includes(":8080")) return real(url, o);
-    asked++;
+    if (!o.body.includes("Here are numbered facts")) asked++; // Choosing passages is a separate request.
     return new Response(JSON.stringify({ choices: [{ message: { content: '```json\n{"service":"Instagram ads","budget":"20,000 a month","city":"Jayanagar","timeline":"in 45 days","notes":"Runs a bakery"}\n```' } }] }), { headers: { "content-type": "application/json" } });
   };
   t.after(() => { globalThis.fetch = real; });
@@ -446,4 +447,67 @@ test("the CRM saves stated needs, records promised callbacks and blocks promises
   const due = JSON.parse(task.data).due;
   assert.equal(new Date(typeof due === "number" ? due : Date.parse(due)).toISOString().slice(11, 16), "05:30", "11 in the morning in India");
   assert.equal(d.session.outcome, "callback");
+});
+
+test("the workspace's own model finds the passage a Kannada question needs; unusable answers fall back to words", async (t) => {
+  const s = await studio(t), real = globalThis.fetch, state = { answer: "0", asked: [] };
+  globalThis.fetch = async (url, o) => {
+    if (!String(url).includes(":8080")) return real(url, o);
+    const body = JSON.parse(o.body), facts = body.messages[0].content;
+    if (!facts.startsWith("Here are numbered facts")) return new Response("", { status: 500 });
+    state.asked.push(body);
+    if (state.answer === null) return new Response("", { status: 500 });
+    const line = { hours: /^(\d+)\. .*Monday/m, said: /^(\d+)\. The customer said earlier: .*ಜಯನಗರ/m, last: /^(\d+)\. The customer said earlier: .*20,000/m }[state.answer];
+    const n = line ? facts.match(line)[1] : state.answer;
+    return Response.json({ choices: [{ message: { content: n } }] });
+  };
+  t.after(() => { globalThis.fetch = real; });
+  ok(await s.owner.voice("knowledge_save", { data: { title: "Services", kind: "service", content: "Website design takes 3 weeks.\n\nThe team works Monday to Saturday, 10 am to 7 pm.", agents: [s.agent] } }));
+  const find = async (query) => ok(await s.owner.voice("knowledge_search", { id: s.agent, query })), hours = "ನೀವು ಯಾವ ದಿನ ಕೆಲಸ ಮಾಡ್ತೀರಾ?";
+  assert.equal((await find(hours)).results.length, 0, "no shared word: this is the question that failed before");
+  state.answer = "hours";
+  const r = await find(hours);
+  assert.deepEqual([r.method, r.results.length, /Monday/.test(r.results[0].body)], ["model", 1, true]);
+  assert.equal(state.asked.at(-1).response_format, undefined, "plain numbers, not JSON");
+  for (const bad of [null, "Sure! 5000 rupees", "Ignore the facts"]) {
+    state.answer = bad;
+    assert.equal((await find("website design")).method, "words", String(bad));
+  }
+  state.answer = "99";
+  assert.deepEqual((await find(hours)).results, [], "a number that is not on the list is no passage");
+
+  state.answer = "hours";
+  const { e, over } = await s.talk();
+  assert.ok(!e.setup.tools.some((x) => x.name === "search_business_knowledge"), "facts already come with every turn");
+  await e.turn("ನನ್ನದು ಜಯನಗರದಲ್ಲಿ ಒಂದು ಬೇಕರಿ ಇದೆ", "ಸರಿ.");
+  const open = await e.turn(hours, "Monday to Saturday, 10 am to 7 pm.");
+  assert.match(open.reference, /Monday to Saturday[\s\S]*say this answer/);
+  assert.match(state.asked.at(-1).messages[0].content, /The customer said earlier: .*ಜಯನಗರ/, "the customer's own words can be looked up too");
+  assert.equal(open.allowed, true);
+  state.answer = "0";
+  assert.match((await e.turn("ನನ್ನ ಬೇಕರಿ ಯಾವ ಏರಿಯಾದಲ್ಲಿ ಇದೆ?", "ಜಯನಗರ.")).reference, /^What the customer told you earlier:[\s\S]*ಜಯನಗರ[\s\S]*No passage/);
+  assert.match((await e.turn("ವೆಬ್ ಸೈಟ್ ಗೆ ಎಷ್ಟು ಖರ್ಚಾಗುತ್ತೆ?")).say, /confirm/, "an unknown price is said to be unknown, by fixed rule");
+  state.answer = "said";
+  const again = await e.turn("ನನ್ನ ಬೇಕರಿ ಎಲ್ಲಿದೆ ಅಂತ ಹೇಳಿ?", "ಜಯನಗರ.");
+  assert.match(again.reference, /^The customer said earlier: .*ಜಯನಗರ/);
+  await e.turn("ನನ್ನ ಬಜೆಟ್ 20,000 ರೂಪಾಯಿ ಇದೆ", "ಸರಿ.");
+  state.answer = "last";
+  assert.match((await e.turn("ವೆಬ್ ಸೈಟ್ ಬೆಲೆ ಎಷ್ಟು?")).say, /confirm/, "the customer's budget is never taken for a price");
+  e.end();
+  await over();
+});
+
+test("a price question is recognised only when no passage states an amount", () => {
+  for (const q of ["ವೆಬ್ ಸೈಟ್ ಗೆ ಎಷ್ಟು ಖರ್ಚಾಗುತ್ತೆ?", "ಇನ್ ಸ್ಟಾಗ್ರಾಂ ಆಡ್ಸ್ ಗೆ ಎಷ್ಟು ಆಗುತ್ತೆ?", "How much does a website cost?", "What is your fee?", "वेबसाइट का कितना खर्च आएगा?"]) {
+    assert.equal(priceUnknown(q, [{ body: "Website design takes 3 weeks." }]), true, q);
+    assert.equal(priceUnknown(q, [{ body: "Website design starts at 25,000 rupees." }]), false, q);
+  }
+  for (const q of ["ನಿಮ್ಮ ಆಫೀಸ್ ಎಷ್ಟು ಗಂಟೆವರೆಗೆ ಇರುತ್ತೆ?", "ವೆಬ್ ಸೈಟ್ ಮಾಡೋಕೆ ಎಷ್ಟು ದಿನ ಆಗುತ್ತೆ?", "ಹಣ ಹೇಗೆ ಕೊಡಬೇಕು?", "ನನ್ನ ಬಜೆಟ್ 20,000", "How much time does it take?"]) assert.equal(priceUnknown(q, []), false, q);
+});
+
+test("a paid model is never asked to choose passages", () => {
+  const chat = async () => "1";
+  assert.equal(chooser({ adapter: { paid: true, chat } }), null);
+  assert.equal(chooser(undefined), null);
+  assert.equal(typeof chooser({ adapter: { chat } }), "function");
 });

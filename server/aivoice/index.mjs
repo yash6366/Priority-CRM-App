@@ -14,14 +14,14 @@ import { adapters, catalogue, splitSettings } from "./telephony.mjs";
 import { aiAdapters, aiCatalogue } from "./ai.mjs";
 import * as engine from "./engine.mjs";
 import * as kb from "./knowledge.mjs";
-import { addToCampaign, aiProvider, candidates, cancelWaiting, complete, connection, context, enqueue, enrolNewLeads, leadPhone, personBlock, readyProvider, runQueue, saveRecording, speechFor, spending, suppress, windowFor, workspaceBlocks } from "./calls.mjs";
+import { addToCampaign, aiFor, aiProvider, candidates, cancelWaiting, complete, connection, context, enqueue, enrolNewLeads, leadPhone, personBlock, readyProvider, runQueue, saveRecording, speechFor, spending, suppress, windowFor, workspaceBlocks } from "./calls.mjs";
 import { route } from "./hooks.mjs";
 import { DEFAULT_ZONE, LEGAL_HOURS, nextOpen, period, startOfLocalDay, validZone } from "./time.mjs";
 import { digest, token, uid } from "./store.mjs";
 import { privateHosts, safeUrl } from "./net.mjs";
 import { bridges } from "./media.mjs";
 import { engineStatus, sessionHandlers, stopTalks, talking, usageOf } from "./sessions.mjs";
-import { finder } from "./tools.mjs";
+import { chooser, finder } from "./tools.mjs";
 import { embedQuery, embedder, index } from "./vectors.mjs";
 import { RATES, aiBlock, aiSpent, recordOne } from "./usage.mjs";
 export { enrolNewLeads };
@@ -498,14 +498,11 @@ const handlers = {
   },
   async knowledge_search(c) {
     const a = await mine(c, "voice_agents", c.x.id, "Agent"), agent = await c.ctx.agent(a.id, c.ws, a.latest_version);
-    let meaning = false;
-    const find = finder(agent, await c.ctx.passages(a.id), async (q) => {
-      const near = await embedQuery(c.ctx, c.w, a.id, q);
-      meaning = !!near;
-      return near;
-    });
+    let method = "words";
+    const { ready } = await aiFor(c.ctx, c.w, a);
+    const find = finder(agent, await c.ctx.passages(a.id), (q) => embedQuery(c.ctx, c.w, a.id, q), chooser(ready.llm), (m) => (method = m));
     const found = await find(text(500, 1).parse(c.x.query));
-    return { method: meaning ? "meaning" : "words", results: found.map((r) => ({ title: r.title, body: r.body, score: Math.round(r.score * 100) })) };
+    return { method, results: found.map((r) => ({ title: r.title, body: r.body, score: r.score === undefined ? null : Math.round(r.score * 100) })) };
   },
 
   /* ------------------------------------------------------------- campaigns */

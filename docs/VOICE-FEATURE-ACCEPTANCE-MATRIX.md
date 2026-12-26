@@ -74,7 +74,7 @@
 
 | Check | Result |
 |---|---|
-| Server and web, full suite | 116 of 116 passed |
+| Server and web, full suite | 119 of 119 passed |
 | Voice engine | 11 of 11 passed |
 | Web and server build | Passed |
 | Android unit tests, both variants | 34 of 34 passed each, also before; no Android code changed |
@@ -104,6 +104,8 @@ Run once in the browser Playground, and twice by a script that connects to the C
 
 ## Found and fixed in the last round
 
+- **Kannada and Hindi questions missed answers written in English documents**, such as office hours. The workspace's own model now chooses the passages (never a paid one), with word search behind it.
+- The agent avoided direct questions, forgot what the customer had said, and answered a question about price with a question about budget. It now answers first, can look up the customer's own words, and says by fixed rule that the team will confirm a price no document states.
 - **The agent could save facts the customer never said**, such as a budget of "ten thousand per month". Details, and times for calls or visits, are now saved only when they can be traced to the customer's own words, in Kannada, Hindi or English.
 - Budgets said in words, such as "25 thousand", were not saved by the automatic note.
 - **In a microphone conversation on 26 December 2026 the agent said an appointment request was registered, and nothing was saved.** Speech recognition writes "appointment" in Kannada letters, which the CRM did not recognise, and it did not catch the false sentence. Now the request is recorded, a missing day or time is asked for, and a request without a clear time still becomes a task. Before that, sentences claiming it was done are blocked, in Kannada, English and Hindi. Other languages are not covered by this check.

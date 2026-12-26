@@ -171,6 +171,14 @@ export function decide(s, text, now) {
   if (p.day && p.hour) return delete p.day, delete p.hour, { say: line(s, p.kind === "book" ? "bookAsk" : "callback") };
   return { say: line(s, p.day ? "timeAsk" : "dayAsk") };
 }
+// Only at the start of a word: "ಆಫೀಸ್" (office) ends like "ಫೀಸ್" (fees).
+const money = /(?<![\p{L}\p{M}])(?:price|costs?(?![a-z])|fees?(?![a-z])|charges?|how much (?:is|are|for|will|would|do|does)(?![a-z])|ದುಡ್ಡು|ಹಣ(?!್)|ಖರ್ಚ|ಬೆಲೆ|ರೇಟ್|ಪ್ರೈಸ್|ಚಾರ್ಜ್|ಫೀಸ್|ಕಾಸ್ಟ್|दाम|कीमत|खर्च|पैसे|फीस|चार्ज)/iu, amount = /₹|\brs\b|rupee|ರೂಪಾಯಿ|ರೂ\.|रुपये|\d{3,}|\d,\d|\blakhs?\b|thousand|ಸಾವಿರ|ಲಕ್ಷ|हजार|लाख|\bfree\b|ಉಚಿತ|मुफ्त|\d ?%/i;
+/** Whether the customer asked for a price that none of these passages states. A small model tends to answer that with a question. */
+export const priceUnknown = (text, found) => {
+  const said = plain(text), asks = /ಎಷ್ಟು|कितन|how much/i.test(said) || (/\?/.test(said) && /what|ಏನು|क्या/i.test(said));
+  const vague = /ಎಷ್ಟು (ಆಗ|ಚಾರ್ಜ್)/.test(said) && !/ದಿನ|ಸಮಯ|ಟೈಮ್|ಗಂಟೆ|ವಾರ/.test(said);
+  return !/how much (time|longer)|how many/i.test(said) && ((asks && money.test(said)) || vague) && !found.some((f) => amount.test(f.body));
+};
 /** An appointment or callback the customer asked for but never gave a clear time for, as an action for the team. */
 export function unfinished(s) {
   const p = s.pending;

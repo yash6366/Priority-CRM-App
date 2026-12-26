@@ -73,6 +73,8 @@ One short microphone conversation by a person took place earlier the same day. I
 
 **Update, later on 26 December 2026:** problem 1 has been fixed. Every detail is now compared with the customer's own words before it is saved (`server/aivoice/facts.mjs`), and a time for a call or visit must have been given by the customer. The spoken conversation that failed was repeated: no false budget or start date was saved. The scores in this audit were not changed. Limits: a service the customer only asked about can still be noted as wanted, and a true detail said in words the check does not know is left out.
 
+**Second update, 26 December 2026:** the missed questions and the avoided direct questions have been fixed without installing another model. The local language model now chooses the passages for each question, from the documents and from what the customer said earlier, and is told to answer first. The 11 knowledge questions were repeated: 11 of 11 found their passage (7 before). On an invented set of 30 facts, 18 of 18 questions found theirs (3 with word search). In two spoken conversations the agent gave the office hours, the bakery's area and the website time correctly, and said the team would confirm a price that is in no document. Each choice took about 0.06 to 0.09 seconds (median). The scores in this audit were not changed. Limits: only two complete conversations with generated speech were run on the final version; the small model may still word an answer badly; above about 14,000 bytes of knowledge only word search remains, and step 2 below is still the remedy.
+
 ## Language results
 
 Recognition was measured on FLEURS (CC BY 4.0): people reading written sentences aloud. That is clearer and more formal than a phone conversation.
