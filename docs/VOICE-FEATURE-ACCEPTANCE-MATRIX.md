@@ -2,7 +2,7 @@
 
 26 December 2026, branch `feature/ai-voice-integration`.
 
-**No real call has been made, and no person has yet spoken to an agent through a microphone.** Spoken tests used real local speech and language models with a *synthetic* caller voice. It is not ready for customers.
+**No real call has been made, and Kavya's microphone test has not been completed.** One short microphone conversation with the demo agent Asha was held on 26 December 2026; it exposed the fault described below. Spoken tests used real local speech and language models with a *synthetic* caller voice. It is not ready for customers.
 
 - **Live verification:** none, for every row.
 - **Performance:** see the [performance report](VOICE-PERFORMANCE-REPORT.md).
@@ -74,7 +74,7 @@
 
 | Check | Result |
 |---|---|
-| Server and web, full suite | 110 of 110 passed |
+| Server and web, full suite | 114 of 114 passed |
 | Voice engine | 11 of 11 passed |
 | Web and server build | Passed |
 | Android unit tests, both variants | 34 of 34 passed each, also before; no Android code changed |
@@ -104,6 +104,10 @@ Run once in the browser Playground, and twice by a script that connects to the C
 
 ## Found and fixed in the last round
 
+- **In a microphone conversation on 26 December 2026 the agent said an appointment request was registered, and nothing was saved.** Speech recognition writes "appointment" in Kannada letters, which the CRM did not recognise, and it did not catch the false sentence. Now the request is recorded, a missing day or time is asked for, and a request without a clear time still becomes a task. Before that, sentences claiming it was done are blocked, in Kannada, English and Hindi. Other languages are not covered by this check.
+- "Do not call me" in everyday spoken Kannada (ಕಾಲ್ ಮಾಡ್ಬೇಡಿ) was missed by the fixed opt-out rule.
+- Kannada day names and the numbers seven, eight and nine were not understood in times.
+- Automatic notes could describe the agent's own business or services as the customer's.
 - On a real call, a city or service the customer named was lost from the lead unless the agent had a question for it. Playground tests hid this.
 - Clearing an optional provider setting kept the old value.
 - The local model said it had saved requirements and had not. The CRM now extracts and saves them itself.

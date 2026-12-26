@@ -59,14 +59,32 @@ export function startOfLocalDay(at, zone = DEFAULT_ZONE) {
   return at - local(at, zone).minutes * 60000 - (at % 60000);
 }
 const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
-  ಒಂದು: 1, ಎರಡು: 2, ಮೂರು: 3, ನಾಲ್ಕು: 4, ನಾಲ್ಕಕ್ಕೆ: 4, ನಾಲ್ಕ್: 4, ಐದು: 5, ಆರು: 6, ಹತ್ತು: 10, ಹನ್ನೊಂದು: 11, ಹನ್ನೆರಡು: 12,
-  एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, दस: 10, ग्यारह: 11, बारह: 12, నాలుగు: 4, நான்கு: 4, നാല്: 4 };
+  ಒಂದು: 1, ಎರಡು: 2, ಮೂರು: 3, ನಾಲ್ಕು: 4, ನಾಲ್ಕಕ್ಕೆ: 4, ನಾಲ್ಕ್: 4, ಐದು: 5, ಆರು: 6, ಏಳು: 7, ಎಂಟು: 8, ಒಂಬತ್ತು: 9, ಹತ್ತು: 10, ಹನ್ನೊಂದು: 11, ಹನ್ನೆರಡು: 12,
+  एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9, दस: 10, ग्यारह: 11, बारह: 12, నాలుగు: 4, நான்கு: 4, നാല്: 4 };
 const tomorrow = /tomorrow|ನಾಳೆ|कल|రేపు|நாளை|നാളെ|उद्या/i;
 const today = /today|ಇವತ್ತ|ಇಂದು|आज|ఈరోజు|இன்று|ഇന്ന്/i;
-const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const dayAfter = /day after tomorrow|ನಾಳಿದ್ದು|ನಾಡಿದ್ದು|परसों/i;
+// Speech recognition writes English day names in Kannada letters.
+const weekdays = [/sunday|ಭಾನುವಾರ|ರವಿವಾರ|ಸಂಡೇ|ಸಂಡೆ|रविवार|संडे/, /monday|ಸೋಮವಾರ|ಮಂಡೇ|ಮಂಡೆ|सोमवार|मंडे/, /tuesday|ಮಂಗಳವಾರ|ಟ್ಯೂಸ್\s?ಡೇ|मंगलवार/, /wednesday|ಬುಧವಾರ|ವೆಡ್ನೆಸ್\s?ಡೇ|ವೆನ್ಸ್\s?ಡೇ|बुधवार/, /thursday|ಗುರುವಾರ|ಥರ್ಸ್\s?ಡೇ|ತರ್ಸ್\s?ಡೇ|गुरुवार/, /friday|ಶುಕ್ರವಾರ|ಫ್ರೈಡೇ|ಫ್ರೈಡೆ|शुक्रवार/, /saturday|ಶನಿವಾರ|ಸ್ಯಾಟರ್\s?ಡೇ|ಸಾಟರ್\s?ಡೇ|शनिवार/];
+const plain = (text) => String(text).normalize("NFC").replace(/[\u200b-\u200d]/g, "").toLowerCase();
+const clock = /\d\s*(am|pm)\b|o'?\s?clock|\b(morning|afternoon|evening|night)\b|ಗಂಟೆ|ಬೆಳಗ್ಗೆ|ಬೆಳಿಗ್ಗೆ|ಮಧ್ಯಾಹ್ನ|ಸಂಜೆ|ರಾತ್ರಿ|बजे|सुबह|शाम|दोपहर/;
+/** What a sentence says about a time: whether it names a day, and whether it names an hour. */
+export function timeParts(text) {
+  const s = plain(text), day = tomorrow.test(s) || dayAfter.test(s) || today.test(s) || weekdays.some((w) => w.test(s));
+  // Without a day, a number is only a time if the sentence says so or contains nothing else.
+  return { day, hour: hourIn(s) !== null && (clock.test(s) || s.trim().split(/\s+/).length === 1) };
+}
+function hourIn(s) {
+  const n = s.match(/(?:^|[^\d])(\d{1,2})(?![\d,]*\d)/);
+  if (n) return +n[1] > 23 ? null : +n[1];
+  let hour = null;
+  // "One" is usually just "a": "give me a call tomorrow".
+  for (const token of s.split(/[^\p{L}\p{M}]+/u)) if (Object.hasOwn(words, token) && (words[token] > 1 || clock.test(s))) hour = words[token];
+  return hour;
+}
 /** Reads simple spoken times such as "tomorrow at four". Returns null when unsure, so the agent asks. */
 export function spokenTime(text, now, zone = DEFAULT_ZONE) {
-  const s = String(text).toLowerCase();
+  const s = plain(text);
   let hour = null, minute = 0;
   const digits = s.match(/(?:^|[^\d])(\d{1,2})(?![\d,]*\d)(?:[:.](\d{2}))?\s*(am|pm|a\.m|p\.m)?/);
   if (digits) {
@@ -74,16 +92,17 @@ export function spokenTime(text, now, zone = DEFAULT_ZONE) {
     minute = +(digits[2] || 0);
     if (digits[3]?.startsWith("p") && hour < 12) hour += 12;
     if (digits[3]?.startsWith("a") && hour === 12) hour = 0;
-  } else for (const token of s.split(/[^\p{L}\p{M}]+/u)) if (Object.hasOwn(words, token)) hour = words[token];
+  } else hour = hourIn(s);
   if (hour === null || hour > 23 || minute > 59) return null;
   // People rarely mean 4 in the morning when they say "four".
   if (hour >= 1 && hour <= 7 && !/\bam\b|morning|ಬೆಳಗ್ಗೆ|ಬೆಳಿಗ್ಗೆ|सुबह/.test(s)) hour += 12;
   const base = startOfLocalDay(now, zone);
   let add = null;
-  if (tomorrow.test(s)) add = 1;
+  if (dayAfter.test(s)) add = 2;
+  else if (tomorrow.test(s)) add = 1;
   else if (today.test(s)) add = 0;
   else {
-    const d = weekdays.findIndex((w) => s.includes(w));
+    const d = weekdays.findIndex((w) => w.test(s));
     if (d >= 0) add = (d - local(now, zone).day + 7) % 7 || 7;
   }
   if (add === null) return null;

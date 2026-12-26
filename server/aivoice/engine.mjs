@@ -6,18 +6,21 @@
 //   3. answers come from the knowledge base; without a good match the agent says so and escalates
 //   4. an optional language model may only phrase replies, and its text is checked before it is spoken
 import { LANGUAGES, LINES, NOTICES } from "../../app/voice-config.mjs";
-import { spokenTime } from "./time.mjs";
+import { spokenTime, timeParts } from "./time.mjs";
 import { search, terms } from "./knowledge.mjs";
 
+// Speech recognition writes common English words in Kannada letters, so both spellings are listed.
 const intents = {
-  stop: /\b(stop|don'?t|do not|never) (call|calling|phone|contact|disturb)|remove (me|my number)|not call me|ಕರೆ ಮಾಡಬೇಡಿ|call ಮಾಡಬೇಡಿ|ಕಾಲ್ ಮಾಡಬೇಡಿ|कॉल मत|फोन मत|కాల్ చేయకండి|అழைக்காதீர்கள்|அழைக்காதீர்கள்|വിളിക്കരുത്|कॉल करू नका/i,
-  human: /\b(human|real person|a person|someone else|manager|representative|team member|agent please)\b|ತಂಡದವರ|team ಅವರ|ಮನುಷ್ಯ|किसी व्यक्ति|किसी इंसान|టీమ్ వాళ్ళతో|குழுவினரிடம்|ടീമിലെ ആരോ|टीममधील कोणा/i,
-  book: /\b(meet|meeting|appointment|book|visit|schedule a|demo)\b|ಭೇಟಿ|meet ಆಗ|मिल सकते|अपॉइंटमेंट|కలవ|சந்திக்க|കാണാമോ|भेटू/i,
-  callback: /\b(call (me )?(back|later|tomorrow|again)|busy|ring me later)\b|call me .*(tomorrow|at \d)|ಕರೆ ಮಾಡ್ತೀರಾ|call ಮಾಡ್ತೀರಾ|ಆಮೇಲೆ|बाद में|कॉल कर सकते|కాల్ చేస్తారా|அழைக்க முடியுமா|വിളിക്കാമോ|कॉल कराल/i,
-  refuse: /\b(not interested|no thanks|no thank you|don'?t need|not looking)\b|ಬೇಡ(?!ಿ)|ಆಸಕ್ತಿ ಇಲ್ಲ|नहीं चाहिए|रुचि नहीं|వద్దు|வேண்டாம்|വേണ്ട|नको/i,
-  keen: /\b(interested|send (me )?(the )?details|sounds good|go ahead|i'?d like)\b|ಆಸಕ್ತಿ ಇದೆ|interest ಇದೆ|ಮಾಹಿತಿ ಬೇಕ|details ಬೇಕ|जानकारी|ఆసక్తి ఉంది|వివరాలు కావాలి|ஆர்வம்|விவரங்கள்|താൽപ്പര്യ|വിവരങ്ങൾ|रस आहे|माहिती/i,
+  stop: /\b(stop|don'?t|do not|never) (call|calling|phone|contact|disturb)|remove (me|my number)|not call me|(ಕರೆ|call|ಕಾಲ್|phone|ಫೋನ್) (ಮಾಡಬೇಡಿ|ಮಾಡ್ಬೇಡಿ|ಮಾಡಬೇಡ|ಮಾಡ್ಬೇಡ|ಮಾಡೋದು ಬೇಡ)|कॉल मत|फोन मत|కాల్ చేయకండి|అழைக்காதீர்கள்|அழைக்காதீர்கள்|വിളിക്കരുത്|कॉल करू नका/i,
+  human: /\b(human|real person|a person|someone else|manager|representative|team member|agent please)\b|ತಂಡದವರ|(team|ಟೀಮ್|ಟೀಂ) ?ಅವರ|ಮ್ಯಾನೇಜರ್|ಮನುಷ್ಯ|किसी व्यक्ति|किसी इंसान|టీమ్ వాళ్ళతో|குழுவினரிடம்|ടീമിലെ ആരോ|टीममधील कोणा/i,
+  book: /\b(meet|meeting|appointment|book|visit|schedule a|demo)\b|ಭೇಟಿ|meet ಆಗ|ಅಪಾಯಿಂಟ್|ಅಪಾಯ್ಂಟ್|ಅಪ್ಪಾಯಿಂಟ್|ಮೀಟಿಂಗ್|ಮೀಟ್ (ಆಗ|ಮಾಡ)|(?<!ಫೇಸ್ ?)ಬುಕ್ ಮಾಡ|ಡೆಮೋ|मिल सकते|अपॉइंटमेंट|కలవ|சந்திக்க|കാണാമോ|भेटू/i,
+  callback: /\b(call (me )?(back|later|tomorrow|again)|busy|ring me later)\b|call me .*(tomorrow|at \d)|(ಕರೆ|call|ಕಾಲ್|phone|ಫೋನ್) ಮಾಡ್ತೀರಾ|ಕಾಲ್ ?ಬ್ಯಾಕ್|ಬ್ಯುಸಿ|ಬಿಸಿ ಇದ್ದ|ಆಮೇಲೆ|बाद में|कॉल कर सकते|కాల్ చేస్తారా|அழைக்க முடியுமா|വിളിക്കാമോ|कॉल कराल/i,
+  refuse: /\b(not interested|no thanks|no thank you|don'?t need|not looking)\b|ಬೇಡ(?!ಿ)|(ಆಸಕ್ತಿ|interest|ಇಂಟರೆಸ್ಟ್|ಇಂಟ್ರೆಸ್ಟ್) ಇಲ್ಲ|नहीं चाहिए|रुचि नहीं|వద్దు|வேண்டாம்|വേണ്ട|नको/i,
+  keen: /\b(interested|send (me )?(the )?details|sounds good|go ahead|i'?d like)\b|(ಆಸಕ್ತಿ|interest|ಇಂಟರೆಸ್ಟ್|ಇಂಟ್ರೆಸ್ಟ್) ಇದೆ|(ಮಾಹಿತಿ|details|ಡೀಟೇಲ್ಸ್|ಡಿಟೇಲ್ಸ್) ಬೇಕ|जानकारी|ఆసక్తి ఉంది|వివరాలు కావాలి|ஆர்வம்|விவரங்கள்|താൽപ്പര്യ|വിവരങ്ങൾ|रस आहे|माहिती/i,
   question: /\?|\b(what|how|when|where|which|who|why|price|cost|charge|fee|do you|can you|is there|are there)\b|ಎಷ್ಟು|ಯಾವಾಗ|ಎಲ್ಲಿ|ಏನು|ಹೇಗೆ|कितन|क्या|कब|कहाँ|कैसे|ఎంత|ఎప్పుడు|எவ்வளவு|എത്ര|किती/i,
 };
+/** One spelling for text from speech recognition and language models: invisible joiners are dropped. */
+const plain = (text) => String(text || "").normalize("NFC").replace(/[\u200b-\u200d]/g, "");
 const digitsIn = (s) => (String(s).normalize("NFKC").match(/\d[\d,.]*/g) || []).map((n) => n.replace(/[,.]+$/, "").replace(/,/g, ""));
 
 export function profilePassages(config) {
@@ -84,7 +87,7 @@ const requestSlot = (s, kind, text, now) => {
 /** Handles one customer utterance. `llm` is optional: ({system, messages}) => text. */
 export async function hear(s, text, now, { passages = [], llm = null } = {}) {
   if (s.ended) return null;
-  const said = String(text || "").trim().slice(0, 1500);
+  const said = plain(text).trim().slice(0, 1500);
   const began = Date.now();
   if (!said) {
     if (++s.misses >= 2) return finish(s, "incomplete", "closing", now);
@@ -129,7 +132,7 @@ export async function hear(s, text, now, { passages = [], llm = null } = {}) {
  * returns {} to let the model reply, or fixed wording with an optional action. The caller speaks the wording.
  */
 export function decide(s, text, now) {
-  const said = String(text || "").trim().slice(0, 1500);
+  const said = plain(text).trim().slice(0, 1500);
   s.misses = 0;
   s.engine = "model";
   s.turns.push({ who: "customer", text: said, at: now });
@@ -143,21 +146,59 @@ export function decide(s, text, now) {
   if (s.turns.filter((t) => t.who === "customer").length > s.config.limits.turns) return last(s.outcome || "incomplete", "passOn");
   if (intents.keen.test(said)) s.keen = true;
   // A time the customer asked for is recorded here. A model may say "I'll call you at 11" without arranging anything.
-  const kind = tool(s, "book_appointment") && intents.book.test(said) ? "book" : (tool(s, "schedule_callback") || tool(s, "create_task")) && (intents.callback.test(said) || callMe.test(said)) ? "callback" : s.pending?.kind;
-  if (kind) {
-    const words = s.pending ? s.pending.said + " " + said : said, at = spokenTime(said, now, s.config.timezone) || spokenTime(words, now, s.config.timezone);
-    s.pending = at || (s.pending && !intents.book.test(said) && !intents.callback.test(said)) ? null : { kind, said };
-    if (at) return kind === "book" ? { act: "request_appointment", args: { when: words.slice(-120) }, say: line(s, "book") } : { act: "create_followup_task", args: { about: "Call back " + (s.lead.name || "customer"), when: words.slice(-120) }, say: line(s, "callbackOk") };
+  const book = tool(s, "book_appointment") && intents.book.test(said), back = (tool(s, "schedule_callback") || tool(s, "create_task")) && (intents.callback.test(said) || callMe.test(said));
+  const parts = timeParts(said);
+  if (intents.refuse.test(said) && !parts.day && !parts.hour) {
+    if (book || back) s.pending = null; // "No appointment, thanks."
+    return {};
   }
-  return {};
+  if (book || back) s.pending = { ...s.pending, kind: book ? "book" : s.pending?.kind || "callback", said: s.pending?.said ? s.pending.said + " / " + said : said };
+  const p = s.pending;
+  if (!p) return {};
+  // The day and the hour often come in separate sentences: "evening at 4", then "tomorrow".
+  if (parts.day) p.day = said;
+  if (parts.hour) p.hour = said;
+  if (!parts.day && !parts.hour) return {};
+  const words = p.day === p.hour || !p.day || !p.hour ? p.hour || p.day : p.day + " " + p.hour;
+  const when = [said, words].find((x) => spokenTime(x, now, s.config.timezone));
+  if (when) {
+    s.pending = null;
+    return p.kind === "book" ? { act: "request_appointment", args: { when: when.slice(-120) }, say: line(s, "book") } : { act: "create_followup_task", args: { about: "Call back " + (s.lead.name || "customer"), when: when.slice(-120) }, say: line(s, "callbackOk") };
+  }
+  // Asked twice without a usable answer: the request is still recorded, with the customer's own words.
+  if ((p.asked = (p.asked || 0) + 1) > 2) return { ...unfinished(s), say: line(s, "callbackOk") };
+  // Both are known but cannot be used, for example an hour that has passed.
+  if (p.day && p.hour) return delete p.day, delete p.hour, { say: line(s, p.kind === "book" ? "bookAsk" : "callback") };
+  return { say: line(s, p.day ? "timeAsk" : "dayAsk") };
+}
+/** An appointment or callback the customer asked for but never gave a clear time for, as an action for the team. */
+export function unfinished(s) {
+  const p = s.pending;
+  s.pending = null;
+  if (!(p?.said || p?.day || p?.hour)) return null;
+  return { act: "create_followup_task", args: { about: ((p.kind === "book" ? "Arrange an appointment" : "Call back") + ", no clear time given. Customer said: " + [...new Set([p.said, p.day, p.hour])].filter(Boolean).join(" / ")).slice(0, 160) } };
 }
 const callMe = /\bcall me\b|(ಕರೆ|ಕಾಲ್|call|ಫೋನ್|phone) ಮಾಡಿ|(कॉल|फोन) कर/i;
-const claims = /\b(i|we)('ll| will| have|'ve)\b.{0,30}\b(call|book|saved|scheduled|arrange|send|sent)|\b(booked|scheduled|arranged)\b|(ಕರೆ|ಕಾಲ್|call|ಫೋನ್|phone|ಬುಕ್|book|ಶೆಡ್ಯೂಲ್|schedule|create|save|ಸೇವ್) (ಮಾಡ್ತೀನಿ|ಮಾಡುತ್ತೇನೆ|ಮಾಡ್ತೇನೆ|ಮಾಡಿದ್ದೇನೆ|ಮಾಡಿದೀನಿ|ಮಾಡ್ತೀವಿ|ಮಾಡುತ್ತೇವೆ|ಮಾಡ್ತಾರೆ|ಮಾಡುತ್ತಾರೆ|ಆಗಿದೆ)|(ಕಳಿಸ್ತೀನಿ|ಕಳುಹಿಸುತ್ತೇನೆ|ಕಳಿಸ್ತೀವಿ)/i;
-const saves = /\b(sav(e|ed|ing)|note[ds]?|noting)\b|(ಸೇವ್|ನೋಟ್) ಮಾಡ/i;
+// What an agent may claim to have arranged or written down, in either spelling.
+const things = "ಕರೆ|ಕಾಲ್|call|ಫೋನ್|phone|(?<!ಫೇಸ್ ?)ಬುಕ್|(?<!face)book|ಬುಕಿಂಗ್|booking|ಶೆಡ್ಯೂಲ್|schedule|create|save|ಸೇವ್|note|ನೋಟ್|request|ರಿಕ್ವೆಸ್ಟ್|ವಿನಂತಿ|register|ರಿಜಿಸ್ಟರ್|ನೋಂದಣಿ|arrange|ಅರೇಂಜ್|fix|ಫಿಕ್ಸ್|appointment|ಅಪಾಯಿಂಟ್ ?ಮೆಂಟ್|meeting|ಮೀಟಿಂಗ್";
+const past = "ಮಾಡಿದ್ದೇನೆ|ಮಾಡಿದ್ದೀನಿ|ಮಾಡಿದೀನಿ|ಮಾಡಿದ್ದೇವೆ|ಮಾಡಿದ್ದೀವಿ|ಮಾಡಿದೀವಿ|ಮಾಡಿದೆ|ಮಾಡ್ದೆ|ಮಾಡಲಾಗಿದೆ|ಮಾಡಾಯ್ತು|ಮಾಡ್ಕೊಂಡಿದ್ದೇನೆ|ಮಾಡ್ಕೊಂಡಿದೀನಿ|ಮಾಡಿಕೊಂಡಿದ್ದೇನೆ|ಹಾಕಿದ್ದೇನೆ|ಹಾಕಿದೀನಿ|ಇಟ್ಟಿದ್ದೇನೆ|ಇಟ್ಟಿದೀನಿ|ಆಗಿದೆ|ಆಯ್ತು|ಆಯಿತು";
+const future = "ಮಾಡ್ತೀನಿ|ಮಾಡ್ತಿನಿ|ಮಾಡುತ್ತೇನೆ|ಮಾಡ್ತೇನೆ|ಮಾಡ್ತೀವಿ|ಮಾಡುತ್ತೇವೆ|ಮಾಡ್ತಾರೆ|ಮಾಡುತ್ತಾರೆ|ಮಾಡಿಸ್ತೀನಿ|ಮಾಡ್ಕೊಳ್ತೀನಿ|ಮಾಡಿಕೊಳ್ಳುತ್ತೇನೆ|ಹಾಕ್ತೀನಿ|ಹಾಕುತ್ತೇನೆ|ಇಡ್ತೀನಿ";
+const claims = new RegExp([
+  "\\b(i|we)('ll| will| have|'ve)\\b.{0,30}\\b(call|book|saved|scheduled|arrange|send|sent|request|register|fix|noted?)",
+  "\\bi (booked|saved|scheduled|arranged|registered|requested|noted)\\b|\\b(booked|scheduled|arranged|registered)\\b",
+  "\\b(request|appointment|booking|meeting|callback)( for .{1,30})? (is|was|has been) (now )?(noted|saved|placed|made|fixed|set|requested|received)\\b",
+  "(" + things + ") ?(" + past + "|" + future + ")",
+  "(ಕಳಿಸ್ತೀನಿ|ಕಳುಹಿಸುತ್ತೇನೆ|ಕಳಿಸ್ತೀವಿ|ಬರ್ಕೊಂಡಿದ್ದೇನೆ|ಬರೆದುಕೊಂಡಿದ್ದೇನೆ)",
+  "(दर्ज|रजिस्टर|बुक|नोट|फिक्स|सेव|शेड्यूल|रिक्वेस्ट|अनुरोध|कॉल|अपॉइंटमेंट) (कर (दिया|दी|लिया|ली|दूँगी|दूंगी|दूँगा|दूंगा|देती|देता|रही|रहा)|करूँगी|करूंगी|करूँगा|करूंगा|हो गया|हो गई)",
+].join("|"), "i");
+const confirms = new RegExp("(confirm|ಕನ್ಫರ್ಮ್|ಖಚಿತ|ದೃಢ) ?(" + past + ")|(appointment|ಅಪಾಯಿಂಟ್ ?ಮೆಂಟ್|meeting|ಮೀಟಿಂಗ್|slot|ಸ್ಲಾಟ್) (fix|ಫಿಕ್ಸ್|book|ಬುಕ್) ?(" + past + ")|(कन्फर्म|पक्का|पक्की) (हो गया|हो गई|कर दिया|कर दी|है)|\\b(is|are|been) (confirmed|fixed)\\b", "i");
+const saves = /\b(sav(e|ed|ing)|note[ds]?|noting)\b|(ಸೇವ್|ನೋಟ್) ಮಾಡ|ಬರ್ಕೊಂಡಿ|ಬರೆದುಕೊಂಡಿ/i;
 /** Whether a sentence only says that details are being written down. */
-export const claimsSaving = (text) => saves.test(text) && !/\b(call|book|send|meet)|ಕರೆ|ಕಾಲ್|ಕಳಿಸ|ಕಳುಹಿ|ಭೇಟಿ/i.test(text);
+export const claimsSaving = (text) => saves.test(plain(text)) && !/\b(call|book|send|meet|appointment|request|regist)|ಕರೆ|ಕಾಲ್|ಕಳಿಸ|ಕಳುಹಿ|ಭೇಟಿ|ಅಪಾಯಿಂಟ್|ಮೀಟಿಂಗ್|ಬುಕ್|ರಿಕ್ವೆಸ್ಟ್|ರಿಜಿಸ್ಟರ್/i.test(plain(text));
 /** Whether a sentence says something was or will be arranged. True only if the CRM has recorded it. */
-export const claimsAction = (text) => claims.test(String(text).normalize("NFC"));
+export const claimsAction = (text) => claims.test(plain(text));
+/** Whether a sentence says an appointment is settled. Only the team can do that. */
+export const claimsConfirmed = (text) => confirms.test(plain(text));
 
 /** Lets a language model rephrase sourced facts. Anything not supported by the sources is discarded. */
 async function phrase(s, said, found, all, llm) {

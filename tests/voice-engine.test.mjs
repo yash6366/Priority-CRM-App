@@ -6,10 +6,12 @@ import { backend } from "./support/fixture.mjs";
 import { fakeEngine } from "./support/engine.mjs";
 import { connect, until } from "./support/stream.mjs";
 import { enableVoice, lead, ok } from "./support/voice.mjs";
-import { decide, start, supported } from "../server/aivoice/engine.mjs";
+import { extractNeeds } from "../server/aivoice/live.mjs";
+import { claimsAction, claimsConfirmed, decide, start, supported, unfinished } from "../server/aivoice/engine.mjs";
 import { engineConfig } from "../server/aivoice/net.mjs";
+import { spokenTime } from "../server/aivoice/time.mjs";
 import { cost } from "../server/aivoice/usage.mjs";
-import { kavyaAgent } from "../app/voice-config.mjs";
+import { defaultAgentConfig, kavyaAgent } from "../app/voice-config.mjs";
 process.env.CRM_VOICE_PRIVATE_HOSTS = "127.0.0.1:8080,embed.example.com";
 const refused = (r, about) => { assert.equal(r.code, 400, JSON.stringify(r.body)); assert.match(r.body.error, about); };
 
@@ -129,6 +131,67 @@ test("opt-out and asking for a person are decided by the CRM, not the model", as
   talk.config = { ...talk.config, limits: { ...talk.config.limits, turns: 1 } };
   assert.deepEqual(decide(talk, "hello", 1), {});
   assert.equal(decide(talk, "hello again", 2).end, true, "the turn limit ends the conversation");
+});
+
+const tasksOf = async (s) => (await s.storage.DB.prepare("SELECT data FROM records WHERE kind='task'").all()).results.map((r) => JSON.parse(r.data));
+
+test("an appointment asked for in Kannada letters is recorded, and never claimed before that", async (t) => {
+  // From a real microphone conversation in which the agent said the request was registered and nothing was.
+  const s = await studio(t), a = await s.talk();
+  await a.e.turn("ಅಪಾಯಿಂಟ್ಮೆಂಟ್ ಫಿಕ್ಸ್ ಮಾಡೋಣ", "ನಿಮಗೆ ಯಾವ ದಿನ ಮತ್ತು ಸಮಯಕ್ಕೆ ಅಪಾಯಿಂಟ್ಮೆಂಟ್ ಬೇಕು?");
+  const early = await a.e.ask("check", { text: "ಸರಿ, ನಿಮ್ಮ request register ಮಾಡಿದ್ದೇನೆ." });
+  assert.equal(early.ok, false, "nothing is recorded yet");
+  assert.match(early.say, /ಯಾವ ದಿನ/);
+  assert.match((await a.e.turn("ಸಂಜೆ 4 ಗಂಟೆ", "ಸರಿ, ಅಪಾಯಿಂಟ್ಮೆಂಟ್ request ಮಾಡ್ತೀನಿ.")).spoken, /ಯಾವ ದಿನ/, "the day is still missing");
+  assert.equal((await tasksOf(s)).length, 0);
+  assert.match((await a.e.turn("ನಾಳೆ")).spoken, /request/);
+  assert.equal((await a.e.turn("ಏನು ಬೇಡ", "ಸರಿ, ನಿಮ್ಮ request register ಮಾಡಿದ್ದೇನೆ.")).allowed, true, "now it is true");
+  assert.equal((await a.e.ask("check", { text: "ನಿಮ್ಮ ಅಪಾಯಿಂಟ್\u200cಮೆಂಟ್ ಫಿಕ್ಸ್ ಆಗಿದೆ." })).ok, false, "only the team confirms");
+  a.e.end();
+  await a.over();
+  const [task, ...more] = await tasksOf(s), row = await s.one("SELECT * FROM voice_appointments");
+  assert.equal(more.length, 0);
+  assert.match(task.title, /Confirm appointment/);
+  assert.equal(new Date(Number(row.starts_at)).toISOString().slice(11, 16), "10:30", "4 in the afternoon in India");
+  assert.equal(ok(await s.owner.voice("session_get", { id: a.s.id })).session.outcome, "appointment");
+});
+
+test("a request without a clear time still reaches the team when the conversation ends", async (t) => {
+  const s = await studio(t), a = await s.talk();
+  await a.e.turn("ಅಪಾಯಿಂಟ್ಮೆಂಟ್ ಬೇಕು", "ಯಾವ ದಿನ?");
+  await a.e.turn("3 BHK ಮನೆ", "ಸರಿ.");
+  a.e.end();
+  await a.over();
+  const [task] = await tasksOf(s);
+  assert.match(task.title, /Arrange an appointment, no clear time given.*ಅಪಾಯಿಂಟ್ಮೆಂಟ್ ಬೇಕು/);
+  assert.equal(ok(await s.owner.voice("session_get", { id: a.s.id })).session.outcome, "callback");
+  const talk = start({ config: defaultAgentConfig("X"), name: "Asha", language: "Kannada-English" });
+  decide(talk, "ಅಪಾಯಿಂಟ್ಮೆಂಟ್ ಬೇಡ", 1);
+  assert.equal(unfinished(talk), null, "declining one is not a request");
+  assert.ok(talk.config.tools.includes("save_requirements"), "a new agent keeps what the customer said");
+});
+
+test("what the agent offers is not written down as what the customer wants", async () => {
+  let seen = "";
+  const llm = { adapter: { chat: async (_, m) => ((seen = m[1].content), '{"service":"Appointment fix","budget":"50000","notes":"Asked about services."}') } };
+  const turns = [["customer", "What do you do?"], ["agent", "We do modular kitchens. What do you need?"], ["customer", "Budget is 50,000"], ["customer", "Fix an appointment"]].map(([who, text]) => ({ who, text }));
+  const { values } = await extractNeeds({ config: { business: { name: "Demo Interiors" } }, turns }, llm);
+  assert.doesNotMatch(seen, /modular kitchens/);
+  assert.match(seen, /What do you need\?/);
+  assert.deepEqual(values, { budget: "50000", notes: "Asked about services." });
+});
+
+test("spoken Kannada and English: opt-outs, times and claims", () => {
+  const talk = () => start({ config: kavyaAgent().config, name: "Kavya", language: "Kannada-English" }), now = Date.UTC(2026, 11, 26, 4);
+  for (const x of ["ನಂಗೆ ಕಾಲ್ ಮಾಡ್ಬೇಡಿ", "ಫೋನ್ ಮಾಡಬೇಡಿ", "ಕರೆ ಮಾಡೋದು ಬೇಡ"]) assert.equal(decide(talk(), x, now).act, "register_opt_out", x);
+  const at = (x) => { const v = spokenTime(x, now); return v && new Date(v + 19800000).toISOString().slice(0, 16); };
+  assert.equal(at("ಸೋಮವಾರ ಬೆಳಗ್ಗೆ 11 ಗಂಟೆಗೆ"), "2026-12-28T11:00");
+  assert.equal(at("ಮಂಡೇ 11 ಗಂಟೆ"), "2026-12-28T11:00");
+  assert.equal(at("ನಾಳಿದ್ದು ಒಂಬತ್ತು ಗಂಟೆ"), "2026-12-28T09:00");
+  assert.equal(at("day after tomorrow at 5 pm"), "2026-12-28T17:00");
+  assert.equal(at("ನಾಳೆ ಒಂದು ಕಾಲ್ ಮಾಡಿ"), null, "“one call” is not one o’clock");
+  for (const x of ["ನಾನು ನಿಮ್ಮ request register ಮಾಡ್ತೀನಿ.", "ರಿಕ್ವೆಸ್ಟ್ ರಿಜಿಸ್ಟರ್ ಆಗಿದೆ.", "I have registered your request.", "Your appointment has been noted.", "आपका अनुरोध दर्ज कर दिया है।"]) assert.ok(claimsAction(x), x);
+  for (const x of ["ಖಂಡಿತ, ಅರ್ಥ ಆಯ್ತು.", "ಫೇಸ್\u200cಬುಕ್ ಮಾಡ್ತೀವಿ.", "ನಿಮಗೆ ಯಾವ ದಿನ ಅಪಾಯಿಂಟ್ಮೆಂಟ್ ಬೇಕು?", "ನಮ್ಮ team ಇದನ್ನ confirm ಮಾಡುತ್ತೆ."]) assert.ok(!claimsAction(x) && !claimsConfirmed(x), x);
 });
 
 test("what is not configured, installed or running is said plainly", async (t) => {
