@@ -112,9 +112,15 @@ body:has([data-theme="dark"]) {
   color: var(--ink);
   border-color: var(--line);
 }
+[data-theme="dark"] .field,
+[data-theme="dark"] .checkbox {
+  color: #b4c0cc;
+}
 [data-theme="dark"] .filter,
 [data-theme="dark"] .select select,
 [data-theme="dark"] .field select,
+[data-theme="dark"] .field input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+[data-theme="dark"] .field textarea,
 [data-theme="dark"] .modalbody input[type="file"],
 [data-theme="dark"] .kpi,
 [data-theme="dark"] .btn {

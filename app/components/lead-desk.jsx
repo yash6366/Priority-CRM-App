@@ -86,7 +86,7 @@ function Handover({ id, close }) {
 /** What the AI wrote down after the call, in the order a salesperson reads it. */
 function Summary({ s }) {
   const answers = (Array.isArray(s.answers) ? s.answers : []).filter((a) => a?.answer || a?.text);
-  const rows = [["Wants", s.requirement], ["Questions to answer", Array.isArray(s.unanswered) ? s.unanswered.join("; ") : ""], ["Check", Array.isArray(s.review) ? s.review.join("; ") : ""], ["Objections", Array.isArray(s.objections) ? s.objections.filter((v) => typeof v === "string").join("; ") : s.objections]].filter(([, v]) => typeof v === "string" && v);
+  const rows = [["Wants", s.requirement], ["Time asked for, in the customer’s words", s.requested], ["Questions to answer", Array.isArray(s.unanswered) ? s.unanswered.join("; ") : ""], ["Check", Array.isArray(s.review) ? s.review.join("; ") : ""], ["Objections", Array.isArray(s.objections) ? s.objections.filter((v) => typeof v === "string").join("; ") : s.objections]].filter(([, v]) => typeof v === "string" && v);
   return <>{rows.map(([k, v]) => <p key={k}><small className="muted">{k}</small><br />{v}</p>)}{answers.map((a, i) => <p key={"a" + i}><small className="muted">{a.question || a.label || a.key || "Answer"}</small><br />{a.answer || a.text}</p>)}{!rows.length && !answers.length && <p className="muted">Nothing was noted.</p>}</>;
 }
 

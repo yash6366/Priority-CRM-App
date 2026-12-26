@@ -907,7 +907,7 @@ function Connect({ channel }) {
   );
 }
 function Import() {
-  const { run, api, place, merge, close, notify, allLeads, setError, busy } =
+  const { run, api, place, merge, close, notify, allLeads, setError, busy, pipeline } =
     useCRM();
   const [raw, T] = useState("");
   let rows = [],

@@ -690,7 +690,7 @@ function Review({ call, lead }) {
   );
 }
 export default function CallDesk() {
-  const { calls, byId, opts, open, user } = useCRM();
+  const { calls, byId, opts, open, user, busy } = useCRM();
   const [q, Q] = useState(""),
     [selected, S] = useState(opts.id || "");
   const rows = calls.filter(

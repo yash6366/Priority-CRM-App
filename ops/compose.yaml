@@ -1,0 +1,45 @@
+# Example for one private server: CRM, background worker and local voice engine. Nothing here is started automatically,
+# and no telephone provider is switched on by it.
+#   docker compose --env-file /etc/priority-crm.env -f ops/compose.yaml up -d
+# Models are not in the image: fetch them first with voice-engine/fetch_models.py.
+name: priority-crm
+x-crm: &crm
+  build: { context: .., dockerfile: ops/Dockerfile }
+  image: priority-crm
+  restart: unless-stopped
+  env_file: ${CRM_ENV_FILE:-/etc/priority-crm.env}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  stop_grace_period: 60s
+services:
+  crm:
+    <<: *crm
+    environment:
+      CRM_BIND: 0.0.0.0
+      CRM_VOICE_ENGINE_URL: http://voice-engine:8765
+      CRM_VOICE_ENGINE_TOKEN: ${CRM_VOICE_ENGINE_TOKEN:?Set the same secret for both}
+    ports: ["127.0.0.1:4310:4310"] # A web server such as Caddy adds HTTPS in front.
+    networks: [web, voice]
+  worker:
+    <<: *crm
+    command: ["node", "dist/server.mjs", "work"]
+    healthcheck: { disable: true } # It answers no requests. The CRM shows when it was last seen.
+    networks: [web]
+  voice-engine:
+    build: ../voice-engine
+    restart: unless-stopped
+    environment:
+      ENGINE_TOKEN: ${CRM_VOICE_ENGINE_TOKEN:?Set the same secret for both}
+      ENGINE_SESSIONS: ${ENGINE_SESSIONS:-2}
+    volumes: ["../voice-engine/models:/models:ro"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [voice]
+networks:
+  web:
+  voice:
+    internal: true # The voice engine cannot reach the internet from here.

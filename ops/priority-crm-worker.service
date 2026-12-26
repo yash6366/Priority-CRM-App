@@ -1,0 +1,24 @@
+# The background worker on its own. Optional: the server does the same work while it runs. Both may run together; row
+# locks keep them apart. Telephone conversations stay with the server that is connected to the voice engine.
+[Unit]
+Description=Private business CRM, background worker
+After=network.target
+
+[Service]
+Type=simple
+User=crm
+Group=crm
+WorkingDirectory=/opt/priority-crm
+EnvironmentFile=/etc/priority-crm.env
+ExecStart=/usr/bin/node /opt/priority-crm/dist/server.mjs work
+Restart=always
+RestartSec=5
+TimeoutStopSec=60
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -49,7 +49,7 @@ data class HandoverDetail(val handover:Handover,val phone:String,val facts:List<
         private fun lines(v:Any?)=when(v){is JSONArray->(0 until v.length()).mapNotNull{v.opt(it) as? String}.joinToString("; ");is String->v;else->""}
         fun from(j:JSONObject):HandoverDetail{
             val s=j.optJSONObject("summary")
-            val parts=listOf("Wants" to lines(s?.opt("requirement")),"Questions to answer" to lines(s?.opt("unanswered")),"Check" to lines(s?.opt("review")),"Objections" to lines(s?.opt("objections")))+
+            val parts=listOf("Wants" to lines(s?.opt("requirement")),"Time asked for, in the customer’s words" to lines(s?.opt("requested")),"Questions to answer" to lines(s?.opt("unanswered")),"Check" to lines(s?.opt("review")),"Objections" to lines(s?.opt("objections")))+
                 s?.optJSONArray("answers").each{it.words("question").ifBlank{"Answer"} to it.words("answer")}
             return HandoverDetail(Handover.from(j.getJSONObject("handover").put("leadName",j.optJSONObject("lead")?.words("name").orEmpty())),j.optJSONObject("lead")?.words("phone").orEmpty(),j.optJSONArray("facts").each{CallFact.from(it)},
                 parts.filter{it.second.isNotBlank()},if(j.isNull("transcript"))null else j.optJSONArray("transcript").each{VoiceTurn(it.words("who")=="agent",it.words("text"),it.words("source"))})
