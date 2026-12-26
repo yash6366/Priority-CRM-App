@@ -38,4 +38,4 @@ The suggested tree (`apps/`, `services/`, `packages/`) was compared with what ex
 
 ## Removed
 
-Nothing was deleted without proof that it is unused. `/api/voice` and `/api/aivoice` stay because installed Android versions call them. `server/voice.mjs` (employee phone calls) and `server/aivoice/` (AI calls) look alike but do different jobs.
+No working part was deleted. `/api/voice` and `/api/aivoice` stay because installed Android versions call them. `server/voice.mjs` (employee phone calls) and `server/aivoice/` (AI calls) look alike but do different jobs.

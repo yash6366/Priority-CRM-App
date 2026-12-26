@@ -28,7 +28,7 @@ All of it is saved, or nothing. A repeated message from a provider finds the key
 | Own salesperson, otherwise the named person | Default for the agency |
 | Take turns | Default for a new business |
 | Fewest open customers | |
-| By hand | Everybody waits for assignment |
+| By hand | Everybody waits for assignment, unless the agent names a person. Step 2 is left out |
 
 Only active people of the same business who may read leads. Left out: anyone marked away, over their limit, outside the chosen team, or who listed other languages or services. An empty list means "any". Business Admins are not in the rotation.
 

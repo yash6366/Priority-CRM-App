@@ -22,7 +22,7 @@ If Meta reports a form but does not hand over its content, the enquiry stays as 
 | AI state | The 15 below | Worked out from facts |
 | Call | none, queued, active, ended | The queue |
 | Assignment | unassigned, assigned, accepted, contacted | The handover |
-| Permission | Unknown, Allowed, Opted out | People, or the customer's words |
+| Permission | Unknown, Opted in, Opted out | People, or the customer's words |
 
 ## AI states
 
