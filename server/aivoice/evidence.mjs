@@ -16,6 +16,8 @@ const end = "(?![\\p{L}\\p{M}])", rx = (s) => new RegExp(s.normalize("NFC").repl
 const howMuch = rx("ಎಷ್ಟು|how much|how many|कितन");
 export const QUESTION = rx(`\\?|\\b(how|what|when|where|which|who|why|do you|can you|could you|are you|is it|is there|will you)\\b|ಎಷ್ಟು|ಯಾವಾಗ|ಎಲ್ಲಿ${end}|ಎಲ್ಲಿದೆ|ಏನು|ಹೇಗೆ|ಯಾಕೆ|(ತೀರಾ|ತೀರ|ದೀರಾ|ತ್ತಾ|ತ್ತೆಯಾ|ಇದೆಯಾ|ಇದ್ಯಾ|ಬಹುದಾ|ಲ್ವಾ|ಸಾಕಾ|ತ್ತದಾ|ಬೇಕಾ)${end}|कितन|क्या|कब|कहाँ|कहां|कैसे|कौन`);
 const wants = rx(`\\b(want|need|looking for|interested|would like|please do|let'?s (do|start|go))\\b|ಬೇಕು|ಬೇಕಿತ್ತು|ಬೇಕಾಗ|ಬೇಕಿದೆ|ಬೇಕಿರ|ಮಾಡಿಸ|ಮಾಡ್ಬೇಕು|ಮಾಡಬೇಕು|ಶುರು ಮಾಡ|ಆಸಕ್ತಿ ಇದೆ|(interest|ಇಂಟ್ರೆಸ್ಟ್|ಇಂಟರೆಸ್ಟ್) ಇದೆ|चाहिए|चाहता|चाहती|करवाना`);
+/** "Mine is a bakery in Jayanagara": what they have already, not what they are asking for. */
+const owns = rx(`\\b(i|we) (have|own|run|started|opened)\\b|\\b(my|our|mine|ours)\\b.*\\b(is|are)\\b|(ನನ್ನದು|ನಮ್ಮದು|ನಂದು|ನಮ್ದು|ನಂದೊಂದು|ನಮ್ದೊಂದು|ನನ್ನ|ನಮ್ಮ|ನನ್ನದೊಂದು|ನಮ್ಮದೊಂದು|ನನಗೆ|ನಮಗೆ)(?=\\s).*(ಇದೆ|ಇದೇ|ಐತೆ|ನಡೆಸ|ಅಂಗಡಿ|ಶಾಪ್)|(ನಡೆಸ್ತ|ನಡೆಸುತ್ತ)(ೀನಿ|ೇನೆ|ಿದ್ದೀನಿ|ಿದ್ದೇನೆ|ೀವಿ|ೇವೆ|ಿದ್ದೀವಿ|ಿದ್ದೇವೆ)|(मेरा|मेरी|हमारा|हमारी|मेरे|हमारे)(?=\\s).*है`);
 const refuses = rx(`ಬೇಡ|ಬೇಕಿಲ್ಲ|(don't|do not|dont|no longer) (want|need)|not (interested|looking)|नहीं चाहिए|नही चाहिए|मत${end}`);
 const denies = rx(`ಅಲ್ಲ${end}|ಇಲ್ಲ${end}|\\bnot\\b|n't\\b|^\\s*no\\b|नहीं|नही${end}`);
 const corrects = rx("\\b(actually|sorry|i mean|instead|change|changed|correction|make (it|that)|rather)\\b|ಅಲ್ಲ|ಕ್ಷಮಿಸಿ|ಸಾರಿ|ಬದಲಾ|ಬದಲಿಗೆ|ಬದಲು|ತಪ್ಪು|ಇಲ್ಲ ಇಲ್ಲ|नहीं|बल्कि|बदल|माफ");
@@ -191,6 +193,10 @@ function supportOf(field, value, turns) {
     const whole = plain(s.text);
     if (field === "service" && order.test(c)) {
       reason = "This was an order, not a service they asked for.";
+      continue;
+    }
+    if (field === "service" && owns.test(c) && !wants.test(c)) {
+      reason = "This is what they have, not a service they asked for.";
       continue;
     }
     if (refuses.test(c)) return { reason: "The customer said they do not want this.", changed: true };

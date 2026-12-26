@@ -42,6 +42,17 @@ test("a stopped program returns, is ready only after its first real answer, and 
   await until(() => bad.status().state === "failed", "giving up");
   assert.match(bad.status().note, /code 3, 3 times/);
 });
+test("a program that calls itself healthy but fails every real request is started again", async (t) => {
+  let broken = false, asked = 0;
+  const k = keeper({ name: "lost card", start: () => { broken = false; return spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { windowsHide: true }); }, healthy: async () => true, prove: async () => { asked++; if (broken) throw Error("HTTP 500"); }, proof: 30, every: 10, delays: [10] });
+  t.after(() => k.stop());
+  await until(() => asked > 2, "real requests while healthy");
+  const pid = k.status().pid;
+  assert.equal(k.status().restarts, 0);
+  broken = true;
+  await until(() => k.status().state === "ready" && k.status().pid !== pid, "a new start");
+  assert.equal(k.status().restarts, 1);
+});
 test("starting without a secret or models explains what to do and starts nothing", () => {
   const r = spawnSync(process.execPath, ["tools/voice-service.mjs", "start"], { env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, VOICE_MODELS: "no-such-folder", VOICE_PORTS: "1,2,3,4" }, encoding: "utf8" });
   assert.equal(r.status, 1);

@@ -74,8 +74,10 @@ const explain = (report) => Object.entries(report).filter(([, r]) => !r.ok).map(
 /**
  * Keeps one program running. A program that stops or stops answering is started again, more slowly each time.
  * `warm` runs once after every start: a model answers its health check long before its first real answer is quick.
+ * `prove` makes a small real request now and then. A model that lost the graphics card, as after a driver reset, still
+ * calls itself healthy while every answer fails; only a new start brings it back.
  */
-export function keeper({ name, start, healthy, warm = async () => {}, log = () => {}, every = 5000, startup = 120000, misses = 3, limit = 6, rest = 600000, delays = [1000, 2000, 5000, 15000, 30000, 60000] }) {
+export function keeper({ name, start, healthy, warm = async () => {}, prove = async () => {}, proof = 60000, log = () => {}, every = 5000, startup = 120000, misses = 3, limit = 6, rest = 600000, delays = [1000, 2000, 5000, 15000, 30000, 60000] }) {
   const s = { name, state: "starting", restarts: 0, since: Date.now(), note: "", startSeconds: null };
   let child = null, timer = null, stopped = false, fails = 0, deaths = [];
   const set = (state, note = "") => { if (s.state !== state) log(name + ": " + state + (note ? " (" + note + ")" : "")); Object.assign(s, { state, note, since: s.state === state ? s.since : Date.now() }); };
@@ -84,7 +86,7 @@ export function keeper({ name, start, healthy, warm = async () => {}, log = () =
     fails = 0;
     const began = Date.now(), mine = (child = start());
     s.startSeconds = null;
-    let gone = false, warmed = false;
+    let gone = false, warmed = false, proven = 0;
     const died = (why) => {
       if (gone) return;
       gone = true;
@@ -108,7 +110,7 @@ export function keeper({ name, start, healthy, warm = async () => {}, log = () =
     mine.once("exit", (code) => died("stopped with code " + code));
     const look = async () => {
       if (stopped || gone) return;
-      const ok = await healthy().then(async (x) => { if (x && !warmed) { await warm(); warmed = true; } return x; }).catch(() => false);
+      const ok = await healthy().then(async (x) => { if (x && !warmed) { await warm(); warmed = true; proven = Date.now(); } else if (x && Date.now() - proven >= proof) { await prove(); proven = Date.now(); } return x; }).catch(() => false);
       if (stopped || gone) return;
       if (ok) {
         fails = 0;
@@ -180,6 +182,8 @@ async function start(c, auto) {
   const ask = async (port, path, body) => { const r = await fetch("http://127.0.0.1:" + port + path, { method: "POST", headers: { ...bearer, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(90000) }); if (!r.ok) throw Error("HTTP " + r.status); await r.arrayBuffer(); };
   // A long, a middling and a short request, as in a conversation.
   const talk = (n) => ask(c.ports.llm, "/v1/chat/completions", { model: "local", max_tokens: 8, messages: [{ role: "user", content: "ನಮಸ್ಕಾರ. The team works Monday to Saturday. ".repeat(n) }] });
+  // Never during a conversation: it would wait behind this request.
+  const quiet = (f) => async () => { if (!(await get(c.ports.speech, "/health", { Authorization: "Bearer " + c.token }).catch(() => null))?.active) await f(); };
   const launch = (name, file, args, env = {}, cwd = home) => () => {
     const out = createWriteStream(join(c.logs, name + ".log"), { flags: "a" }), base = Object.fromEntries(["PATH", "Path", "SystemRoot", "TEMP", "TMP", "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "ProgramData", "windir", "LD_LIBRARY_PATH"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
     // Each program gets only its own secret.
@@ -194,8 +198,8 @@ async function start(c, auto) {
   const log = (x) => { events.push({ at: Date.now(), text: x }); if (events.length > 200) events.shift(); const l = new Date().toISOString().slice(0, 19) + " " + x; console.log(l); try { appendFileSync(diary, l + "\n"); } catch { /* The disk may be full; the service goes on. */ } };
   const parts = {
     // Three slots: the conversation, choosing facts and taking notes each keep what they have already read.
-    llm: { start: launch("llm", c.llama, ["-m", file("llm"), "--host", "127.0.0.1", "--port", String(c.ports.llm), "--reasoning", "off", "-ngl", c.gpu, "-c", "24576", "-np", "3"], { LLAMA_API_KEY: c.key }), healthy: () => get(c.ports.llm, "/health", bearer), warm: async () => { for (const n of [80, 20, 1]) await talk(n); } },
-    embed: { start: launch("embed", c.llama, ["-m", file("embed"), "--embeddings", "--pooling", "cls", "--host", "127.0.0.1", "--port", String(c.ports.embed), "-ngl", c.gpu, "-c", "8192", "-b", "8192", "-ub", "8192", "-np", "1"], { LLAMA_API_KEY: c.key }), healthy: () => get(c.ports.embed, "/health", bearer), warm: () => ask(c.ports.embed, "/v1/embeddings", { model: "bge-m3", input: ["ನಮಸ್ಕಾರ", "The office is open. ".repeat(40)] }) },
+    llm: { start: launch("llm", c.llama, ["-m", file("llm"), "--host", "127.0.0.1", "--port", String(c.ports.llm), "--reasoning", "off", "-ngl", c.gpu, "-c", "24576", "-np", "3"], { LLAMA_API_KEY: c.key }), healthy: () => get(c.ports.llm, "/health", bearer), warm: async () => { for (const n of [80, 20, 1]) await talk(n); }, prove: quiet(() => ask(c.ports.llm, "/v1/chat/completions", { model: "local", max_tokens: 1, messages: [{ role: "user", content: "." }] })) },
+    embed: { start: launch("embed", c.llama, ["-m", file("embed"), "--embeddings", "--pooling", "cls", "--host", "127.0.0.1", "--port", String(c.ports.embed), "-ngl", c.gpu, "-c", "8192", "-b", "8192", "-ub", "8192", "-np", "1"], { LLAMA_API_KEY: c.key }), healthy: () => get(c.ports.embed, "/health", bearer), warm: () => ask(c.ports.embed, "/v1/embeddings", { model: "bge-m3", input: ["ನಮಸ್ಕಾರ", "The office is open. ".repeat(40)] }), prove: quiet(() => ask(c.ports.embed, "/v1/embeddings", { model: "bge-m3", input: ["."] })) },
     speech: { start: launch("speech", c.python, ["-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", String(c.ports.speech)], { ENGINE_TOKEN: c.token, ENGINE_MODELS: c.models, PYTHONUTF8: "1", NO_COLOR: "1", HF_HUB_OFFLINE: "1" }), healthy: async () => (await get(c.ports.speech, "/health", { Authorization: "Bearer " + c.token })).ok },
   };
   // The CRM reads its own settings file. This manager never does, so it never holds the CRM's secrets.

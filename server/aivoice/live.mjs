@@ -213,7 +213,8 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
         return dontKnow(text);
       }
       // Without a document, a small model talks around the question instead of saying that it does not know.
-      if (choose && !picked.length && engine.unknownQuestion(text)) return dontKnow(text);
+      // What the customer said about themselves is no such document.
+      if (choose && !found.length && engine.unknownQuestion(text)) return dontKnow(text);
       facts.push(...found.map((f) => f.body));
       talk.sources.push(...found.map((f) => ({ id: f.id, title: f.title })));
       const reference = picked.map((f) => f.title + ": " + f.body).join("\n\n").slice(0, 4000);
@@ -240,6 +241,7 @@ export async function converse(ctx, { w, agent, lead, call = null, conversation,
         emit({ type: "guard", text });
         return { ok: false, say: engine.line(talk, talk.outcome === "appointment" ? "book" : "unsure") };
       }
+      if (engine.admitsUnknown(text) && !talk.outcome) return { ok: false, ...dontKnow(talk.turns.findLast((t) => t.who === "customer")?.text || text) };
       if (engine.supported(text, facts.map((body) => ({ body })), spoken + " " + setup.prompt)) {
         // A promise in the model's own words is kept like the fixed one.
         if (!talk.followed && !["appointment", "callback", "handoff"].includes(talk.outcome) && engine.defersToTeam(text)) forTeam(talk.turns.findLast((t) => t.who === "customer")?.text);

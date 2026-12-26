@@ -295,6 +295,8 @@ export const unknownQuestion = (text) => {
 const colleagues = /\b(team|colleagues?|someone|staff)\b|ತಂಡ|ಟೀಮ್|ಟೀಂ|टीम|सहकर्मी/i, willDo = /\b(will|'ll|let|pass|ask|check|confirm|get back|contact|inform|share)\b|ಕನ್ಫರ್ಮ್|confirm|ಖಚಿತ|ತಿಳಿಸ|ಹೇಳ್ತ|ಹೇಳುತ್ತ|ಸಂಪರ್ಕ|ಕೇಳ್ತ|ಕೇಳಿ|बता|कन्फर्म|संपर्क|पूछ/i;
 /** "Our team will tell you": a promise somebody has to keep, so it must reach a person. */
 export const defersToTeam = (text) => colleagues.test(plain(text)) && willDo.test(plain(text));
+/** "I have no information about that", in the model's own words: the question still has to reach a person. */
+export const admitsUnknown = (text) => /ಮಾಹಿತಿ (ಇಲ್ಲ|ಲಭ್ಯವಿಲ್ಲ)|ಉತ್ತರ.{0,30}(ಸಾಧ್ಯವಿಲ್ಲ|ಸಾಧ್ಯ ಇಲ್ಲ|ಆಗಲ್ಲ|ಆಗೋದಿಲ್ಲ)|\b(can'?t|cannot|unable to) answer\b|(ನನಗೆ|ನಂಗೆ|ನನ್ನ ಹತ್ರ).{0,40}(ಗೊತ್ತಿಲ್ಲ|ತಿಳಿದಿಲ್ಲ|ತಿಳಿಯದು)|\bi (don'?t|do not) (know|have (that|this|the|any|enough)? ?(information|details?|info))\b|(मुझे|मेरे पास).{0,40}(पता नहीं|नहीं पता|जानकारी नहीं|मालूम नहीं)/i.test(plain(text));
 /* ---- discounts, guarantees and things for free ---- */
 const concessions = [/discount|ಡಿಸ್ಕೌಂಟ್|ಡಿಸ್ಕೌಂಟ|ರಿಯಾಯಿತಿ|डिस्काउंट|छूट|\b\d+ ?(%|percent) off\b/i, /guarantee|ಗ್ಯಾರಂಟಿ|ಗ್ಯಾರೆಂಟಿ|ಖಾತರಿ|गारंटी/i, /refund|money back|ರಿಫಂಡ್|रिफंड/i, /\bfree (of cost|of charge|website|trial|ads?|month|service|demo)|\bfor free\b|ಫ್ರೀ ?(ಆಗಿ|ಯಾಗಿ|ಕೊಡ|ಮಾಡಿ)|ಉಚಿತ|मुफ्त|फ्री में/i, /\b(any|special|an|some|best) offers?\b|ಆಫರ್|ऑफर/i];
 const lessMoney = /\b(reduce|lower|less)\b|ಕಡಿಮೆ ಮಾಡ|ಕಮ್ಮಿ ಮಾಡ|कम कर/i;

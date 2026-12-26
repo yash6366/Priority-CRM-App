@@ -21834,6 +21834,11 @@ async function businessConfig(find, business = MAIN_WORKSPACE) {
   const own2 = await find(configId(business)), row2 = own2?.kind === "studio_config" ? own2 : business === MAIN_WORKSPACE ? null : await find(STUDIO_CONFIG_ID);
   return { row: row2?.kind === "studio_config" ? row2 : null, config: row2?.kind === "studio_config" ? normalizeStudioConfig(row2.config) : defaultStudioConfig() };
 }
+function liveQuery(business, owner) {
+  check2(business || owner, "Choose a business.", "business_unavailable");
+  if (business) check2(/^[\w-]+$/.test(business), "Choose a business.", "business_unavailable");
+  return "SELECT id, kind, data, rev, updated FROM records WHERE " + (business ? "business_id = '" + business + "'" : "true") + (owner ? "" : " AND kind <> 'blueprint'") + " ORDER BY id";
+}
 async function membershipsOf(all, email4) {
   const rows = await all(
     "SELECT r.*,b.name AS business_name,b.status AS business_status FROM records r JOIN voice_workspaces b ON b.id=r.business_id WHERE r.kind='member' AND lower(r.data::jsonb->>'email')=? AND r.data::jsonb->'enabled'='true'::jsonb ORDER BY r.business_id<>'main',b.created_at,r.id",
@@ -23792,6 +23797,7 @@ var rx = (s) => new RegExp(s.normalize("NFC").replace(/[\u200b-\u200d]/g, ""), "
 var howMuch = rx("\u0C8E\u0CB7\u0CCD\u0C9F\u0CC1|how much|how many|\u0915\u093F\u0924\u0928");
 var QUESTION = rx(`\\?|\\b(how|what|when|where|which|who|why|do you|can you|could you|are you|is it|is there|will you)\\b|\u0C8E\u0CB7\u0CCD\u0C9F\u0CC1|\u0CAF\u0CBE\u0CB5\u0CBE\u0C97|\u0C8E\u0CB2\u0CCD\u0CB2\u0CBF${end}|\u0C8E\u0CB2\u0CCD\u0CB2\u0CBF\u0CA6\u0CC6|\u0C8F\u0CA8\u0CC1|\u0CB9\u0CC7\u0C97\u0CC6|\u0CAF\u0CBE\u0C95\u0CC6|(\u0CA4\u0CC0\u0CB0\u0CBE|\u0CA4\u0CC0\u0CB0|\u0CA6\u0CC0\u0CB0\u0CBE|\u0CA4\u0CCD\u0CA4\u0CBE|\u0CA4\u0CCD\u0CA4\u0CC6\u0CAF\u0CBE|\u0C87\u0CA6\u0CC6\u0CAF\u0CBE|\u0C87\u0CA6\u0CCD\u0CAF\u0CBE|\u0CAC\u0CB9\u0CC1\u0CA6\u0CBE|\u0CB2\u0CCD\u0CB5\u0CBE|\u0CB8\u0CBE\u0C95\u0CBE|\u0CA4\u0CCD\u0CA4\u0CA6\u0CBE|\u0CAC\u0CC7\u0C95\u0CBE)${end}|\u0915\u093F\u0924\u0928|\u0915\u094D\u092F\u093E|\u0915\u092C|\u0915\u0939\u093E\u0901|\u0915\u0939\u093E\u0902|\u0915\u0948\u0938\u0947|\u0915\u094C\u0928`);
 var wants = rx(`\\b(want|need|looking for|interested|would like|please do|let'?s (do|start|go))\\b|\u0CAC\u0CC7\u0C95\u0CC1|\u0CAC\u0CC7\u0C95\u0CBF\u0CA4\u0CCD\u0CA4\u0CC1|\u0CAC\u0CC7\u0C95\u0CBE\u0C97|\u0CAC\u0CC7\u0C95\u0CBF\u0CA6\u0CC6|\u0CAC\u0CC7\u0C95\u0CBF\u0CB0|\u0CAE\u0CBE\u0CA1\u0CBF\u0CB8|\u0CAE\u0CBE\u0CA1\u0CCD\u0CAC\u0CC7\u0C95\u0CC1|\u0CAE\u0CBE\u0CA1\u0CAC\u0CC7\u0C95\u0CC1|\u0CB6\u0CC1\u0CB0\u0CC1 \u0CAE\u0CBE\u0CA1|\u0C86\u0CB8\u0C95\u0CCD\u0CA4\u0CBF \u0C87\u0CA6\u0CC6|(interest|\u0C87\u0C82\u0C9F\u0CCD\u0CB0\u0CC6\u0CB8\u0CCD\u0C9F\u0CCD|\u0C87\u0C82\u0C9F\u0CB0\u0CC6\u0CB8\u0CCD\u0C9F\u0CCD) \u0C87\u0CA6\u0CC6|\u091A\u093E\u0939\u093F\u090F|\u091A\u093E\u0939\u0924\u093E|\u091A\u093E\u0939\u0924\u0940|\u0915\u0930\u0935\u093E\u0928\u093E`);
+var owns = rx(`\\b(i|we) (have|own|run|started|opened)\\b|\\b(my|our|mine|ours)\\b.*\\b(is|are)\\b|(\u0CA8\u0CA8\u0CCD\u0CA8\u0CA6\u0CC1|\u0CA8\u0CAE\u0CCD\u0CAE\u0CA6\u0CC1|\u0CA8\u0C82\u0CA6\u0CC1|\u0CA8\u0CAE\u0CCD\u0CA6\u0CC1|\u0CA8\u0C82\u0CA6\u0CCA\u0C82\u0CA6\u0CC1|\u0CA8\u0CAE\u0CCD\u0CA6\u0CCA\u0C82\u0CA6\u0CC1|\u0CA8\u0CA8\u0CCD\u0CA8|\u0CA8\u0CAE\u0CCD\u0CAE|\u0CA8\u0CA8\u0CCD\u0CA8\u0CA6\u0CCA\u0C82\u0CA6\u0CC1|\u0CA8\u0CAE\u0CCD\u0CAE\u0CA6\u0CCA\u0C82\u0CA6\u0CC1|\u0CA8\u0CA8\u0C97\u0CC6|\u0CA8\u0CAE\u0C97\u0CC6)(?=\\s).*(\u0C87\u0CA6\u0CC6|\u0C87\u0CA6\u0CC7|\u0C90\u0CA4\u0CC6|\u0CA8\u0CA1\u0CC6\u0CB8|\u0C85\u0C82\u0C97\u0CA1\u0CBF|\u0CB6\u0CBE\u0CAA\u0CCD)|(\u0CA8\u0CA1\u0CC6\u0CB8\u0CCD\u0CA4|\u0CA8\u0CA1\u0CC6\u0CB8\u0CC1\u0CA4\u0CCD\u0CA4)(\u0CC0\u0CA8\u0CBF|\u0CC7\u0CA8\u0CC6|\u0CBF\u0CA6\u0CCD\u0CA6\u0CC0\u0CA8\u0CBF|\u0CBF\u0CA6\u0CCD\u0CA6\u0CC7\u0CA8\u0CC6|\u0CC0\u0CB5\u0CBF|\u0CC7\u0CB5\u0CC6|\u0CBF\u0CA6\u0CCD\u0CA6\u0CC0\u0CB5\u0CBF|\u0CBF\u0CA6\u0CCD\u0CA6\u0CC7\u0CB5\u0CC6)|(\u092E\u0947\u0930\u093E|\u092E\u0947\u0930\u0940|\u0939\u092E\u093E\u0930\u093E|\u0939\u092E\u093E\u0930\u0940|\u092E\u0947\u0930\u0947|\u0939\u092E\u093E\u0930\u0947)(?=\\s).*\u0939\u0948`);
 var refuses = rx(`\u0CAC\u0CC7\u0CA1|\u0CAC\u0CC7\u0C95\u0CBF\u0CB2\u0CCD\u0CB2|(don't|do not|dont|no longer) (want|need)|not (interested|looking)|\u0928\u0939\u0940\u0902 \u091A\u093E\u0939\u093F\u090F|\u0928\u0939\u0940 \u091A\u093E\u0939\u093F\u090F|\u092E\u0924${end}`);
 var denies = rx(`\u0C85\u0CB2\u0CCD\u0CB2${end}|\u0C87\u0CB2\u0CCD\u0CB2${end}|\\bnot\\b|n't\\b|^\\s*no\\b|\u0928\u0939\u0940\u0902|\u0928\u0939\u0940${end}`);
 var corrects = rx("\\b(actually|sorry|i mean|instead|change|changed|correction|make (it|that)|rather)\\b|\u0C85\u0CB2\u0CCD\u0CB2|\u0C95\u0CCD\u0CB7\u0CAE\u0CBF\u0CB8\u0CBF|\u0CB8\u0CBE\u0CB0\u0CBF|\u0CAC\u0CA6\u0CB2\u0CBE|\u0CAC\u0CA6\u0CB2\u0CBF\u0C97\u0CC6|\u0CAC\u0CA6\u0CB2\u0CC1|\u0CA4\u0CAA\u0CCD\u0CAA\u0CC1|\u0C87\u0CB2\u0CCD\u0CB2 \u0C87\u0CB2\u0CCD\u0CB2|\u0928\u0939\u0940\u0902|\u092C\u0932\u094D\u0915\u093F|\u092C\u0926\u0932|\u092E\u093E\u092B");
@@ -23945,6 +23951,10 @@ function supportOf(field3, value, turns) {
     const whole = plain(s.text);
     if (field3 === "service" && order.test(c)) {
       reason = "This was an order, not a service they asked for.";
+      continue;
+    }
+    if (field3 === "service" && owns.test(c) && !wants.test(c)) {
+      reason = "This is what they have, not a service they asked for.";
       continue;
     }
     if (refuses.test(c)) return { reason: "The customer said they do not want this.", changed: true };
@@ -24516,6 +24526,7 @@ var unknownQuestion = (text2) => {
 var colleagues = /\b(team|colleagues?|someone|staff)\b|ತಂಡ|ಟೀಮ್|ಟೀಂ|टीम|सहकर्मी/i;
 var willDo = /\b(will|'ll|let|pass|ask|check|confirm|get back|contact|inform|share)\b|ಕನ್ಫರ್ಮ್|confirm|ಖಚಿತ|ತಿಳಿಸ|ಹೇಳ್ತ|ಹೇಳುತ್ತ|ಸಂಪರ್ಕ|ಕೇಳ್ತ|ಕೇಳಿ|बता|कन्फर्म|संपर्क|पूछ/i;
 var defersToTeam = (text2) => colleagues.test(plain3(text2)) && willDo.test(plain3(text2));
+var admitsUnknown = (text2) => /ಮಾಹಿತಿ (ಇಲ್ಲ|ಲಭ್ಯವಿಲ್ಲ)|ಉತ್ತರ.{0,30}(ಸಾಧ್ಯವಿಲ್ಲ|ಸಾಧ್ಯ ಇಲ್ಲ|ಆಗಲ್ಲ|ಆಗೋದಿಲ್ಲ)|\b(can'?t|cannot|unable to) answer\b|(ನನಗೆ|ನಂಗೆ|ನನ್ನ ಹತ್ರ).{0,40}(ಗೊತ್ತಿಲ್ಲ|ತಿಳಿದಿಲ್ಲ|ತಿಳಿಯದು)|\bi (don'?t|do not) (know|have (that|this|the|any|enough)? ?(information|details?|info))\b|(मुझे|मेरे पास).{0,40}(पता नहीं|नहीं पता|जानकारी नहीं|मालूम नहीं)/i.test(plain3(text2));
 var concessions = [/discount|ಡಿಸ್ಕೌಂಟ್|ಡಿಸ್ಕೌಂಟ|ರಿಯಾಯಿತಿ|डिस्काउंट|छूट|\b\d+ ?(%|percent) off\b/i, /guarantee|ಗ್ಯಾರಂಟಿ|ಗ್ಯಾರೆಂಟಿ|ಖಾತರಿ|गारंटी/i, /refund|money back|ರಿಫಂಡ್|रिफंड/i, /\bfree (of cost|of charge|website|trial|ads?|month|service|demo)|\bfor free\b|ಫ್ರೀ ?(ಆಗಿ|ಯಾಗಿ|ಕೊಡ|ಮಾಡಿ)|ಉಚಿತ|मुफ्त|फ्री में/i, /\b(any|special|an|some|best) offers?\b|ಆಫರ್|ऑफर/i];
 var lessMoney = /\b(reduce|lower|less)\b|ಕಡಿಮೆ ಮಾಡ|ಕಮ್ಮಿ ಮಾಡ|कम कर/i;
 var demands = /\?|\b(confirm|give|promise|agree|say|tell|want|need|do you|can you|will you|is there|are there)\b|ಕನ್ಫರ್ಮ್|ಕನ್ಫರಂ|confirm|ಖಚಿತ|ಕೊಡ|ಕೊಟ್ಟ|ಮಾಡಿ|ಹೇಳಿ|ಸಿಗ|ಇದೆಯಾ|ಇದ್ಯಾ|ಬೇಕು|ಇರುತ್ತಾ|कन्फर्म|पक्का|दो(गे|गी)?(?![\p{L}\p{M}])|दीजिए|दे द|मिलेग|है क्या|चाहिए|बोल/iu;
@@ -25567,7 +25578,7 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
       if (demand || priceUnknown(text2, found)) {
         return dontKnow(text2);
       }
-      if (choose && !picked.length && unknownQuestion(text2)) return dontKnow(text2);
+      if (choose && !found.length && unknownQuestion(text2)) return dontKnow(text2);
       facts.push(...found.map((f) => f.body));
       talk.sources.push(...found.map((f) => ({ id: f.id, title: f.title })));
       const reference = picked.map((f) => f.title + ": " + f.body).join("\n\n").slice(0, 4e3);
@@ -25593,6 +25604,7 @@ async function converse(ctx, { w, agent, lead, call: call2 = null, conversation,
         emit({ type: "guard", text: text2 });
         return { ok: false, say: line3(talk, talk.outcome === "appointment" ? "book" : "unsure") };
       }
+      if (admitsUnknown(text2) && !talk.outcome) return { ok: false, ...dontKnow(talk.turns.findLast((t) => t.who === "customer")?.text || text2) };
       if (supported(text2, facts.map((body3) => ({ body: body3 })), spoken2 + " " + setup.prompt)) {
         if (!talk.followed && !["appointment", "callback", "handoff"].includes(talk.outcome) && defersToTeam(text2)) forTeam(talk.turns.findLast((t) => t.who === "customer")?.text);
         return { ok: true };
@@ -31153,10 +31165,7 @@ function webServer({
             access.scope === "all" && Object.values(access.modules).every((m) => m.read),
             "Live updates are not available for restricted access. Refresh to see changes."
           );
-          const query = rawSql(
-            "SELECT id, kind, data, rev, updated FROM records" + // Always one business, except for the Super Admin's view of everything. The id was checked against the memberships.
-            (business ? " WHERE business_id = '" + business.replace(/[^\w-]/g, "") + "'" : " WHERE true") + (actor.owner ? "" : " AND kind <> 'blueprint'") + " ORDER BY id"
-          );
+          const query = rawSql(liveQuery(business, actor.owner));
           return send(200, {
             ...await realtime.seal({ query }),
             url: realtimeUrl

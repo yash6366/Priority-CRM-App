@@ -79,3 +79,9 @@ test("in a conversation: the fixed answer, a question for the team, and nothing 
   const lead = JSON.parse((await s.one("SELECT data FROM records WHERE id='d1'")).data);
   assert.equal(lead.service, "General enquiry");
 });
+test("the customer's own business is not the service they want", () => {
+  const service = (v, ...l) => examine({ service: v }, heard(...l)).facts.service?.value;
+  for (const x of ["ನಮಸ್ಕಾರ, ನನ್ನದು ಜಯನಗರದಲ್ಲಿ ಒಂದು ಬೇಕರಿ ಇದೆ.", "I have a bakery in Jayanagara.", "मेरी जयनगर में एक बेकरी है।"]) assert.equal(service("Bakery", x), undefined, x);
+  assert.equal(service("Website", "ನಮ್ಮ ಹೋಟೆಲ್ ಇದೆ, ವೆಬ್‌ಸೈಟ್ ಬೇಕು."), "Website");
+  assert.equal(service("Website design", "I have a shop and I need website design."), "Website design");
+});

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handle } from "./handler.mjs";
+import { liveQuery } from "./businesses.mjs";
 import { check } from "./meta.mjs";
 import { MAX } from "./agent.mjs";
 import { handleHook } from "./aivoice/hooks.mjs";
@@ -332,13 +333,7 @@ export function webServer({
               Object.values(access.modules).every((m) => m.read),
             "Live updates are not available for restricted access. Refresh to see changes.",
           );
-          const query = rawSql(
-            "SELECT id, kind, data, rev, updated FROM records" +
-              // Always one business, except for the Super Admin's view of everything. The id was checked against the memberships.
-              (business ? " WHERE business_id = '" + business.replace(/[^\w-]/g, "") + "'" : " WHERE true") +
-              (actor.owner ? "" : " AND kind <> 'blueprint'") +
-              " ORDER BY id",
-          );
+          const query = rawSql(liveQuery(business, actor.owner));
           return send(200, {
             ...(await realtime.seal({ query })),
             url: realtimeUrl,

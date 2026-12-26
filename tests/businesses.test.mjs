@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { inBusiness, twoBusinesses } from "./support/businesses.mjs";
 import { consent, lead, ok } from "./support/voice.mjs";
 import { STUDIO_CONFIG_ID } from "../app/config-studio.mjs";
+import { liveQuery } from "../server/businesses.mjs";
 
 const refused = (r, pattern) => { assert.equal(r.code, 400, JSON.stringify(r.body).slice(0, 300)); if (pattern) assert.match(r.body.error, pattern); };
 const kinds = (r, kind) => r.records.filter((x) => x.kind === kind);
@@ -166,4 +167,16 @@ test("passwords are longer, guessing is limited per person, and sign-ins are rec
   assert.match(last.body.error, /this account/);
   const log = (await s.sql("SELECT what FROM actions WHERE actor='p1@example.invalid'")).map((r) => r.what);
   assert.ok(log.includes("Sign-in refused: wrong password"));
+});
+
+test("live updates carry one business only, and nothing at all when the business is unknown", async (t) => {
+  const s = await twoBusinesses(t);
+  ok(await inBusiness(s.owner, s.academy).crm({ op: "save", data: lead("student", "+919811111111") }));
+  ok(await inBusiness(s.owner, s.bakery).crm({ op: "save", data: lead("cake", "+919822222222") }));
+  const leads = async (business, owner) => (await s.sql(liveQuery(business, owner))).filter((r) => r.kind === "lead").map((r) => r.id).sort();
+  assert.deepEqual(await leads(s.academy, false), ["student"]);
+  assert.deepEqual(await leads(s.bakery, false), ["cake"]);
+  assert.deepEqual(await leads(null, true), ["cake", "student"], "the Super Admin's view of everything");
+  assert.throws(() => liveQuery(null, false), /Choose a business/);
+  assert.throws(() => liveQuery("x' OR '1'='1", true), /Choose a business/);
 });

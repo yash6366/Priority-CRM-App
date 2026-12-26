@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { studio } from "./support/studio.mjs";
 import { inBusiness, twoBusinesses } from "./support/businesses.mjs";
 import { ok } from "./support/voice.mjs";
-import { defersToTeam, unknownQuestion } from "../server/aivoice/engine.mjs";
+import { admitsUnknown, defersToTeam, unknownQuestion } from "../server/aivoice/engine.mjs";
 import { complete, context } from "../server/aivoice/calls.mjs";
 import { LINES } from "../app/voice-config.mjs";
 process.env.CRM_VOICE_PRIVATE_HOSTS = "127.0.0.1:8080,127.0.0.1:8081";
@@ -25,6 +25,32 @@ test("in a conversation both are written down for the team", async (t) => {
   e.end();
   await over();
   assert.deepEqual(ok(await s.owner.voice("session_get", { id: made.id })).session.summary.unanswered, [q, other]);
+});
+test("an answer that only admits not knowing is replaced, and the question goes to the team", async (t) => {
+  for (const x of ["ನಾನು ಒಂದು AI ಆಗಿರುವುದರಿಂದ ನನಗೆ ಆಫೀಸ್ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ.", "I don't have that information.", "I do not know.", "ನಿಮ್ಮ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರ ಕೊಡಲು ನನಗೆ ಸಾಧ್ಯವಿಲ್ಲ.", "मुझे इसकी जानकारी नहीं है।"]) assert.equal(admitsUnknown(x), true, x);
+  for (const x of ["ನಿಮಗೆ ಬೇರೆ ಏನಾದರೂ ಮಾಹಿತಿ ಬೇಕಾ?", "Do you know your budget?", "ಇಲ್ಲ, ನಾವು ಭಾನುವಾರ ಕೆಲಸ ಮಾಡಲ್ಲ.", "We have no hidden charges."]) assert.equal(admitsUnknown(x), false, x);
+  const s = await studio(t), real = globalThis.fetch;
+  globalThis.fetch = async (url, o) => (String(url).includes(":8080") ? Response.json({ choices: [{ message: { content: o.body.includes("Here are numbered facts") ? "0" : "{}" } }] }) : real(url, o));
+  t.after(() => { globalThis.fetch = real; });
+  const { e, s: made, over } = await s.talk(), L = LINES["Kannada-English"], q = "ನನ್ನ ಅಂಗಡಿಗೆ ಬಂದು ನೋಡ್ತೀರಾ?";
+  assert.equal((await e.turn(q, "ನನಗೆ ಅದರ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ.")).spoken, L.unsure + " " + L.more);
+  e.end();
+  await over();
+  assert.deepEqual(ok(await s.owner.voice("session_get", { id: made.id })).session.summary.unanswered, [q]);
+});
+test("what the customer said about themselves does not count as an answer about the business", async (t) => {
+  const s = await studio(t), real = globalThis.fetch;
+  // The chooser picks the passage that holds only what the customer said.
+  const pick = (body) => JSON.parse(body).messages.map((m) => m.content).join("\n").match(/^\D{0,3}(\d+)[^\n]*ಬೇಕರಿ/m)?.[1] || "0";
+  let picked = "";
+  globalThis.fetch = async (url, o) => (String(url).includes(":8080") ? Response.json({ choices: [{ message: { content: o.body.includes("Here are numbered facts") ? (picked = pick(o.body)) : "{}" } }] }) : real(url, o));
+  t.after(() => { globalThis.fetch = real; });
+  const { e } = await s.talk(), L = LINES["Kannada-English"];
+  t.after(() => e.end());
+  await e.turn("ನಮಸ್ಕಾರ, ನನ್ನದು ಜಯನಗರದಲ್ಲಿ ಒಂದು ಬೇಕರಿ ಇದೆ.", "ಸರಿ.");
+  assert.equal((await e.turn("ನಿಮ್ಮಲ್ಲಿ ಪಾರ್ಕಿಂಗ್ ವ್ಯವಸ್ಥೆ ಇದೆಯಾ?", "ಹೌದು, ಇದೆ.")).spoken, L.unsure + " " + L.more);
+  assert.notEqual(picked, "0", "the stand-in really chose the customer's words");
+  e.end();
 });
 test("after a call the open question is part of the task, except for somebody who wants no more calls", async (t) => {
   const s = await twoBusinesses(t), a = inBusiness(s.owner, s.academy);

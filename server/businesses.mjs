@@ -22,6 +22,12 @@ export async function businessProfileOf(find, business = MAIN_WORKSPACE) {
   return row?.kind === "profile" ? row : null;
 }
 
+/** The query behind live updates. Always one business, except for the Super Admin's view of everything. */
+export function liveQuery(business, owner) {
+  check(business || owner, "Choose a business.", "business_unavailable");
+  if (business) check(/^[\w-]+$/.test(business), "Choose a business.", "business_unavailable");
+  return "SELECT id, kind, data, rev, updated FROM records WHERE " + (business ? "business_id = '" + business + "'" : "true") + (owner ? "" : " AND kind <> 'blueprint'") + " ORDER BY id";
+}
 /** Enabled memberships of one sign-in e-mail, first business first. Deactivated businesses are left out. */
 export async function membershipsOf(all, email) {
   const rows = await all(
