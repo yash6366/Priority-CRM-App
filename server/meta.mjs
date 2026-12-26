@@ -5,9 +5,14 @@ export const VERSION = "v27.0";
 export const networks = ["WhatsApp", "Instagram", "Facebook"];
 export class Problem extends Error {
   safe = true;
+  /** Set where the app has to react to a problem and not only show it. */
+  constructor(message, code = "") {
+    super(message);
+    this.code = code;
+  }
 }
-export function check(ok, reason) {
-  if (!ok) throw new Problem(reason);
+export function check(ok, reason, code) {
+  if (!ok) throw new Problem(reason, code);
 }
 const digits = (v) => /^\d{5,32}$/.test(v);
 export const phone = (v) =>

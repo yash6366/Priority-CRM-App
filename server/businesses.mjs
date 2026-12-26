@@ -30,6 +30,8 @@ export async function membershipsOf(all, email) {
   );
   return rows.map((r) => ({ business: r.business_id, name: r.business_name, active: r.business_status === "active", member: { ...JSON.parse(r.data), id: r.id, kind: "member", rev: r.rev } }));
 }
+/** Tells an app that the business it had open is no longer open to this person. */
+const CLOSED = "business_unavailable";
 /**
  * Decides the business of a request. `wanted` is only a wish: an employee gets it when they are a member of it, the
  * Super Admin when it exists. Without a wish an employee works in their first business and the Super Admin sees all.
@@ -39,14 +41,14 @@ export async function resolveBusiness({ all, one, owner, email, wanted }) {
   if (owner) {
     if (!asked) return { business: null, member: null, memberships: [] };
     const b = await one("SELECT id,name,status FROM voice_workspaces WHERE id=?", asked);
-    check(b, "This business does not exist.");
+    check(b, "This business does not exist.", CLOSED);
     return { business: b.id, member: null, memberships: [] };
   }
   const memberships = await membershipsOf(all, email);
   if (!memberships.length) return { business: null, member: null, memberships };
   const open = memberships.filter((m) => m.active), m = asked ? open.find((x) => x.business === asked) : open[0];
-  check(open.length, "This business is suspended. Ask the Super Admin.");
-  check(m, "You are not a member of this business.");
+  check(open.length, "This business is suspended. Ask the Super Admin.", CLOSED);
+  check(m, "You are not a member of this business.", CLOSED);
   return { business: m.business, member: m.member, memberships };
 }
 

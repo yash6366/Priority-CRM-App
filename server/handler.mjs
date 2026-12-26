@@ -61,6 +61,7 @@ const schemas = {
     note: z.string().trim().max(2500),
     minutes: z.number().min(0).max(1440),
     direction: z.enum(["Incoming", "Outgoing"]),
+    at: z.number().int().positive().optional(), // When the call was, if it is added later. It becomes `created`.
   }),
   note: z.object({ lead: id, body }),
   member: z.object({
@@ -166,7 +167,7 @@ export async function handle(env, user, x) {
     }
   }
   if (x.op === "access")
-    return { memberId: gate.access.memberId, access: describe(gate.access), multi: gate.multi, business };
+    return { memberId: gate.access.memberId, access: describe(gate.access), admin, role: owner ? "Owner" : member.role, multi: gate.multi, business };
   const audit = (what, state = "saved", k = crypto.randomUUID()) =>
     stmt("INSERT INTO actions(id,actor,what,at,state,business_id) VALUES(?,?,?,?,?,?)", k, email, what, now, state, home);
   if (x.op === "businesses") return businesses({ x, owner, stmt, one, all, find: findAny, transaction: env.TRANSACTION, email, now });
@@ -524,8 +525,11 @@ export async function handle(env, user, x) {
           old?.created ||
           (kind === "lead" && r.created
             ? Math.min(now, time.parse(r.created))
-            : now),
+            : kind === "call" && data.at
+              ? Math.max(now - 366 * 86400000, Math.min(now, data.at))
+              : now),
       };
+      delete row.at;
       if (workspace !== MAIN_WORKSPACE) row.workspace = workspace;
       // New records must land inside the creator's scope; reassigning an existing record is an edit.
       if (module && !old) deny(gate.inScope({ ...row, loggedBy: user.userId, author: user.userId }), "Assign new records to yourself or your team.");

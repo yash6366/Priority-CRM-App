@@ -65,6 +65,10 @@ object Routes {
     const val QUICK_REPLIES="quick-replies"
     const val CHANNELS="channels"
     const val AI_VOICE="ai-voice"
+    const val BUSINESSES="businesses"
+    const val NOTICES="notices"
+    const val HANDOVERS="handovers"
+    const val HANDOVER="handover/{id}"; fun handover(id:String)="handover/$id"
     const val AI_VOICE_CALL="ai-voice-call/{id}"; fun aiVoiceCall(id:String)="ai-voice-call/$id"
 }
 
@@ -77,16 +81,22 @@ object Routes {
 fun CrmApp(vm:CrmViewModel){
     val ready by vm.ready.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
+    val opened by vm.opened.collectAsStateWithLifecycle()
+    val storageError by vm.storageError.collectAsStateWithLifecycle()
+    val workLost by vm.workLost.collectAsStateWithLifecycle()
     val data by vm.data.collectAsStateWithLifecycle()
     val accent=(data.studioConfig?.optJSONObject("branding")?.optString("accent")?.takeIf{it.isNotBlank()}?:data.profile?.optString("accent"))?.let{try{Color(android.graphics.Color.parseColor(it))}catch(_:Exception){null}}
     val snackbar=remember{SnackbarHostState()}
     LaunchedEffect(Unit){vm.message.collect{snackbar.currentSnackbarData?.dismiss();snackbar.showSnackbar(it)}}
     CrmTheme(accent){
+        if(workLost)AlertDialog(onDismissRequest={},title={Text("Unsent work was lost")},text={Text("Android reset the key that protects the data on this phone, for example after a restore. What was not sent yet can no longer be read. Everything already in the CRM is safe. Please check your latest entries.")},confirmButton={TextButton(onClick={vm.lostSeen()}){Text("I understand")}})
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
             when{
+                storageError.isNotBlank()->ErrorState(storageError+" Nothing was deleted. The app keeps trying.")
                 !ready->LoadingState("Opening secure storage")
                 session==null->Scaffold(snackbarHost={SnackbarHost(snackbar)}){p->Box(Modifier.padding(p)){LoginScreen(vm)}}
-                else->MainShell(vm,snackbar)
+                // Another business starts from Home. A form of the one before must not stay open.
+                else->key(opened){MainShell(vm,snackbar)}
             }
         }
     }
@@ -106,6 +116,12 @@ fun MainShell(vm:CrmViewModel,snackbar:SnackbarHostState){
         // Opened under More, where it lives; on top of Home it would be restored each time Home is tapped.
         nav.navigate(Tab.More.route){popUpTo(nav.graph.findStartDestination().id){saveState=true};launchSingleTop=true}
         nav.navigate(Routes.AI_VOICE){launchSingleTop=true}
+    }}
+    val openNotices by vm.openNotices.collectAsStateWithLifecycle()
+    LaunchedEffect(openNotices){if(openNotices){
+        vm.openNotices.value=false
+        nav.navigate(Tab.More.route){popUpTo(nav.graph.findStartDestination().id){saveState=true};launchSingleTop=true}
+        nav.navigate(Routes.NOTICES){launchSingleTop=true}
     }}
     val allowedRoutes=remember(data,access){com.priority.crm.NavigationRules.visibleTabRoutes(data,access)}
     fun label(tab:Tab):String{
@@ -185,6 +201,10 @@ private fun Graph(vm:CrmViewModel,nav:NavHostController){
         composable(Routes.TEAM){TeamScreen(vm,nav)}
         composable(Routes.QUICK_REPLIES){QuickRepliesScreen(vm,nav)}
         composable(Routes.CHANNELS){ChannelsScreen(vm,nav)}
+        composable(Routes.BUSINESSES){BusinessesScreen(vm,nav)}
+        composable(Routes.NOTICES){NoticesScreen(vm,nav)}
+        composable(Routes.HANDOVERS){HandoversScreen(vm,nav)}
+        composable(Routes.HANDOVER){HandoverScreen(vm,nav,it.arguments?.getString("id").orEmpty())}
         composable(Routes.AI_VOICE){AiVoiceScreen(vm,nav)}
         composable(Routes.AI_VOICE_CALL){AiVoiceCallScreen(vm,nav,it.arguments?.getString("id").orEmpty())}
     }

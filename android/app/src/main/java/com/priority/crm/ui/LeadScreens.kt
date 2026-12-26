@@ -171,6 +171,7 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
             KeyValue("Messaging",l.optString("permission"));KeyValue("Channel",l.optString("channel"));KeyValue("Tags",l.optString("tags"))
             KeyValue("Created",stamp(l.optLong("created")))
         }
+        if(!l.optBoolean("pendingSync")||l.optInt("rev")>0)LeadStatusCard(vm,nav,id)
         // Reassignment
         CrmCard{
             Text("Assigned to",style=MaterialTheme.typography.titleSmall)
@@ -226,14 +227,14 @@ fun LeadDetail(vm:CrmViewModel,nav:NavHostController,l:JSONObject,data:CrmData,a
                     Text(stamp(h.date)+" · ${h.direction} · ${h.outcome} · ${h.duration}s",style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
                     TextButton(onClick={
                         val stable=UUID.nameUUIDFromBytes((vm.session.value!!.identity+id+h.date+h.direction).toByteArray()).toString()
-                        vm.queue(JSONObject().put("id",stable).put("kind","call").put("lead",id).put("direction",h.direction).put("outcome",h.outcome).put("minutes",h.duration/60.0).put("note","Device history: "+stamp(h.date)),done="Call imported")
+                        vm.queue(JSONObject().put("id",stable).put("kind","call").put("lead",id).put("direction",h.direction).put("outcome",h.outcome).put("minutes",h.duration/60.0).put("note","Device history: "+stamp(h.date)).put("at",h.date).put("created",h.date),done="Call imported")
                     }){Text("Import")}
                 }
             }
         }
         if(canEdit&&!l.optBoolean("archived")){
             Text("Stage",style=MaterialTheme.typography.titleSmall)
-            FilterRow(data.pipeline.columns(listOf(l)).map{it to it},l.optString("stage"),{s->if(s!=l.optString("stage"))vm.queue(leadEdit(l).put("stage",s),done="Moved to $s")})
+            FilterRow(data.pipeline.columns(listOf(l)).map{it to it},l.optString("stage"),{s->if(s!=l.optString("stage"))StageRules.problem(data.studioConfig,l,s)?.let(vm::say)?:vm.queue(leadEdit(l).put("stage",s),done="Moved to $s")})
         }
         val customObj=l.optJSONObject("custom")
         if(data.leadCustomFields.isNotEmpty()&&customObj!=null){
@@ -426,19 +427,11 @@ fun LeadEditScreen(vm:CrmViewModel,nav:NavHostController,id:String?){
                             }
                         }
                     }
-                    val stageObj=data.studioConfig?.optJSONArray("pipelines")?.optJSONObject(0)?.optJSONArray("stages")?.let{arr->
-                        (0 until arr.length()).mapNotNull{arr.optJSONObject(it)}.firstOrNull{it.optString("name")==stage}
-                    }
-                    stageObj?.optJSONArray("requiredFields")?.let{reqArr->
-                        (0 until reqArr.length()).forEach{idx->
-                            val fk=reqArr.optString(idx)
-                            if(fk.isNotBlank()) require(customState[fk].orEmpty().isNotBlank()){"$fk is required for stage $stage."}
-                        }
-                    }
                     val out=(if(creating)JSONObject().put("id",UUID.randomUUID().toString()).put("kind","lead") else leadEdit(record))
                         .put("name",name.trim()).put("phone",n).put("company",company.trim()).put("email",email.trim()).put("city",city.trim()).put("service",service.trim())
                         .put("value",amount).put("channel",channel).put("stage",stage).put("permission",permission).put("owner",owner).put("tags",tags.trim()).put("archived",record.optBoolean("archived"))
                         .put("custom",customOut)
+                    if(creating||record.optString("stage")!=stage)StageRules.problem(data.studioConfig,out,stage)?.let{throw IllegalArgumentException(it)}
                     vm.queue(out,done=if(creating)"Lead created" else "Lead updated"){nav.popBackStack();if(creating)nav.navigate(Routes.lead(out.getString("id")))}
                 }catch(e:Exception){error=e.message?:"Check the form"}
             }){Text(if(creating)"Create lead" else "Save changes")}

@@ -21,6 +21,9 @@ object Reminders {
     const val CHANNEL="crm_followups"
     const val ID=1001
     const val VOICE_CHANNEL="crm_ai_voice"
+    const val NOTICES=1004
+    const val NOTICE_CHANNEL="crm_notices"
+    const val EXTRA_NOTICES="open_notices"
     fun permitted(ctx:Context):Boolean = Build.VERSION.SDK_INT<33 || ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
     fun optIn(ctx:Context,enabled:Boolean){
         ctx.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().putBoolean("enabled",enabled).apply()
@@ -40,21 +43,33 @@ object Reminders {
         WorkManager.getInstance(ctx).cancelUniqueWork("crm-reminder-now")
         ctx.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().clear().apply()
         ctx.getSystemService(NotificationManager::class.java).cancel(ID)
-        ctx.getSystemService(NotificationManager::class.java).cancel(AiVoice.NOTIFICATION)
+        ctx.getSystemService(NotificationManager::class.java).run{cancel(AiVoice.NOTIFICATION);cancel(NOTICES)}
     }
-    /** Announces AI Voice notices that arrived since the last sync. No customer details on the lock screen. */
-    fun voiceNotices(ctx:Context,unread:Set<String>){
+    /** What is on screen about one business goes when another is opened. The switch itself stays as it is. */
+    fun forgetBusiness(ctx:Context){
+        ctx.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().remove("last_due").apply()
+        ctx.getSystemService(NotificationManager::class.java).run{cancel(ID);cancel(AiVoice.NOTIFICATION);cancel(NOTICES)}
+    }
+    /** Announces notices that arrived since the last sync. No customer details on the lock screen. */
+    fun announce(ctx:Context,all:List<JSONObject>){
+        val voice=AiVoice.notices(all);val rest=all.filter{!it.optBoolean("read")&&it.optString("title") !in AiVoice.NOTICES}
+        announce(ctx,"voice_seen",voice.ids(),AiVoice.NOTIFICATION,VOICE_CHANNEL,"AI Voice results","Priority CRM AI Voice","new result(s) or request(s). Open CRM to review.",AiVoice.EXTRA)
+        announce(ctx,"notice_seen",rest.ids(),NOTICES,NOTICE_CHANNEL,"Assigned leads and other notices","Priority CRM","new notice(s). Open CRM to read them.",EXTRA_NOTICES)
+    }
+    private fun List<JSONObject>.ids()=map{it.optString("id")}.toSet()
+    private fun announce(ctx:Context,key:String,unread:Set<String>,id:Int,channel:String,name:String,title:String,text:String,extra:String){
         val pref=ctx.getSharedPreferences(PREF,Context.MODE_PRIVATE)
         if(!pref.getBoolean("enabled",false)||!permitted(ctx))return
-        val fresh=unread-pref.getStringSet("voice_seen",emptySet()).orEmpty()
-        pref.edit().putStringSet("voice_seen",unread).apply()
+        val seen=pref.getStringSet(key,emptySet()).orEmpty();val fresh=unread-seen
+        // Notices of another business stay remembered, so going back to it does not announce them again.
+        pref.edit().putStringSet(key,if(seen.size>2000)unread else seen+unread).apply()
         val manager=ctx.getSystemService(NotificationManager::class.java)
-        if(unread.isEmpty()){manager.cancel(AiVoice.NOTIFICATION);return}
+        if(unread.isEmpty()){manager.cancel(id);return}
         if(fresh.isEmpty())return
-        manager.createNotificationChannel(NotificationChannel(VOICE_CHANNEL,"AI Voice results",NotificationManager.IMPORTANCE_DEFAULT))
-        val intent=PendingIntent.getActivity(ctx,AiVoice.NOTIFICATION,Intent(ctx,MainActivity::class.java).putExtra(AiVoice.EXTRA,true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        manager.notify(AiVoice.NOTIFICATION,Notification.Builder(ctx,VOICE_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Priority CRM AI Voice").setContentText("${fresh.size} new result(s) or request(s). Open CRM to review.")
+        manager.createNotificationChannel(NotificationChannel(channel,name,NotificationManager.IMPORTANCE_DEFAULT))
+        val intent=PendingIntent.getActivity(ctx,id,Intent(ctx,MainActivity::class.java).putExtra(extra,true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(id,Notification.Builder(ctx,channel).setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title).setContentText("${fresh.size} $text")
             .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(intent).build())
     }
     fun notify(ctx:Context,count:Int){
@@ -78,11 +93,11 @@ class ReminderWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
         val owner=pref.getString("owner_identity","")==session.identity
         val dao=CrmDatabase.get(ctx).dao()
         val cache=dao.observe().first().filter{it.kind=="task"}.associate{it.id to JSONObject(it.json)}.toMutableMap()
-        dao.pending().filter{it.error.isEmpty()&&it.operation=="save"}.forEach{p->
+        dao.pending().filter{it.ownerScope==WorkspaceBinding.scope(session)&&it.error.isEmpty()&&it.operation=="save"}.forEach{p->
             val data=JSONObject(p.payload).optJSONObject("data")
             if(data?.optString("kind")=="task")cache[data.optString("id")]=data
         }
-        val due=ReminderRules.due(cache.values.map{DueTask(it.optString("id"),it.optString("owner"),it.optLong("due"),it.optBoolean("done"))},session.identity,owner,System.currentTimeMillis())
+        val due=ReminderRules.due(cache.values.map{DueTask(it.optString("id"),it.optString("owner"),it.optLong("due"),it.optBoolean("done"))},Access.from(Profile.cached(ctx),session.identity).memberId,owner,System.currentTimeMillis())
         val marker=due.map{it.id+":"+it.due}.sorted().joinToString("|")
         val previous=pref.getString("last_due","")
         if(marker!=previous){

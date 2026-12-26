@@ -16,6 +16,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { openStorage } from "../server/storage.mjs";
 import { accounts } from "../server/accounts.mjs";
 import { webServer } from "../server/http.mjs";
+import { runQueue } from "../server/aivoice/calls.mjs";
+import { agentConfig } from "../tests/support/voice.mjs";
 
 const dir = resolvePath(process.argv[2] || "android/build/qa");
 const useTls = process.env.PRIORITY_QA_HTTP !== "1";
@@ -125,6 +127,21 @@ ok(await owner.crm({ op: "save", data: { kind: "post", id: "p-1", channel: "Inst
 const tpl = JSON.parse(readFileSync(new URL("../workflow-templates/04-repairs-service.json", import.meta.url), "utf8"));
 ok(await owner.crm({ op: "studio", data: { id: "wf-repairs", kind: "workflow", config: tpl } }));
 console.log("Workflow fields:", tpl.fields.map((f) => f.label + ":" + f.type).join(", "));
+
+// A second business of the same owner. Riya works in both, with other customers and another role here.
+const academy = ok(await owner.crm({ op: "businesses", action: "create", data: { name: "QA Academy (synthetic)", services: ["Data course", "Design course"] } })).id;
+ok(await owner.crm({ op: "save", business: academy, data: { id: "riya-academy", kind: "member", name: "Riya (academy)", email: "riya@qa.invalid", role: "Manager", enabled: true } }));
+for (const [id, name, phone, o] of [["a-kiran", "Kiran (academy)", "9876502001", "riya-academy"], ["a-noor", "Noor (academy)", "9876501001", "me"]])
+  ok(await owner.crm({ op: "save", business: academy, data: { kind: "lead", id, name, phone, service: "Data course", stage: "New", owner: o, city: "Bengaluru", value: 0, channel: "Other", permission: "Unknown", company: "", email: "", tags: "" } }));
+
+// Practice calls of the academy's AI agent, so that the phone has customers handed over by the AI. Nothing is dialled.
+const voice = (action, x = {}) => owner.crm({ op: "aivoice", action, business: academy, ...x });
+const practice = ok(await voice("agent_save", { data: { name: "Asha (practice)", config: agentConfig() } })).id;
+ok(await voice("agent_publish", { id: practice, rev: ok(await voice("agent_get", { id: practice })).agent.rev }));
+const campaign = ok(await voice("campaign_save", { data: { name: "Practice", agent: practice, mode: "simulation", config: { retries: 0 } } })).id;
+ok(await voice("campaign_demo", { id: campaign }));
+ok(await voice("campaign_action", { id: campaign, rev: ok(await voice("campaign_get", { id: campaign })).campaign.rev, do: "start" }));
+for (let i = 0; i < 4; i++) await runQueue(await app.environment(), { workspace: academy, now: Date.now() + i * 1000 });
 
 // Control API (127.0.0.1 only): web-side actions and session management for the device tests.
 http.createServer(async (req, res) => {

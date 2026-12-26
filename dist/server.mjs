@@ -20385,9 +20385,14 @@ var VERSION = "v27.0";
 var networks = ["WhatsApp", "Instagram", "Facebook"];
 var Problem = class extends Error {
   safe = true;
+  /** Set where the app has to react to a problem and not only show it. */
+  constructor(message2, code = "") {
+    super(message2);
+    this.code = code;
+  }
 };
-function check2(ok, reason) {
-  if (!ok) throw new Problem(reason);
+function check2(ok, reason, code) {
+  if (!ok) throw new Problem(reason, code);
 }
 var digits = (v) => /^\d{5,32}$/.test(v);
 var phone = (v) => String(v || "").replace(/\D/g, "").replace(/^(\d{10})$/, "91$1");
@@ -21834,19 +21839,20 @@ async function membershipsOf(all, email4) {
   );
   return rows.map((r) => ({ business: r.business_id, name: r.business_name, active: r.business_status === "active", member: { ...JSON.parse(r.data), id: r.id, kind: "member", rev: r.rev } }));
 }
+var CLOSED = "business_unavailable";
 async function resolveBusiness({ all, one, owner, email: email4, wanted: wanted2 }) {
   const asked = wanted2 ? external_exports.string().regex(/^[\w-]{1,100}$/).parse(wanted2) : "";
   if (owner) {
     if (!asked) return { business: null, member: null, memberships: [] };
     const b = await one("SELECT id,name,status FROM voice_workspaces WHERE id=?", asked);
-    check2(b, "This business does not exist.");
+    check2(b, "This business does not exist.", CLOSED);
     return { business: b.id, member: null, memberships: [] };
   }
   const memberships = await membershipsOf(all, email4);
   if (!memberships.length) return { business: null, member: null, memberships };
   const open3 = memberships.filter((m2) => m2.active), m = asked ? open3.find((x) => x.business === asked) : open3[0];
-  check2(open3.length, "This business is suspended. Ask the Super Admin.");
-  check2(m, "You are not a member of this business.");
+  check2(open3.length, "This business is suspended. Ask the Super Admin.", CLOSED);
+  check2(m, "You are not a member of this business.", CLOSED);
   return { business: m.business, member: m.member, memberships };
 }
 var line = external_exports.string().trim();
@@ -30444,7 +30450,9 @@ var schemas = {
     outcome: required3,
     note: external_exports.string().trim().max(2500),
     minutes: external_exports.number().min(0).max(1440),
-    direction: external_exports.enum(["Incoming", "Outgoing"])
+    direction: external_exports.enum(["Incoming", "Outgoing"]),
+    at: external_exports.number().int().positive().optional()
+    // When the call was, if it is added later. It becomes `created`.
   }),
   note: external_exports.object({ lead: id8, body }),
   member: external_exports.object({
@@ -30530,7 +30538,7 @@ async function handle(env, user, x) {
     }
   }
   if (x.op === "access")
-    return { memberId: gate.access.memberId, access: describe4(gate.access), multi: gate.multi, business };
+    return { memberId: gate.access.memberId, access: describe4(gate.access), admin, role: owner ? "Owner" : member.role, multi: gate.multi, business };
   const audit = (what, state = "saved", k = crypto.randomUUID()) => stmt("INSERT INTO actions(id,actor,what,at,state,business_id) VALUES(?,?,?,?,?,?)", k, email4, what, now, state, home);
   if (x.op === "businesses") return businesses({ x, owner, stmt, one, all, find: findAny, transaction: env.TRANSACTION, email: email4, now });
   if (x.op === "notifications") {
@@ -30867,8 +30875,9 @@ async function handle(env, user, x) {
         ...data,
         id: id8.parse(r.id),
         kind,
-        created: old?.created || (kind === "lead" && r.created ? Math.min(now, time3.parse(r.created)) : now)
+        created: old?.created || (kind === "lead" && r.created ? Math.min(now, time3.parse(r.created)) : kind === "call" && data.at ? Math.max(now - 366 * 864e5, Math.min(now, data.at)) : now)
       };
+      delete row2.at;
       if (workspace !== MAIN_WORKSPACE) row2.workspace = workspace;
       if (module && !old) deny(gate.inScope({ ...row2, loggedBy: user.userId, author: user.userId }), "Assign new records to yourself or your team.");
       changes.push(old ? update(row2) : insert(row2));
@@ -31102,7 +31111,7 @@ function webServer({
           type.startsWith("application/json") ? JSON.stringify(data) : data
         );
       };
-      const fail2 = (code, error62) => send(code, { error: error62 });
+      const fail2 = (code, error62, reason) => send(code, { error: error62, ...reason ? { code: reason } : {} });
       try {
         if (req.headers.host !== new URL(origin).host)
           return fail2(403, "Use the configured CRM address.");
@@ -31247,7 +31256,7 @@ function webServer({
         if (result2.stream) return send(200, result2.stream, result2.type, result2.filename ? { "Content-Disposition": `attachment; filename="${result2.filename}"` } : {});
         send(200, result2);
       } catch (e) {
-        if (e.safe) return fail2(400, e.message);
+        if (e.safe) return fail2(400, e.message, e.code);
         if (e.name === "ZodError") {
           if (e.issues?.some((issue2) => issue2.path.includes("email")))
             return fail2(400, "Enter a valid email address.");

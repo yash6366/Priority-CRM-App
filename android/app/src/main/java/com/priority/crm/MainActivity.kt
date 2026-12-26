@@ -23,7 +23,10 @@ class MainActivity:ComponentActivity() {
     }
     override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);openFrom(intent)}
     /** Only chooses a screen; what it shows still depends on the signed-in employee. */
-    private fun openFrom(intent:android.content.Intent?){if(intent?.getBooleanExtra(AiVoice.EXTRA,false)==true)vm.openVoice.value=true}
+    private fun openFrom(intent:android.content.Intent?){
+        if(intent?.getBooleanExtra(AiVoice.EXTRA,false)==true)vm.openVoice.value=true
+        if(intent?.getBooleanExtra(Reminders.EXTRA_NOTICES,false)==true)vm.openNotices.value=true
+    }
     override fun onStart(){super.onStart();vm.onForeground()}
     override fun onStop(){Playback.stop();super.onStop()}
 }

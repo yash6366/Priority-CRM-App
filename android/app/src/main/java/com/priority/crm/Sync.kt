@@ -17,7 +17,8 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-data class SyncState(val running:Boolean=false,val lastSuccess:Long=0,val lastError:String="",val lockedReason:String="")
+/** [withdrawn] counts unsent changes that were removed because their customer is no longer visible to this employee. */
+data class SyncState(val running:Boolean=false,val lastSuccess:Long=0,val lastError:String="",val lockedReason:String="",val withdrawn:Int=0)
 
 object SyncCursorStore {
     private const val PREF="crm_sync_cursor"
@@ -47,6 +48,14 @@ object Profile {
         if(ch!=null){p.put("channels",ch.toString());channels.value=ch}
     }
     fun clear(ctx:Context){SecurePrefs(ctx,"crm_profile").clear();user.value=null;channels.value=JSONArray()}
+    /** For background work, which may run before anything was loaded into memory. */
+    fun cached(ctx:Context):JSONObject?=user.value?:SecurePrefs(ctx,"crm_profile").get("user")?.let{try{JSONObject(it)}catch(_:Exception){null}}
+    /** The businesses this account may open, as the server last said. */
+    data class Business(val id:String,val name:String,val role:String,val active:Boolean)
+    fun businesses(u:JSONObject?):List<Business>{
+        val a=u?.optJSONArray("businesses")?:return emptyList()
+        return (0 until a.length()).mapNotNull{a.optJSONObject(it)}.map{Business(it.optString("id"),it.optString("name"),it.optString("role"),it.optString("status","active")=="active")}.filter{it.id.isNotBlank()}
+    }
 }
 
 object Sync {
@@ -73,7 +82,7 @@ object Sync {
     }
     fun loadState(ctx:Context){
         val p=ctx.getSharedPreferences("sync_status",Context.MODE_PRIVATE)
-        state.value=state.value.copy(lastSuccess=p.getLong("last",0),lastError=p.getString("error","").orEmpty(),lockedReason=p.getString("locked","").orEmpty())
+        state.value=state.value.copy(lastSuccess=p.getLong("last",0),lastError=p.getString("error","").orEmpty(),lockedReason=p.getString("locked","").orEmpty(),withdrawn=p.getInt("withdrawn",0))
     }
     internal fun record(ctx:Context,success:Long?=null,error:String?=null,locked:String?=null){
         val p=ctx.getSharedPreferences("sync_status",Context.MODE_PRIVATE).edit()
@@ -82,6 +91,55 @@ object Sync {
         if(locked!=null)p.putString("locked",locked)
         p.apply()
         state.value=state.value.copy(lastSuccess=success?:state.value.lastSuccess,lastError=error?:state.value.lastError,lockedReason=locked?:state.value.lockedReason)
+    }
+    /** Tells the employee that unsent work was removed. It names no customer: that is exactly what they may no longer see. */
+    fun withdrawn(ctx:Context,more:Int){
+        if(more<=0)return
+        val n=state.value.withdrawn+more
+        ctx.getSharedPreferences("sync_status",Context.MODE_PRIVATE).edit().putInt("withdrawn",n).apply()
+        state.value=state.value.copy(withdrawn=n)
+    }
+    fun withdrawnSeen(ctx:Context){
+        ctx.getSharedPreferences("sync_status",Context.MODE_PRIVATE).edit().remove("withdrawn").apply()
+        state.value=state.value.copy(withdrawn=0)
+    }
+
+    /**
+     * Opens a business on this phone. The caller holds [lock]. The records, AI Voice copy and permissions of the one
+     * before are removed; its unsent changes stay encrypted under their own business and wait until it is opened again.
+     */
+    suspend fun open(ctx:Context,next:Session,user:JSONObject?=null){
+        val dao=CrmDatabase.get(ctx).dao()
+        store.withLock{
+            Vault(ctx).save(next)
+            SyncCursorStore.clear(ctx)
+            dao.clearRecords();dao.clearVoice()
+        }
+        Profile.clear(ctx);if(user!=null)Profile.save(ctx,user,JSONArray())
+        Reminders.forgetBusiness(ctx)
+        ctx.getSystemService(android.app.NotificationManager::class.java).cancel(1002)
+        state.value=state.value.copy(lastSuccess=0)
+        record(ctx,success=0,error="")
+    }
+    /**
+     * Learns which business this account works in, once. Older versions of the app did not know businesses, so what they
+     * queued for this employee now belongs to it. A CRM server that does not know businesses either changes nothing.
+     */
+    internal suspend fun settle(ctx:Context,session:Session,owner:Boolean):Session{
+        if(session.business.isNotEmpty())return session
+        val answer=try{Api(session.copy(business=if(owner)"main" else "")).crm(JSONObject().put("op","access"))}
+            catch(e:ApiError){if(e.status!=400||e.businessClosed)throw e;return session}
+        val business=if(answer.isNull("business"))"" else answer.optString("business")
+        if(business.isEmpty())return session
+        val next=session.copy(business=business)
+        store.withLock{
+            val dao=CrmDatabase.get(ctx).dao()
+            dao.moveScope(WorkspaceBinding.scope(session),WorkspaceBinding.scope(next))
+            // What is cached may come from all businesses together, so it is loaded again.
+            dao.clearVoice();SyncCursorStore.clear(ctx)
+            Vault(ctx).save(next)
+        }
+        return next
     }
     fun equivalent(a:Any?,b:Any?):Boolean = Conflicts.same(a,b)
     fun record(r:Record)=JSONObject(r.json)
@@ -110,7 +168,9 @@ object Sync {
                 require(existing.ownerScope==scope){"This queued change belongs to another CRM workspace or employee."}
                 val payload=JSONObject(existing.payload)
                 payload.put("data",Outbox.coalesce(payload.getJSONObject("data"),data))
-                dao.update(existing.copy(payload=payload.toString(),updated=System.currentTimeMillis()))
+                // Correcting what the server refused is a new attempt. A conflict still needs its decision first.
+                val again=existing.state=="rejected"
+                dao.update(existing.copy(payload=payload.toString(),state=if(again)"" else existing.state,error=if(again)"" else existing.error,updated=System.currentTimeMillis()))
             }else{
                 val base=existing?.base?:cached?.let{JSONObject(it.json)}?.takeUnless{it.optBoolean("pendingSync")}?.let(::clean).orEmpty()
                 dao.enqueue(Pending(UUID.randomUUID().toString(),op,payload(op,data).toString(),record=id,base=base,ownerScope=scope))
@@ -192,6 +252,8 @@ object Sync {
         val db=CrmDatabase.get(ctx);val dao=db.dao()
         val p=dao.pendingItem(pendingId)?:return@withLock
         require(p.ownerScope==scope){"This queued change belongs to another CRM workspace or employee."}
+        // A recording has no fields to combine. It can be tried again or discarded.
+        require(p.operation!="upload"){"A recording cannot be merged. Try it again or discard it."}
         val server=p.server.takeIf{it.isNotEmpty()}?.let{JSONObject(it)}
         db.withTransaction{
             val body=if(p.operation=="remove")data else payload(p.operation,data)
@@ -203,15 +265,16 @@ object Sync {
 
     /** Discards a queued item and restores the last known server copy in the cache. */
     suspend fun discard(ctx:Context,pendingId:String)=withContext(Dispatchers.IO){store.withLock{
-        val scope=Vault(ctx).scopeId()?:error("Sign in again")
+        val session=Vault(ctx).load()?:error("Sign in again");val scope=WorkspaceBinding.scope(session)
         val db=CrmDatabase.get(ctx);val dao=db.dao()
         val p=dao.pendingItem(pendingId)?:return@withLock
-        require(p.ownerScope==scope){"This queued change belongs to another CRM workspace or employee."}
+        require(WorkspaceBinding.sameEmployee(p.ownerScope,session)){"This queued change belongs to another CRM workspace or employee."}
         require(p.id!=sending){"This change is being sent right now. Try again in a moment."}
         db.withTransaction{
             dao.remove(p.id)
             val restore=p.server.ifEmpty{p.base}
-            if(p.record.isNotEmpty()){
+            // The copy of another business is never put next to the open one.
+            if(p.record.isNotEmpty()&&p.ownerScope==scope){
                 if(restore.isNotEmpty()){val j=JSONObject(restore);dao.upsert(listOf(Record(j.getString("id"),j.getString("kind"),restore)))}
                 else if(p.operation!="upload")dao.deleteRecord(p.record)
             }
@@ -267,21 +330,19 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
         Sync.lock.withLock {
             val ctx=applicationContext
             DataKey.clearUploadTemps(ctx)
-            val session=Vault(ctx).load() ?: return@withLock Result.failure()
+            var session=Vault(ctx).load() ?: return@withLock Result.failure()
             if(session.expiry<=System.currentTimeMillis()){
                 Sync.lockOut(ctx,"Your session expired. Sign in again to continue; unsynced changes are kept.")
                 return@withLock Result.failure()
             }
             Sync.state.value=Sync.state.value.copy(running=true)
-            val api=Api(session.origin,session.cookie)
-            val db=CrmDatabase.get(ctx);val dao=db.dao()
-            val activeScope=WorkspaceBinding.scope(session)
             try {
-                if(Vault(ctx).lastScope()!=null && Vault(ctx).lastScope()!=activeScope){
+                val db=CrmDatabase.get(ctx);val dao=db.dao()
+                if(Vault(ctx).lastScope()!=null && Vault(ctx).lastScope()!=WorkspaceBinding.scope(session)){
                     Sync.lockOut(ctx,"Local CRM workspace changed. Sign in again to verify this account.")
                     return@withLock Result.failure()
                 }
-                val who=api.auth("status").optJSONObject("user")
+                val who=Api(session).auth("status").optJSONObject("user")
                 if(who==null){
                     Sync.lockOut(ctx,"Your session ended or your access was changed. Sign in again; unsynced changes are kept on this phone.")
                     return@withLock Result.failure()
@@ -290,10 +351,12 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     Vault(ctx).forget();Sync.purge(ctx);return@withLock Result.failure()
                 }
                 ctx.getSharedPreferences(Reminders.PREF,Context.MODE_PRIVATE).edit().putString("owner_identity",if(who.optBoolean("owner"))session.identity else "").apply()
+                session=Sync.settle(ctx,session,who.optBoolean("owner"))
+                val api=Api(session);val activeScope=WorkspaceBinding.scope(session)
                 val pull=pull(api,dao,activeScope)
                 val remote=pull.records
                 Profile.save(ctx,pull.user,pull.channels)
-                val retentionDays=remote[CrmData.STUDIO_CONFIG_ID]
+                val retentionDays=CrmData.settings(remote.values.filter{it.kind=="studio_config"},CrmData.STUDIO_CONFIG_ID){it.id}
                     ?.let{runCatching{JSONObject(it.json).getJSONObject("config").getJSONObject("security").optInt("retentionDays",365)}.getOrDefault(365)}
                     ?.coerceIn(30,3650)?:365
                 RecordingRetention.persist(ctx,activeScope,retentionDays)
@@ -303,10 +366,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     dao.error(p.id,"Pending recording was removed by the workspace retention policy.","rejected")
                 }
                 for(id in pull.revoked){
-                    for(p in dao.pendingFor(id))if(p.ownerScope==activeScope){
-                        if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
-                        dao.remove(p.id)
-                    }
+                    for(p in dao.pendingFor(id))if(p.ownerScope==activeScope)withdraw(ctx,dao,p)
                     remote.remove(id)
                 }
                 purgeNoLongerVisiblePending(ctx,dao,activeScope,remote)
@@ -314,6 +374,8 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                 for(p in dao.pending()){
                     if(p.state.isNotEmpty())continue
                     if(p.ownerScope!=activeScope){
+                        // Work for another business of this employee waits until that one is opened.
+                        if(WorkspaceBinding.sameEmployee(p.ownerScope,session))continue
                         dao.error(p.id,"Queued change is not bound to this CRM workspace and employee. Clear local data or sign back into its original account.","rejected")
                         continue
                     }
@@ -328,10 +390,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     Profile.save(ctx,after.user,after.channels)
                     if(after.reset)purgeNoLongerVisiblePending(ctx,dao,activeScope,remote)
                     for(id in after.revoked){
-                        for(p in dao.pendingFor(id))if(p.ownerScope==activeScope){
-                            if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
-                            dao.remove(p.id)
-                        }
+                        for(p in dao.pendingFor(id))if(p.ownerScope==activeScope)withdraw(ctx,dao,p)
                         remote.remove(id)
                     }
                 }
@@ -343,7 +402,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                         when(p.operation){
                             "remove"->rows.remove(p.record)
                             "save","studio"->{
-                                val data=JSONObject(p.payload).getJSONObject("data")
+                                val data=runCatching{JSONObject(p.payload).getJSONObject("data")}.getOrNull()?:continue
                                 val server=rows[p.record]?.let{JSONObject(it.json)}
                                 rows[p.record]=Record(p.record,data.getString("kind"),Outbox.overlay(server,data).toString())
                             }
@@ -353,17 +412,23 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                 }}
                 SyncCursorStore.put(ctx,activeScope,cursor)
                 AiVoice.refresh(ctx,api,activeScope,Access.from(Profile.user.value,session.identity),
-                    remote[CrmData.STUDIO_CONFIG_ID]?.let{JSONObject(it.json).optJSONObject("config")},accessChanged=pull.reset||pull.revoked.isNotEmpty())
+                    CrmData.settings(remote.values.filter{it.kind=="studio_config"},CrmData.STUDIO_CONFIG_ID){it.id}?.let{JSONObject(it.json).optJSONObject("config")},accessChanged=pull.reset||pull.revoked.isNotEmpty())
                 Sync.record(ctx,success=System.currentTimeMillis(),error="",locked="")
                 Reminders.schedule(ctx)
-                Reminders.voiceNotices(ctx,AiVoice.notices(rows.values.filter{it.kind=="notification"}.map{JSONObject(it.json)}).map{it.optString("id")}.toSet())
+                Reminders.announce(ctx,rows.values.filter{it.kind=="notification"}.map{JSONObject(it.json)})
                 Result.success()
             }catch(e:ApiError){
-                if(e.status==401){
+                if(e.businessClosed){
+                    // Its data leaves the phone at once. What was not sent stays encrypted and is never shown elsewhere.
+                    if(session.business.isEmpty())Sync.lockOut(ctx,e.message.orEmpty())
+                    else{Sync.open(ctx,session.copy(business=""));Sync.record(ctx,error=e.message);Sync.schedule(ctx)}
+                    Result.success()
+                } else if(e.status==401){
                     Sync.lockOut(ctx,"Your session ended or your access was changed. Sign in again; unsynced changes are kept on this phone.")
                     Result.failure()
                 } else {Sync.record(ctx,error=e.message?:"Server error");Result.retry()}
             }catch(e:IOException){Sync.record(ctx,error="Offline or server unreachable. Will retry automatically.");Result.retry()}
+            catch(e:DataKeyUnavailable){Sync.record(ctx,error=e.message);Result.retry()}
             catch(e:Exception){Sync.record(ctx,error=e.message?:"Sync failed");Result.failure()}
             finally{Sync.state.value=Sync.state.value.copy(running=false)}
         }
@@ -392,10 +457,13 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
         return next
     }
     private suspend fun purgeNoLongerVisiblePending(ctx:Context,dao:CrmDao,scope:String,remote:Map<String,Record>){
-        for(p in dao.pending())if(p.ownerScope==scope&&p.record.isNotEmpty()&&p.record !in remote&&p.base.isNotBlank()){
-            if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
-            dao.remove(p.id)
-        }
+        for(p in dao.pending())if(p.ownerScope==scope&&p.record.isNotEmpty()&&p.record !in remote&&p.base.isNotBlank())withdraw(ctx,dao,p)
+    }
+    /** Removes an unsent change of a customer this employee may no longer see, and lets them know that it happened. */
+    private suspend fun withdraw(ctx:Context,dao:CrmDao,p:Pending){
+        if(p.file.isNotEmpty())File(ctx.filesDir,"recordings/"+p.file).delete()
+        dao.remove(p.id)
+        if(p.operation!="remove")Sync.withdrawn(ctx,1)
     }
     private suspend fun pull(api:Api,dao:CrmDao,scope:String):Pull{
         val saved=SyncCursorStore.get(applicationContext,scope)
@@ -507,7 +575,7 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
                     val id=data.getString("id")
                     val current=remote[id]?.let{Sync.record(it)}
                     // Creates have stable ids: after a lost response, the record already exists with our values.
-                    val already=current!=null && data.keys().asSequence().filter{it !in setOf("rev","created")}.all{Sync.equivalent(current.opt(it),data.opt(it))}
+                    val already=current!=null && data.keys().asSequence().filter{it !in setOf("rev","created","at")}.all{Sync.equivalent(current.opt(it),data.opt(it))}
                     var stored=current
                     if(!already){
                         if(current!=null && current.optInt("rev")!=data.optInt("rev")){
@@ -523,10 +591,14 @@ class SyncWorker(ctx:Context, params:WorkerParameters):CoroutineWorker(ctx,param
             }
         }catch(e:ApiError){
             if(e.status==401)throw e
+            if(e.businessClosed)throw e
             if(e.status in 400..499 && e.status!=429){
                 val changed=e.message.orEmpty().contains("changed",true)
                 dao.error(p.id,e.message?:"Rejected",if(changed)"conflict" else "rejected")
             } else throw e
+        }catch(e:org.json.JSONException){
+            // One damaged entry must not stop all the others.
+            dao.error(p.id,"This change could not be read. Discard it and enter it again.","rejected")
         }
     }
 }

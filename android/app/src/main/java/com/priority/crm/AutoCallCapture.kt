@@ -13,8 +13,9 @@ object AutoCallCapture {
     val lock=Mutex()
     private const val PREFS="crm_auto_call_capture_"
     private val prefsLock=Any()
-    // Consents and seen-recording markers belong to one employee at one CRM origin.
-    private fun prefs(ctx:Context):SecurePrefs = prefs(ctx,Vault(ctx).scopeId().orEmpty())
+    // The switches, consents and seen-recording markers belong to one employee at one CRM, in all of their businesses:
+    // it is the same phone and the same call list. How far the list was read is kept for each business.
+    private fun prefs(ctx:Context):SecurePrefs = prefs(ctx,Vault(ctx).load()?.let{WorkspaceBinding.account(it)}.orEmpty())
     private fun prefs(ctx:Context,scope:String):SecurePrefs {
         val suffix=if(scope.isBlank())"signed_out" else java.security.MessageDigest.getInstance("SHA-256")
             .digest(scope.toByteArray()).take(12).joinToString(""){"%02x".format(it)}
@@ -43,9 +44,10 @@ object AutoCallCapture {
         if(!BuildConfig.CALL_LOG_ENABLED||!canCreate||ctx.checkSelfPermission(android.Manifest.permission.READ_CALL_LOG)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return
         val session=Vault(ctx).load()?:return
         if(session.identity!=identity)return
-        val capturePrefs=prefs(ctx,WorkspaceBinding.scope(session))
+        val capturePrefs=prefs(ctx,WorkspaceBinding.account(session));val cursorKey="cursor:"+session.business
         val now=System.currentTimeMillis()
-        val since=(capturePrefs.get("cursor")?.toLongOrNull()?:now-120_000L)-120_000L
+        // Calls from before the switch was turned on are never read, whichever business is opened.
+        val since=(listOfNotNull(capturePrefs.get("cursor")?.toLongOrNull(),capturePrefs.get(cursorKey)?.toLongOrNull()).maxOrNull()?:now)-120_000L
         val calls=Phone.historySince(ctx,since)
         val leads=crm.leads.filter{!it.optBoolean("archived")&&it.optString("phone").isNotBlank()}
         val db=CrmDatabase.get(ctx);val dao=db.dao()
@@ -55,12 +57,12 @@ object AutoCallCapture {
             if(dao.get(id)==null){
                 Sync.enqueue(ctx,JSONObject().put("id",id).put("kind","call").put("lead",lead.optString("id"))
                     .put("direction",call.direction).put("outcome",call.outcome).put("minutes",call.duration/60.0)
-                    .put("note","Automatically added from device call history"))
+                    .put("note","Automatically added from device call history").put("at",call.date).put("created",call.date))
             }
         }
         // Keep the old cursor until an initial CRM snapshot exists, so a call made during first sign-in
         // is retried after the matching lead records finish loading.
-        if(Sync.state.value.lastSuccess>0L)capturePrefs.put("cursor",now.toString())
+        if(Sync.state.value.lastSuccess>0L)capturePrefs.put(cursorKey,now.toString())
         if(!logEnabled(ctx)||!online)return
         val candidates=if(audioEnabled(ctx)&&ctx.checkSelfPermission(audioPermission())==android.content.pm.PackageManager.PERMISSION_GRANTED)Phone.dialerRecordings(ctx,now-48L*60*60*1000) else emptyList()
         if(candidates.isEmpty())return
@@ -84,7 +86,7 @@ object AutoCallCapture {
             }
             val recording=RecordingMatch.pick(call,files.map{it.audio},recentCalls)?.let{files[it]}?:continue
             try{
-                val version=if(waitingForCallSync)0 else Api(session.origin,session.cookie).voice(Sync.review("read",callId)).getInt("version")
+                val version=if(waitingForCallSync)0 else Api(session).voice(Sync.review("read",callId)).getInt("version")
                 val pending=Phone.importRecording(ctx,recording.uri,callId,version)
                 Sync.store.withLock{
                     val active=Vault(ctx).load()

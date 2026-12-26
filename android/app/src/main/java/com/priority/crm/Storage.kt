@@ -60,6 +60,7 @@ data class Pending(
     @Query("UPDATE outbox SET error='',state='',updated=:now WHERE id=:id") suspend fun clearError(id:String,now:Long=System.currentTimeMillis())
     @Query("DELETE FROM outbox WHERE id=:id") suspend fun remove(id:String)
     @Query("UPDATE outbox SET ownerScope=:scope WHERE ownerScope=''") suspend fun bindUnscoped(scope:String):Int
+    @Query("UPDATE outbox SET ownerScope=:to WHERE ownerScope=:from") suspend fun moveScope(from:String,to:String):Int
     @Query("SELECT * FROM voice_cache") fun voiceFlow():Flow<List<VoiceCache>>
     @Query("SELECT * FROM voice_cache") suspend fun voice():List<VoiceCache>
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun putVoice(v:VoiceCache)
@@ -100,7 +101,9 @@ abstract class CrmDatabase:RoomDatabase() {
             System.loadLibrary("sqlcipher")
             var key=DataKey.passphrase(ctx)
             if(key==null){
-                // Keystore key lost (device restore/reset): the old encrypted file is unreadable; start clean.
+                // No key yet, or Android confirmed that it is gone for good (phone restored or reset). Then the old
+                // encrypted file can never be read again. A key that only does not answer now throws instead.
+                if(ctx.getDatabasePath(NAME).exists())DataKey.markLost(ctx)
                 ctx.deleteDatabase(NAME)
                 key=DataKey.create(ctx)
             }
@@ -146,6 +149,9 @@ object LegacyImport {
     }
 }
 
+/** Android's key store did not answer. The encrypted data is intact and must not be deleted. */
+class DataKeyUnavailable(cause:Throwable):IllegalStateException("Secure storage is not answering. Restart the phone if this stays.",cause)
+
 /**
  * 256-bit data key for the encrypted database, recordings and private preferences.
  * Stored only wrapped by a non-exportable Android Keystore AES-GCM key.
@@ -164,12 +170,27 @@ object DataKey {
     private fun raw(ctx:Context):ByteArray? {
         cached?.let{return it}
         val stored=ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString("wrapped",null)?:return null
-        return try {
-            val b=Base64.decode(stored,Base64.NO_WRAP)
-            val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.DECRYPT_MODE,keystore(),GCMParameterSpec(128,b.copyOfRange(0,12)))}
-            c.doFinal(b.copyOfRange(12,b.size)).also{cached=it}
-        } catch(_:Exception){null}
+        var last:Exception?=null
+        repeat(3){attempt->
+            try {
+                val b=Base64.decode(stored,Base64.NO_WRAP)
+                // Asking for the key must not create a new one here: that would turn a passing fault into a lost key.
+                val key=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}.getKey(ALIAS,null) as? SecretKey?:return null
+                val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.DECRYPT_MODE,key,GCMParameterSpec(128,b.copyOfRange(0,12)))}
+                return c.doFinal(b.copyOfRange(12,b.size)).also{cached=it}
+            } catch(e:Exception){if(permanent(e))return null;last=e}
+            if(attempt<2)Thread.sleep(150L*(attempt+1))
+        }
+        throw DataKeyUnavailable(last!!)
     }
+    /** Only these prove that the key can never open the data again. Everything else may work on the next try. */
+    internal fun permanent(e:Throwable):Boolean=generateSequence(e){it.cause}.take(5).any{
+        it is android.security.keystore.KeyPermanentlyInvalidatedException||it is javax.crypto.AEADBadTagException||it is java.security.UnrecoverableKeyException
+    }
+    /** Remembers that unsent work was lost with the key, so the employee is told instead of finding out later. */
+    fun markLost(ctx:Context){ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean("lost",true).commit()}
+    fun lost(ctx:Context)=ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean("lost",false)
+    fun lostSeen(ctx:Context){ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().remove("lost").apply()}
     fun create(ctx:Context):ByteArray {
         val key=ByteArray(32).also{SecureRandom().nextBytes(it)}
         val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.ENCRYPT_MODE,keystore())}
@@ -224,7 +245,8 @@ class SecurePrefs(private val ctx:Context,name:String) {
     fun clear(){prefs.edit().clear().commit()}
 }
 
-data class Session(val origin:String,val cookie:String,val email:String,val identity:String,val expiry:Long)
+/** [business] is the business that is open on this phone. Empty until the server has said which one it is. */
+data class Session(val origin:String,val cookie:String,val email:String,val identity:String,val expiry:Long,val business:String="")
 class Vault(private val ctx:Context) {
     private val prefs=ctx.getSharedPreferences("private_session",Context.MODE_PRIVATE)
     private val alias="priority.crm.session"
@@ -236,9 +258,9 @@ class Vault(private val ctx:Context) {
     }
     fun save(s:Session) {
         val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.ENCRYPT_MODE,key())}
-        val json=JSONObject().put("origin",s.origin).put("cookie",s.cookie).put("email",s.email).put("identity",s.identity).put("expiry",s.expiry)
+        val json=JSONObject().put("origin",s.origin).put("cookie",s.cookie).put("email",s.email).put("identity",s.identity).put("expiry",s.expiry).put("business",s.business)
         val data=c.iv+c.doFinal(json.toString().toByteArray())
-        check(prefs.edit().putString("session",Base64.encodeToString(data,Base64.NO_WRAP)).putString("last_identity",s.identity).putString("last_email",s.email).putString("last_origin",s.origin).putString("last_scope",WorkspaceBinding.scope(s)).commit())
+        check(prefs.edit().putString("session",Base64.encodeToString(data,Base64.NO_WRAP)).putString("last_identity",s.identity).putString("last_email",s.email).putString("last_origin",s.origin).putString("last_scope",WorkspaceBinding.scope(s)).putString("last_business",s.business).commit())
         SessionStore.set(s)
     }
     fun load():Session? = try {
@@ -247,7 +269,7 @@ class Vault(private val ctx:Context) {
             val b=Base64.decode(raw,Base64.NO_WRAP)
             val c=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,b.copyOfRange(0,12)))}
             val j=JSONObject(String(c.doFinal(b.copyOfRange(12,b.size))))
-            Session(j.getString("origin"),j.getString("cookie"),j.getString("email"),j.getString("identity"),j.getLong("expiry"))
+            Session(j.getString("origin"),j.getString("cookie"),j.getString("email"),j.getString("identity"),j.getLong("expiry"),j.optString("business"))
         }
     } catch (_:Exception){null}
     /** Identity of the last signed-in employee; kept after sign-out so queued work is only replayed for them. */
@@ -255,6 +277,7 @@ class Vault(private val ctx:Context) {
     fun lastEmail():String?=prefs.getString("last_email",null)
     fun lastOrigin():String?=prefs.getString("last_origin",null)
     fun lastScope():String?=prefs.getString("last_scope",null)
+    fun lastBusiness():String=prefs.getString("last_business","").orEmpty()
     fun scopeId():String?=load()?.let{WorkspaceBinding.scope(it)}
     /** Ends the session but keeps the identity marker (session expiry / revocation). */
     fun clear(){prefs.edit().remove("session").commit();SessionStore.set(null)}
@@ -264,7 +287,16 @@ class Vault(private val ctx:Context) {
 
 /** Pure workspace ownership rules shared by login and regression tests. */
 object WorkspaceBinding {
-    fun scope(session:Session):String=java.security.MessageDigest.getInstance("SHA-256")
+    /**
+     * Whose data something is: one employee at one CRM, in one business. Everything stored on the phone carries it, so
+     * what was typed in one business is never shown in or sent to another. Before the business is known it is the
+     * account alone, which is also what older versions of the app wrote.
+     */
+    fun scope(session:Session):String=account(session)+(if(session.business.isEmpty())"" else "."+session.business)
+    /** Queued work of the same employee, in whichever business. */
+    fun sameEmployee(scope:String,session:Session)=scope==account(session)||scope.startsWith(account(session)+".")
+    fun businessOf(scope:String)=scope.substringAfter('.',"")
+    fun account(session:Session):String=java.security.MessageDigest.getInstance("SHA-256")
         .digest((session.origin.trimEnd('/')+"\n"+session.identity).toByteArray())
         .joinToString(""){"%02x".format(it.toInt() and 255)}
     fun sameAccount(lastIdentity:String?,lastOrigin:String?,next:Session)=
@@ -274,7 +306,7 @@ object WorkspaceBinding {
             (lastOrigin!=null&&lastOrigin!=next.origin) ||
             ((lastOrigin==null||lastIdentity==null)&&hasLocalData)
     fun canAdoptUnscoped(lastIdentity:String?,lastOrigin:String?,lastScope:String?,next:Session)=
-        sameAccount(lastIdentity,lastOrigin,next) && lastScope==scope(next)
+        sameAccount(lastIdentity,lastOrigin,next) && lastScope!=null && sameEmployee(lastScope,next)
 }
 
 /** Process-wide session state shared by the UI and background workers. */

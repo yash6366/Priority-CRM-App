@@ -30,8 +30,10 @@ class CrmData(val all:List<JSONObject>) {
     val workflows=kind("workflow")
     val workitems=kind("workitem")
     val members=kind("member").sortedBy{it.optString("name")}
-    val profile=byId[BUSINESS_ID]?.optJSONObject("config")
-    val studioConfig=byId[STUDIO_CONFIG_ID]?.optJSONObject("config")
+    val profile=settings(kind("profile"),BUSINESS_ID){it.optString("id")}?.optJSONObject("config")
+    /** The settings record of the open business. Each business has its own, with its own id. */
+    val studioRecord=settings(kind("studio_config"),STUDIO_CONFIG_ID){it.optString("id")}
+    val studioConfig=studioRecord?.optJSONObject("config")
     val notifications=kind("notification").sortedByDescending{it.optLong("created")}
     val pipeline=Pipeline.from(studioConfig)
     val leadCustomFields:List<JSONObject> = run{
@@ -49,7 +51,10 @@ class CrmData(val all:List<JSONObject>) {
     fun leadName(id:String)=byId[id]?.optString("name")?.takeIf{it.isNotBlank()}
     data class Thread(val lead:JSONObject,val last:JSONObject,val unread:Boolean)
     val threads=leads.mapNotNull{l->messages[l.optString("id")]?.firstOrNull()?.let{m->Thread(l,m,m.optString("dir")=="in"&&m.optLong("created")>l.optLong("readAt"))}}.sortedByDescending{it.last.optLong("created")}
-    companion object { const val BUSINESS_ID="priority_business_profile"; const val STUDIO_CONFIG_ID="priority_studio_config"; val EMPTY=CrmData(emptyList()) }
+    companion object { const val BUSINESS_ID="priority_business_profile"; const val STUDIO_CONFIG_ID="priority_studio_config"; val EMPTY=CrmData(emptyList())
+        /** A business has one of each. Several arrive only before a business is known; then the first business counts. */
+        fun <T> settings(rows:Collection<T>,main:String,id:(T)->String):T?=rows.singleOrNull()?:rows.firstOrNull{id(it)==main}?:rows.firstOrNull()
+    }
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -65,7 +70,16 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     val profile=Profile.user
     val channels=Profile.channels
     val sync=Sync.state
-    private val db=flow{emit(withContext(Dispatchers.IO){CrmDatabase.get(ctx)})}.shareIn(viewModelScope,SharingStarted.Eagerly,1)
+    /** Set while Android's key store does not answer. Nothing is deleted; the app keeps trying. */
+    val storageError=MutableStateFlow("")
+    /** True once after the key was lost for good and unsent work with it. */
+    val workLost=MutableStateFlow(false)
+    private suspend fun database():CrmDatabase{
+        while(true)try{return withContext(Dispatchers.IO){CrmDatabase.get(ctx)}.also{storageError.value="";workLost.value=DataKey.lost(ctx)}}
+            catch(e:DataKeyUnavailable){storageError.value=e.message.orEmpty();kotlinx.coroutines.delay(3000)}
+    }
+    fun lostSeen(){DataKey.lostSeen(ctx);workLost.value=false}
+    private val db=flow{emit(database())}.shareIn(viewModelScope,SharingStarted.Eagerly,1)
     val data:StateFlow<CrmData> = db.flatMapLatest{it.dao().observe()}
         .map{rows->CrmData(rows.mapNotNull{try{JSONObject(it.json)}catch(_:Exception){null}})}
         .flowOn(Dispatchers.Default).stateIn(viewModelScope,SharingStarted.Eagerly,CrmData.EMPTY)
@@ -74,6 +88,13 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
         val scope=s?.let{WorkspaceBinding.scope(it)}
         if(scope==null)items else items.filter{it.ownerScope==scope}
     }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    val businesses:StateFlow<List<Profile.Business>> = profile.map{Profile.businesses(it)}.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    /** Unsent work of the same employee in businesses that are not open, by business id. */
+    val elsewhere:StateFlow<List<Pending>> = combine(db.flatMapLatest{it.dao().pendingFlow()},session){items,s->
+        if(s==null)emptyList() else items.filter{it.ownerScope!=WorkspaceBinding.scope(s)&&WorkspaceBinding.sameEmployee(it.ownerScope,s)}
+    }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    /** Counts how often a business was opened here. The screens start again from Home each time. */
+    val opened=MutableStateFlow(0)
     val access:StateFlow<Access> = combine(profile,session){u,s->Access.from(u,s?.identity.orEmpty())}.stateIn(viewModelScope,SharingStarted.Eagerly,Access.from(null,""))
 
     val voiceAllowed:StateFlow<Boolean> = combine(access,data){a,d->AiVoice.allowed(a,d.studioConfig)}.stateIn(viewModelScope,SharingStarted.Eagerly,false)
@@ -83,6 +104,7 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope,SharingStarted.Eagerly,null)
     /** Set by a tapped AI Voice notification; the shell opens the screen once access is known. */
     val openVoice=MutableStateFlow(false)
+    val openNotices=MutableStateFlow(false)
 
     private val callback=object:ConnectivityManager.NetworkCallback(){
         override fun onAvailable(network:Network){online.value=true;if(session.value!=null){Sync.schedule(ctx);processCallCapture()}}
@@ -96,7 +118,7 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     }
     init {
         viewModelScope.launch(Dispatchers.IO){
-            CrmDatabase.get(ctx)
+            database()
             Sync.loadState(ctx)
             val vault=Vault(ctx)
             val saved=vault.load()
@@ -131,7 +153,7 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     }
     override fun onCleared(){ctx.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(callback)}
 
-    fun api():Api{val s=session.value?:error("Sign in first");require(s.expiry>System.currentTimeMillis()){"Session expired. Sign in again."};return Api(s.origin,s.cookie)}
+    fun api():Api{val s=session.value?:error("Sign in first");require(s.expiry>System.currentTimeMillis()){"Session expired. Sign in again."};return Api(s)}
     fun say(text:String){message.tryEmit(text)}
     /** Runs a user action with a busy indicator and a readable error. */
     fun run(block:suspend ()->Unit){
@@ -159,12 +181,14 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
         run{
             try{
                 val address=Rules.origin(BuildConfig.CRM_BACKEND_URL)
-                val next=withContext(Dispatchers.IO){Api(address).login(email.trim(),password)}
+                val signed=withContext(Dispatchers.IO){Api(address).login(email.trim(),password)}
                 withContext(Dispatchers.IO){Sync.lock.withLock{
                     val vault=Vault(ctx)
                     val previous=vault.lastIdentity()
                     val previousOrigin=vault.lastOrigin()
                     val previousScope=vault.lastScope()
+                    // The same employee continues in the business that was open. The server checks it again.
+                    val next=if(WorkspaceBinding.sameAccount(previous,previousOrigin,signed))signed.copy(business=vault.lastBusiness()) else signed
                     val nextScope=WorkspaceBinding.scope(next)
                     val dao=CrmDatabase.get(ctx).dao()
                     val queued=dao.pending()
@@ -182,7 +206,7 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
                         Sync.cancel(ctx)
                         Sync.purge(ctx)
                     }
-                    require(dao.pending().all{it.ownerScope==nextScope}){"Queued work belongs to another CRM workspace or employee. Clear local data before continuing."}
+                    require(dao.pending().all{WorkspaceBinding.sameEmployee(it.ownerScope,next)}){"Queued work belongs to another CRM workspace or employee. Clear local data before continuing."}
                     vault.save(next)
                     Sync.record(ctx,locked="")
                 }}
@@ -193,9 +217,43 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
             }
         }
     }
+    /** Opens another business of this account. The server confirms it first; only then does the phone let go of this one. */
+    fun switchBusiness(b:Profile.Business)=run{
+        require(online.value){"Connect to the internet to open another business."}
+        val s=session.value?:error("Sign in first")
+        if(b.id==s.business)return@run
+        val waiting=pending.value.size
+        withContext(Dispatchers.IO){
+            val next=s.copy(business=b.id)
+            val a=Api(next).crm(JSONObject().put("op","access"))
+            require(a.optString("business")==b.id){"This CRM server cannot switch businesses yet."}
+            val user=JSONObject(profile.value?.toString()?:"{}").put("business",b.id).put("role",b.role).put("memberId",a.opt("memberId")).put("access",a.opt("access")).put("admin",a.optBoolean("admin"))
+            Sync.lock.withLock{
+                require(Vault(ctx).load()?.identity==s.identity){"Sign in again"}
+                Sync.open(ctx,next,user)
+            }
+        }
+        Playback.stop();opened.value++
+        Sync.schedule(ctx);say("${b.name} is open."+if(waiting>0)" $waiting unsent change(s) wait until you open the other business again." else "")
+    }
+    fun withdrawnSeen()=Sync.withdrawnSeen(ctx)
+    /** Notices are read on the server, so that they are read on the web as well. */
+    fun noticeRead(id:String?=null){
+        if(!online.value)return
+        viewModelScope.launch{
+            try{
+                withContext(Dispatchers.IO){
+                    val s=session.value?:return@withContext
+                    val answer=Api(s).crm(JSONObject().put("op","notifications").put("action",if(id==null)"markAllRead" else "markRead").put("id",id?:JSONObject.NULL))
+                    answer.optJSONArray("saved")?.optJSONObject(0)?.let{row->Sync.store.withLock{if(Vault(ctx).scopeId()==WorkspaceBinding.scope(s))CrmDatabase.get(ctx).dao().upsert(listOf(Record(row.getString("id"),row.getString("kind"),row.toString())))}}
+                }
+                if(id==null)Sync.schedule(ctx)
+            }catch(_:Exception){/* Stays unread; nothing is lost. */}
+        }
+    }
     fun signOut(clearAll:Boolean=true)=run{
         withContext(Dispatchers.IO){Sync.lock.withLock{
-            try{Vault(ctx).load()?.let{Api(it.origin,it.cookie).auth("logout")}}catch(_:Exception){}
+            try{Vault(ctx).load()?.let{Api(it).auth("logout")}}catch(_:Exception){}
             if(clearAll){Vault(ctx).forget();Sync.purge(ctx)} else Sync.lockOut(ctx,"")
         }}
         Playback.stop()
@@ -238,7 +296,7 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
         Sync.enqueue(ctx,row,op);say(if(online.value)done else "Saved offline. Will sync when connected.");after()
     }
     fun remove(row:JSONObject,after:()->Unit={})=store("remove",row){Sync.enqueueRemove(ctx,row);say("Deleted. Syncing in the background.");after()}
-    fun discard(p:Pending)=run{Sync.discard(ctx,p.id);say("Queued change discarded")}
+    fun discard(p:Pending)=store("discard",JSONObject().put("id",p.id).put("rev",1)){Sync.discard(ctx,p.id);say("Queued change discarded")}
     fun retry(p:Pending)=run{Sync.retry(ctx,p.id);say("Retrying")}
     fun resolve(p:Pending,data:JSONObject,after:()->Unit)=run{Sync.resolve(ctx,p.id,data);say("Your changes will be reapplied to the latest version");after()}
     /** AI Voice decisions need the server's current state, so they are never queued offline. */
@@ -250,7 +308,7 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
     fun refreshVoice()=run{require(online.value){"Offline. Showing the last saved copy."};refreshVoiceNow()}
     private suspend fun refreshVoiceNow()=withContext(Dispatchers.IO){Sync.lock.withLock{
         val s=session.value?:return@withLock
-        AiVoice.refresh(ctx,Api(s.origin,s.cookie),WorkspaceBinding.scope(s),access.value,data.value.studioConfig)
+        AiVoice.refresh(ctx,Api(s),WorkspaceBinding.scope(s),access.value,data.value.studioConfig)
     }}
     /** One online AI Voice request; an ended session locks the app as it does during sync. */
     suspend fun <T> voiceCall(block:(Api)->T):T=try{withContext(Dispatchers.IO){block(api())}}catch(e:ApiError){if(e.status==401)refreshStatus();throw e}

@@ -42,7 +42,7 @@ object MemberRights {
     private fun builtIn(role:String,module:String):Set<String>{
         val all=(Access.ACTIONS+REVIEW).toSet();val work=setOf("create","read","edit");val read=setOf("read")
         return when(role){
-            "Manager","Business Owner"->all
+            "Manager","Business Owner","Business Admin"->all
             "Social media"->if(module in setOf("tasks","inbox","social"))work else read
             "Accounts","Client"->if(module in setOf("leads","tasks"))read else emptySet()
             else->if(module=="social")read else work
@@ -60,8 +60,30 @@ object MemberRights {
             if(m=="calls"&&own!=null&&given==null)REVIEW.forEach{base.put(it,false)}
             modules.put(m,if(given!=null)complete(m,given) else base)
         }
-        val scope=own?.optString("scope")?.takeIf{it.isNotBlank()}?:set?.optString("scope")?.takeIf{it.isNotBlank()}?:if(role in setOf("Manager","Business Owner"))"all" else "own"
+        val scope=own?.optString("scope")?.takeIf{it.isNotBlank()}?:set?.optString("scope")?.takeIf{it.isNotBlank()}?:if(role in setOf("Manager","Business Owner","Business Admin"))"all" else "own"
         return JSONObject().put("scope",scope).put("team",own?.optString("team").orEmpty()).put("modules",modules)
+    }
+}
+
+/** Fields a stage asks for before a lead may enter it. The server has the same rule and decides. */
+object StageRules {
+    fun required(config:JSONObject?,stage:String):List<String>{
+        val pipelines=config?.optJSONArray("pipelines")?:return emptyList()
+        return (0 until pipelines.length()).asSequence().mapNotNull{pipelines.optJSONObject(it)?.optJSONArray("stages")}
+            .flatMap{a->(0 until a.length()).asSequence().mapNotNull{a.optJSONObject(it)}}.firstOrNull{it.optString("name")==stage}
+            ?.optJSONArray("requiredFields")?.let{a->(0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()}}.orEmpty()
+    }
+    /** A field may be one of the lead's own or a configured extra one; the extra one comes first, as on the server. */
+    fun missing(config:JSONObject?,lead:JSONObject,stage:String):List<String> = required(config,stage).filter{k->
+        val v=lead.optJSONObject("custom")?.opt(k)?.takeIf{it!=JSONObject.NULL}?:lead.opt(k)
+        v==null||v==JSONObject.NULL||(v is org.json.JSONArray&&v.length()==0)||v.toString().isBlank()
+    }
+    /** The message for the employee, or null when the lead may move. */
+    fun problem(config:JSONObject?,lead:JSONObject,stage:String):String?{
+        val names=missing(config,lead,stage).ifEmpty{return null}
+        val fields=config?.optJSONArray("leadFields")
+        val labels=names.map{k->(0 until (fields?.length()?:0)).mapNotNull{fields?.optJSONObject(it)}.firstOrNull{it.optString("key")==k}?.optString("label")?.ifBlank{null}?:k}
+        return "Fill in ${labels.joinToString(", ")} before moving this lead to $stage."
     }
 }
 

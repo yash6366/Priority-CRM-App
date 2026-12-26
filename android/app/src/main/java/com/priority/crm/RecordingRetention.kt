@@ -17,11 +17,12 @@ object RecordingRetention {
     data class Policy(val scope:String,val days:Int)
 
     fun persist(ctx:Context,scope:String,days:Int){
-        SecurePrefs(ctx,PREF).put("policy",JSONObject().put("scope",scope).put("days",days.coerceIn(30,3650)).toString())
+        // One rule per business, so that opening another business does not change how long this one keeps recordings.
+        SecurePrefs(ctx,PREF).put("policy:$scope",JSONObject().put("scope",scope).put("days",days.coerceIn(30,3650)).toString())
     }
     fun policy(ctx:Context,scope:String):Policy? {
         return try{
-            val raw=SecurePrefs(ctx,PREF).get("policy")?:return null
+            val raw=SecurePrefs(ctx,PREF).get("policy:$scope")?:SecurePrefs(ctx,PREF).get("policy")?:return null
             val j=JSONObject(raw)
             if(j.optString("scope")!=scope)return null
             Policy(scope,j.optInt("days",365).coerceIn(30,3650))
@@ -35,15 +36,17 @@ object RecordingRetention {
     }
     suspend fun cleanup(ctx:Context,scope:String,now:Long=System.currentTimeMillis())=withContext(Dispatchers.IO){
         Sync.lock.withLock{
-            val days=policy(ctx,scope)?.days?:return@withLock
-            val db=CrmDatabase.get(ctx);val dao=db.dao();val rows=dao.pending()
+            val db=CrmDatabase.get(ctx);val dao=db.dao();val rows=dao.pending().filter{it.file.isNotEmpty()}
+            val limits=(rows.map{it.ownerScope}+scope).distinct().associateWith{policy(ctx,it)?.days}
             db.withTransaction{
-                rows.filter{it.ownerScope==scope&&it.file.isNotEmpty()&&expired(it.created,now,days)}.forEach{p->
+                rows.filter{p->limits[p.ownerScope]?.let{expired(p.created,now,it)}==true}.forEach{p->
                     File(ctx.filesDir,"recordings/"+p.file).delete()
                     dao.error(p.id,"Pending recording expired under the last authorized workspace retention policy; it was not uploaded.","rejected",now)
                 }
             }
-            val active=dao.pending().filter{it.ownerScope==scope&&it.file.isNotEmpty()}.map{it.file}.toSet()
+            // A recording that still waits in any business is not a leftover.
+            val days=limits[scope]?:return@withLock
+            val active=dao.pending().filter{it.file.isNotEmpty()&&limits[it.ownerScope]?.let{d->expired(it.created,now,d)}!=true}.map{it.file}.toSet()
             File(ctx.filesDir,"recordings").listFiles()?.filter{it.isFile&&it.name !in active&&expired(it.lastModified(),now,days)}?.forEach{it.delete()}
         }
     }

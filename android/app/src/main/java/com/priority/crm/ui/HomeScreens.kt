@@ -113,7 +113,8 @@ fun HomeScreen(vm:CrmViewModel,nav:NavHostController){
         return 99
     }
     val cols=if(isExpanded())4 else 2
-    ScreenFrame(vm,nav,brand,subtitle="Hello, $name"){
+    val unreadNotices=data.notifications.count{!it.optBoolean("read")}
+    ScreenFrame(vm,nav,brand,subtitle="Hello, $name",actions={IconButton(onClick={nav.navigate(Routes.NOTICES)},modifier=Modifier.testTag("home-notices")){BadgedBox(badge={if(unreadNotices>0)Badge{Text(unreadNotices.toString())}}){Icon(Icons.Filled.Notifications,"Notices, $unreadNotices unread")}}}){
         if(!loaded){LoadingState("Loading your CRM");return@ScreenFrame}
         if(data.all.isEmpty() && sync.lastSuccess==0L){
             if(sync.lastError.isNotBlank())ErrorState(sync.lastError){vm.syncNow()} else LoadingState("Downloading your records")

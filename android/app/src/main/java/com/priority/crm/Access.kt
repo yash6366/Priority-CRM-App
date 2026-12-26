@@ -24,6 +24,8 @@ data class Access(
     val modules:Map<String,ModuleAccess>,
     val callReview:CallReviewAccess=CallReviewAccess(),
     val voice:Set<String> = emptySet(),
+    /** May set up the open business: the Super Admin and its Business Admins. */
+    val admin:Boolean=owner,
 ) {
     /** AI Voice permission. Servers without the module send none, which means no access. */
     fun canVoice(action:String)=action in voice
@@ -46,6 +48,7 @@ data class Access(
                 team=access?.optString("team").orEmpty(),
                 modules=MODULES.associateWith{ModuleAccess.from(mods?.optJSONObject(it))},
                 callReview=CallReviewAccess.from(mods?.optJSONObject("calls")),
+                admin=owner||user?.optBoolean("admin")==true,
                 voice=access?.optJSONObject("voice")?.let{v->v.keys().asSequence().filter{v.optBoolean(it)}.toSet()}.orEmpty()
             )
         }

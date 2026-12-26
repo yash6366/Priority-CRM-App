@@ -46,6 +46,8 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
     val pending by vm.pending.collectAsStateWithLifecycle()
     val voiceAllowed by vm.voiceAllowed.collectAsStateWithLifecycle()
     val voice by vm.voice.collectAsStateWithLifecycle()
+    val businesses by vm.businesses.collectAsStateWithLifecycle()
+    val elsewhere by vm.elsewhere.collectAsStateWithLifecycle()
     val name=profile?.optString("name")?.takeIf{it.isNotBlank()}?:session?.email.orEmpty()
     @Composable fun item(icon:ImageVector,title:String,sub:String,tag:String,onClick:()->Unit)=ListRow(title,sub,modifier=Modifier.testTag(tag),leading={Icon(icon,null,tint=Brand.Green)},trailing={Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)},onClick=onClick)
     ScreenFrame(vm,nav,"More"){
@@ -57,18 +59,21 @@ fun MoreScreen(vm:CrmViewModel,nav:NavHostController){
                     Icon(Icons.Filled.ChevronRight,null,tint=Brand.Sub)
                 }
             }
+            if(businesses.size>1)item(Icons.Filled.Business,"Business",businesses.firstOrNull{it.id==session?.business}?.name.orEmpty()+" · ${businesses.size} available"+(if(elsewhere.isNotEmpty())" · ${elsewhere.size} unsent elsewhere" else ""),"more-businesses"){nav.navigate(Routes.BUSINESSES)}
             SectionTitle("Work")
+            if(data.isModuleEnabled("leads")&&access.can("leads","read")&&data.studioConfig?.optJSONObject("modules")?.optJSONObject("aivoice")?.optBoolean("enabled")==true)item(Icons.Filled.Handshake,"Customers from the AI","Interested customers with their conversation","more-handovers"){nav.navigate(Routes.HANDOVERS)}
             if(data.isModuleEnabled("tasks")&&access.can("tasks","read"))item(Icons.Filled.EventAvailable,"Follow-ups","${data.tasks.count{!it.optBoolean("done")}} open","more-tasks"){nav.navigate(Routes.TASKS)}
             if(data.isModuleEnabled("leads")&&access.can("leads","read"))item(Icons.Filled.ViewKanban,"Pipeline","Leads by stage","more-pipeline"){nav.navigate(Routes.PIPELINE)}
             if(data.isModuleEnabled("workflows")&&access.can("workflows","read"))item(Icons.Filled.AccountTree,"Workflows","${data.workflows.size} installed","more-workflows"){nav.navigate(Routes.WORKFLOWS)}
             if(voiceAllowed)item(Icons.Filled.SupportAgent,"AI Voice",(voice?.let{it.requests.size+it.undecided.size}?:0).let{if(it>0)"$it waiting for a person" else "Calls, campaigns and appointments"},"more-ai-voice"){nav.navigate(Routes.AI_VOICE)}
             if(data.isModuleEnabled("social")&&access.can("social","read"))item(Icons.Filled.CalendarMonth,"Social planner","${data.posts.count{it.optLong("published")==0L}} unpublished","more-social"){nav.navigate(Routes.SOCIAL)}
             if(data.isModuleEnabled("reports")&&access.can("leads","read"))item(Icons.Filled.Assessment,"Sales reports","Pipeline, conversion and team performance","more-reports"){nav.navigate(Routes.REPORTS)}
-            if(access.owner)item(Icons.Filled.Tune,"CRM Studio","Branding, modules, workflows and dashboard","more-studio"){nav.navigate(Routes.STUDIO)}
+            if(access.admin)item(Icons.Filled.Tune,"CRM Studio","Branding, modules, workflows and dashboard","more-studio"){nav.navigate(Routes.STUDIO)}
             if(data.isModuleEnabled("inbox")&&access.can("inbox","read"))item(Icons.Filled.Forum,"Quick replies","Reusable, personalized message templates","more-quick-replies"){nav.navigate(Routes.QUICK_REPLIES)}
-            if(access.owner)item(Icons.Filled.Groups,"Team","Members, sign-in codes and workspace access","more-team"){nav.navigate(Routes.TEAM)}
-            if(access.owner)item(Icons.Filled.Link,"Channels","Connect and sync business messaging accounts","more-channels"){nav.navigate(Routes.CHANNELS)}
+            if(access.admin)item(Icons.Filled.Groups,"Team","Members, sign-in codes and workspace access","more-team"){nav.navigate(Routes.TEAM)}
+            if(access.admin)item(Icons.Filled.Link,"Channels","Connect and sync business messaging accounts","more-channels"){nav.navigate(Routes.CHANNELS)}
             SectionTitle("App")
+            item(Icons.Filled.Notifications,"Notices","${data.notifications.count{!it.optBoolean("read")}} unread","more-notices"){nav.navigate(Routes.NOTICES)}
             item(Icons.Filled.Sync,"Sync & offline queue",if(pending.isEmpty())"Everything synced" else "${pending.size} queued","more-sync"){nav.navigate(Routes.SYNC)}
             item(Icons.Filled.Settings,"Profile & settings","Notifications, permissions, account","more-profile"){nav.navigate(Routes.PROFILE)}
             item(Icons.AutoMirrored.Filled.OpenInNew,"Open web CRM","Admin, team and channel setup","more-web"){session?.let{ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(it.origin)))}}
@@ -84,6 +89,7 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
     val access by vm.access.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val elsewhere by vm.elsewhere.collectAsStateWithLifecycle()
     var language by remember{mutableStateOf(AppLanguage.current(ctx))}
     var languageMenu by remember{mutableStateOf(false)}
     var reminders by remember{mutableStateOf(vm.remindersEnabled())}
@@ -133,7 +139,7 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
                 Text("Employee",style=MaterialTheme.typography.titleMedium)
                 KeyValue("Name",profile?.optString("name").orEmpty());KeyValue("Email",session?.email.orEmpty());KeyValue("Role",profile?.optString("role").orEmpty())
                 KeyValue("Record access",access.scopeLabel);KeyValue("Session ends",session?.expiry?.let{stamp(it)}.orEmpty())
-                Text("Name, role and access are managed by the owner on the web Team page.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                Text("Name, role and access are managed by the business admin on the Team page.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
             }
             CrmCard{
                 Text("Permissions",style=MaterialTheme.typography.titleMedium)
@@ -149,7 +155,7 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
             CrmCard{
                 Text("Notifications",style=MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Column(Modifier.weight(1f)){Text("Follow-up reminders");Text("Best-effort background check every 15 minutes.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}
+                    Column(Modifier.weight(1f)){Text("Follow-ups and notices");Text("Due follow-ups, newly assigned leads and AI results. Checked about every 15 minutes.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)}
                     Switch(reminders,{on->
                         if(!on){Reminders.optIn(ctx,false);reminders=false}
                         else if(Reminders.permitted(ctx)){Reminders.optIn(ctx,true);reminders=true}
@@ -212,7 +218,7 @@ fun ProfileScreen(vm:CrmViewModel,nav:NavHostController){
         }
     }
     if(confirmOut)ConfirmDialog("Sign out & clear local data?",
-        if(pending.isEmpty())"Cached CRM data is removed from this phone. Server records are not affected." else "${pending.size} change(s) have not synced yet and will be lost. Sync first if possible.",
+        if(pending.isEmpty()&&elsewhere.isEmpty())"Cached CRM data is removed from this phone. Server records are not affected." else "${pending.size+elsewhere.size} change(s) have not synced yet and will be lost. Sync first if possible.",
         "Sign out",true,{vm.signOut()},{confirmOut=false})
 }
 
@@ -222,7 +228,10 @@ fun SyncScreen(vm:CrmViewModel,nav:NavHostController){
     val sync by vm.sync.collectAsStateWithLifecycle()
     val online by vm.online.collectAsStateWithLifecycle()
     val data by vm.data.collectAsStateWithLifecycle()
+    val elsewhere by vm.elsewhere.collectAsStateWithLifecycle()
+    val businesses by vm.businesses.collectAsStateWithLifecycle()
     var discard by remember{mutableStateOf<Pending?>(null)}
+    var drop by remember{mutableStateOf<List<Pending>?>(null)}
     ScreenFrame(vm,nav,"Sync & offline queue",back=true,actions={IconButton(onClick={vm.syncNow()},modifier=Modifier.testTag("sync-now")){Icon(Icons.Filled.Sync,"Sync now")}}){
         LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.testTag("sync-list")){
             item{
@@ -232,6 +241,21 @@ fun SyncScreen(vm:CrmViewModel,nav:NavHostController){
                     KeyValue("Last sync",if(sync.lastSuccess>0)stamp(sync.lastSuccess) else "Not yet")
                     if(sync.lastError.isNotBlank())KeyValue("Last problem",sync.lastError)
                     Text("Edits are saved on this phone first and sent in order. Several edits to one record are combined. Nothing is sent twice.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                }
+            }
+            if(sync.withdrawn>0)item{CrmCard(Modifier.testTag("sync-withdrawn")){
+                Text("${sync.withdrawn} unsent change(s) were removed",style=MaterialTheme.typography.titleSmall)
+                Text("The customer was given to somebody else or your access changed before they could be sent. Tell your manager if something important is missing.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                TextButton(onClick={vm.withdrawnSeen()}){Text("OK")}
+            }}
+            // Only how much is waiting: what it says belongs to the other business.
+            items(elsewhere.groupBy{WorkspaceBinding.businessOf(it.ownerScope)}.toList(),key={"b"+it.first}){(business,items)->
+                val known=businesses.firstOrNull{it.id==business}
+                CrmCard(Modifier.testTag("sync-elsewhere")){
+                    Text("${items.size} unsent change(s) for "+(known?.name?:"a business you no longer work in"),style=MaterialTheme.typography.titleSmall)
+                    Text(if(known!=null)"They are sent when you open that business." else "They stay encrypted on this phone. They are sent only if you get access again.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                    if(known!=null&&known.active)OutlinedButton(onClick={nav.navigate(Routes.BUSINESSES)}){Text("Businesses")}
+                    else TextButton(onClick={drop=items}){Text("Delete them")}
                 }
             }
             if(pending.isEmpty())item{EmptyState(Icons.Filled.CloudDone,"All changes synced","Offline edits will wait here until a connection is available.")}
@@ -250,20 +274,22 @@ fun SyncScreen(vm:CrmViewModel,nav:NavHostController){
                     }
                     if(p.error.isNotBlank())Text(p.error,style=MaterialTheme.typography.bodySmall,color=Brand.Danger,modifier=Modifier.padding(top=4.dp))
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        if(p.state=="conflict")Button(onClick={nav.navigate(Routes.conflict(p.id))},modifier=Modifier.testTag("compare")){Text("Compare")}
-                        if(p.state=="rejected")OutlinedButton(onClick={vm.retry(p)}){Text("Retry")}
+                        if(p.state=="conflict"&&p.operation!="upload")Button(onClick={nav.navigate(Routes.conflict(p.id))},modifier=Modifier.testTag("compare")){Text("Compare")}
+                        if(p.state=="rejected"||(p.state=="conflict"&&p.operation=="upload"))OutlinedButton(onClick={vm.retry(p)}){Text("Retry")}
                         TextButton(onClick={discard=p}){Text("Discard")}
                     }
                 }
             }
         }
     }
+    drop?.let{all->ConfirmDialog("Delete unsent work?","${all.size} change(s) are removed from this phone and never sent.","Delete",true,{all.forEach{vm.discard(it)}},{drop=null})}
     discard?.let{p->ConfirmDialog("Discard this change?","Your queued ${p.operation} is removed from this phone and the last server version is restored.","Discard",true,{vm.discard(p)},{discard=null})}
 }
 
 @Composable
 fun ConflictScreen(vm:CrmViewModel,nav:NavHostController,id:String){
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val data by vm.data.collectAsStateWithLifecycle()
     val p=pending.firstOrNull{it.id==id}
     val picks=remember(id){mutableStateMapOf<String,Conflicts.Pick>()}
     var confirmDiscard by remember{mutableStateOf(false)}
@@ -298,7 +324,7 @@ fun ConflictScreen(vm:CrmViewModel,nav:NavHostController,id:String){
                 fields.filter{it.change!=Conflicts.Change.UNCHANGED}.forEach{f->
                     CrmCard(Modifier.testTag("field-${f.key}")){
                         Row{
-                            Text(label(f.key),Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
+                            Text(Conflicts.customKey(f.key)?.let{k->data.leadCustomFields.firstOrNull{it.optString("key")==k}?.optString("label")?:k}?:label(f.key),Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
                             Text(show(f.base),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                             Text(show(f.local),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=if(f.change==Conflicts.Change.LOCAL||f.change==Conflicts.Change.CONFLICT)Brand.GreenDark else Brand.Ink)
                             Text(show(f.server),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=if(f.change==Conflicts.Change.SERVER||f.change==Conflicts.Change.CONFLICT)Brand.Blue else Brand.Ink)
@@ -329,4 +355,4 @@ fun ConflictScreen(vm:CrmViewModel,nav:NavHostController,id:String){
     if(confirmDiscard&&p!=null)ConfirmDialog("Keep the server version?","Your queued change is discarded.","Discard mine",true,{vm.discard(p);nav.popBackStack()},{confirmDiscard=false})
 }
 private fun label(k:String)=k.replaceFirstChar{it.uppercase()}
-private fun show(v:Any?):String=when{v==null||v==JSONObject.NULL->"—";v is Boolean->if(v)"Yes" else "No";v is Number&&v.toLong()>1_000_000_000_000L->stamp(v.toLong());else->v.toString().ifBlank{"—"}}
+private fun show(v:Any?):String=when{v==null||v==JSONObject.NULL->"—";v is Boolean->if(v)"Yes" else "No";v is JSONObject->"Own settings";v is org.json.JSONArray->(0 until v.length()).joinToString(", "){v.optString(it)}.ifBlank{"—"};v is Number&&v.toLong()>1_000_000_000_000L->stamp(v.toLong());else->v.toString().ifBlank{"—"}}

@@ -7,8 +7,14 @@ import java.io.File
 import java.io.ByteArrayOutputStream
 import android.content.Context
 
-class ApiError(val status:Int,message:String):IOException(message)
-class Api(private val origin:String,private val cookie:String="") {
+class ApiError(val status:Int,message:String,val code:String=""):IOException(message) {
+    /** The open business was deactivated, or this employee was taken out of it. */
+    val businessClosed get()=code=="business_unavailable"
+}
+/** [business] goes with every request. It is only a wish: the server checks it against this person's memberships. */
+class Api(private val origin:String,private val cookie:String="",private val business:String="") {
+    constructor(s:Session):this(s.origin,s.cookie,s.business)
+    private fun JSONObject.here()=if(business.isEmpty()||has("business"))this else put("business",business)
     data class Response(val json:JSONObject,val cookie:String?)
     private fun request(path:String, json:JSONObject?, file:File?=null):Response {
         val c=(URL(origin+path).openConnection() as HttpURLConnection).apply{
@@ -25,7 +31,7 @@ class Api(private val origin:String,private val cookie:String="") {
             val stream=if(status in 200..299)c.inputStream else c.errorStream
             val raw=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
             val data=try{JSONObject(raw)}catch(_:Exception){JSONObject()}
-            if(status !in 200..299)throw ApiError(status,data.optString("error","Request failed ($status)"))
+            if(status !in 200..299)throw ApiError(status,data.optString("error","Request failed ($status)"),data.optString("code"))
             return Response(data,c.getHeaderField("Set-Cookie")?.substringBefore(';'))
         } finally { c.disconnect() }
     }
@@ -35,14 +41,15 @@ class Api(private val origin:String,private val cookie:String="") {
         val who=Api(origin,token).auth("status").getJSONObject("user")
         return Session(origin,token,who.getString("email"),who.getString("userId"),System.currentTimeMillis()+12*3600000)
     }
+    fun leads(action:String,x:JSONObject=JSONObject())=crm(x.put("op","leads").put("action",action))
     fun auth(action:String)=request("/api/auth",JSONObject().put("action",action)).json
     fun auth(payload:JSONObject)=request("/api/auth",payload).json
-    fun crm(payload:JSONObject)=request("/api/crm",payload).json
+    fun crm(payload:JSONObject)=request("/api/crm",payload.here()).json
     fun aiVoice(action:String,x:JSONObject=JSONObject())=crm(x.put("op","aivoice").put("action",action))
     /** AI call audio, kept in memory only. */
     fun aiVoiceRecording(id:String):ByteArray=audio("/api/crm",JSONObject().put("op","aivoice").put("action","recording_audio").put("id",id))
-    fun voice(payload:JSONObject)=request("/api/voice",payload).json
-    fun upload(id:String,version:Int,ext:String,file:File)=request("/api/voice?call=$id&v=$version&ext=$ext",null,file).json
+    fun voice(payload:JSONObject)=request("/api/voice",payload.here()).json
+    fun upload(id:String,version:Int,ext:String,file:File)=request("/api/voice?call=$id&v=$version&ext=$ext"+(if(business.isEmpty())"" else "&business=$business"),null,file).json
     fun downloadAudio(ctx:Context,id:String,version:Int,destination:File,action:String="audio") {
         try{destination.writeBytes(DataKey.seal(ctx,audio("/api/voice",JSONObject().put("action",action).put("id",id).put("version",version))))}
         catch(e:Exception){destination.delete();throw e}
@@ -53,7 +60,7 @@ class Api(private val origin:String,private val cookie:String="") {
             setRequestProperty("Origin",origin);setRequestProperty("X-Priority","1");setRequestProperty("Cookie",cookie);setRequestProperty("Content-Type","application/json")
         }
         try {
-            c.outputStream.use{it.write(payload.toString().toByteArray())}
+            c.outputStream.use{it.write(payload.here().toString().toByteArray())}
             if(c.responseCode!=200)throw ApiError(c.responseCode,"Recording not available to this account")
             require(c.contentType?.startsWith("audio/")==true){"Invalid audio response"}
             return c.inputStream.use{input->ByteArrayOutputStream().use{out->

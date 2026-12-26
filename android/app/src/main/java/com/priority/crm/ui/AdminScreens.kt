@@ -130,8 +130,8 @@ fun ConfigStudioScreen(vm:CrmViewModel,nav:NavHostController){
         val raw=withContext(Dispatchers.IO){ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()}?:error("Could not read the file")}
         val bundle=JSONObject(raw);val result=withContext(Dispatchers.IO){vm.api().crm(JSONObject().put("op","config_import").put("bundle",bundle))};draft=result.optJSONObject("studioConfig")?:draft;vm.syncNow();vm.say("Configuration imported")
     }}
-    if(!access.owner){ScreenFrame(vm,nav,"CRM Studio",back=true){ErrorState("Owner access required."){nav.popBackStack()}};return}
-    fun save(){val c=JSONObject(draft.toString());vm.run{withContext(Dispatchers.IO){vm.api().crm(JSONObject().put("op","studio").put("data",JSONObject().put("id",CrmData.STUDIO_CONFIG_ID).put("kind","studio_config").put("rev",data.byId[CrmData.STUDIO_CONFIG_ID]?.optInt("rev",0)?:0).put("config",c)))};vm.syncNow();vm.say("Studio configuration saved")}}
+    if(!access.admin){ScreenFrame(vm,nav,"CRM Studio",back=true){ErrorState("Only a business admin can open this."){nav.popBackStack()}};return}
+    fun save(){val c=JSONObject(draft.toString());vm.run{withContext(Dispatchers.IO){vm.api().crm(JSONObject().put("op","studio").put("data",JSONObject().put("id",data.studioRecord?.optString("id")?:CrmData.STUDIO_CONFIG_ID).put("kind","studio_config").put("rev",data.studioRecord?.optInt("rev",0)?:0).put("config",c)))};vm.syncNow();vm.say("Studio configuration saved")}}
     ScreenFrame(vm,nav,"CRM Studio","Native workspace configuration",back=true,actions={TextButton(onClick={save()},modifier=Modifier.testTag("studio-save")){Text("Save")}}){
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Presets","Branding","Modules","Fields","Pipeline","Roles","Dashboard","Automations","Notifications","Data").forEach{FilterChip(selected=tab==it,onClick={tab=it},label={Text(it)})}}
@@ -252,12 +252,12 @@ fun ConfigStudioScreen(vm:CrmViewModel,nav:NavHostController){
                     }
                 }
                 "Data"->{
-                    Text("Configuration and backup downloads use the serverâ€™s owner-only export endpoints.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
+                    Text("The settings of this business as a file. A backup of everything is for the owner only.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Button(onClick={vm.run{val bundle=withContext(Dispatchers.IO){vm.api().crm(JSONObject().put("op","config_export"))};exportText=bundle.toString(2);saveFile.launch("priority-crm-config.json")}}){Text("Export config")}
                         OutlinedButton(onClick={openFile.launch(arrayOf("application/json"))}){Text("Import config")}
                     }
-                    OutlinedButton(onClick={vm.run{val backup=withContext(Dispatchers.IO){vm.api().crm(JSONObject().put("op","backup"))};exportText=backup.toString(2);saveFile.launch("priority-crm-backup.json")}}){Text("Download workspace backup")}
+                    if(access.owner)OutlinedButton(onClick={vm.run{val backup=withContext(Dispatchers.IO){vm.api().crm(JSONObject().put("op","backup"))};exportText=backup.toString(2);saveFile.launch("priority-crm-backup.json")}}){Text("Download workspace backup")}
                     OutlinedButton(onClick={vm.run{val r=withContext(Dispatchers.IO){vm.api().crm(JSONObject().put("op","automation_history"))};val j=r.optJSONArray("runs")?:JSONArray();vm.say("${j.length()} recent automation runs")}}){Text("Load automation history")}
                 }
             }
@@ -293,7 +293,7 @@ fun QuickRepliesScreen(vm:CrmViewModel,nav:NavHostController){
 fun TeamScreen(vm:CrmViewModel,nav:NavHostController){
     val data by vm.data.collectAsStateWithLifecycle();val access by vm.access.collectAsStateWithLifecycle();val ctx=LocalContext.current
     var editor by remember{mutableStateOf<JSONObject?>(null)};var invite by remember{mutableStateOf<Pair<String,String>?>(null)};var code by remember{mutableStateOf("")}
-    if(!access.owner){ScreenFrame(vm,nav,"Team",back=true){ErrorState("Owner access required."){nav.popBackStack()}};return}
+    if(!access.admin){ScreenFrame(vm,nav,"Team",back=true){ErrorState("Only a business admin can open this."){nav.popBackStack()}};return}
     ScreenFrame(vm,nav,"Team","Manage lead owners and workspace access",back=true,actions={IconButton(onClick={editor=JSONObject().put("id",UUID.randomUUID().toString()).put("kind","member").put("rev",0).put("name","").put("email","").put("role","Sales").put("enabled",false)}){Icon(Icons.Filled.PersonAdd,"Add member")}}){
         LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             items(data.members,key={it.optString("id")}){m->CrmCard{
@@ -312,7 +312,7 @@ fun TeamScreen(vm:CrmViewModel,nav:NavHostController){
         AlertDialog(onDismissRequest={editor=null},title={Text(if(row.optInt("rev")>0)"Edit team member" else "Add team member")},text={Column(Modifier.heightIn(max=460.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             OutlinedTextField(name,{name=it.take(100)},label={Text("Full name")},modifier=Modifier.fillMaxWidth())
             OutlinedTextField(email,{email=it.take(120)},label={Text("Sign-in email")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-            var menu by remember{mutableStateOf(false)};ExposedDropdownMenuBox(menu,{menu=it}){OutlinedTextField(role,{},readOnly=true,label={Text("Role")},modifier=Modifier.menuAnchor().fillMaxWidth());ExposedDropdownMenu(menu,{menu=false}){(data.studioConfig?.optJSONArray("roles")?.let{a->(0 until a.length()).mapNotNull{a.optJSONObject(it)?.optString("name")}.filter{it!="Owner"}}?:listOf("Sales","Manager","Social media")).forEach{r->DropdownMenuItem(text={Text(r)},onClick={role=r;menu=false})}}}
+            var menu by remember{mutableStateOf(false)};ExposedDropdownMenuBox(menu,{menu=it}){OutlinedTextField(role,{},readOnly=true,label={Text("Role")},modifier=Modifier.menuAnchor().fillMaxWidth());ExposedDropdownMenu(menu,{menu=false}){(data.studioConfig?.optJSONArray("roles")?.let{a->(0 until a.length()).mapNotNull{a.optJSONObject(it)?.optString("name")}.filter{it!="Owner"&&(access.owner||it !in setOf("Business Admin","Business Owner"))}}?:listOf("Sales","Manager","Social media")).forEach{r->DropdownMenuItem(text={Text(r)},onClick={role=r;menu=false})}}}
             Row(verticalAlignment=Alignment.CenterVertically){Text("Allow workspace access with this email",Modifier.weight(1f));Switch(enabled,{enabled=it})}
             Text("Record access",style=MaterialTheme.typography.titleSmall)
             Text(if(own==null)"This person has the access of their role. Change a setting below to give them their own rules." else "This person has their own access rules. Changing the role does not change them.",style=MaterialTheme.typography.bodySmall,color=Brand.Sub)
@@ -342,7 +342,7 @@ fun TeamScreen(vm:CrmViewModel,nav:NavHostController){
 fun ChannelsScreen(vm:CrmViewModel,nav:NavHostController){
     val access by vm.access.collectAsStateWithLifecycle();val channels by vm.channels.collectAsStateWithLifecycle();val status by vm.status.collectAsStateWithLifecycle();val online by vm.online.collectAsStateWithLifecycle();val ctx=LocalContext.current
     var editing by remember{mutableStateOf("")};var asset by remember{mutableStateOf("")};var token by remember{mutableStateOf("")};var relay by remember{mutableStateOf("")};var readKey by remember{mutableStateOf("")};var disconnect by remember{mutableStateOf("")}
-    if(!access.owner){ScreenFrame(vm,nav,"Channels",back=true){ErrorState("Owner access required."){nav.popBackStack()}};return}
+    if(!access.admin){ScreenFrame(vm,nav,"Channels",back=true){ErrorState("Only a business admin can open this."){nav.popBackStack()}};return}
     fun connected(channel:String)= (0 until channels.length()).mapNotNull{channels.optJSONObject(it)}.firstOrNull{it.optString("name")==channel}
     ScreenFrame(vm,nav,"Channels","Connect and sync WhatsApp, Instagram and Facebook",back=true){
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){

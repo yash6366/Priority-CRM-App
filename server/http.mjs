@@ -168,7 +168,7 @@ export function webServer({
           type.startsWith("application/json") ? JSON.stringify(data) : data,
         );
       };
-      const fail = (code, error) => send(code, { error });
+      const fail = (code, error, reason) => send(code, { error, ...(reason ? { code: reason } : {}) });
       try {
         if (req.headers.host !== new URL(origin).host)
           return fail(403, "Use the configured CRM address.");
@@ -359,7 +359,7 @@ export function webServer({
         if (result.stream) return send(200, result.stream, result.type, result.filename ? { "Content-Disposition": `attachment; filename="${result.filename}"` } : {});
         send(200, result);
       } catch (e) {
-        if (e.safe) return fail(400, e.message);
+        if (e.safe) return fail(400, e.message, e.code);
         if (e.name === "ZodError") {
           if (e.issues?.some((issue) => issue.path.includes("email")))
             return fail(400, "Enter a valid email address.");

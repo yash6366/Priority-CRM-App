@@ -16,6 +16,7 @@ object Conflicts {
         "post"->listOf("channel","body","image","due")
         "note"->listOf("lead","body")
         "snippet"->listOf("title","body")
+        "member"->listOf("name","email","role","enabled","access","work")
         else->emptyList()
     }
     fun same(a:Any?,b:Any?):Boolean {
@@ -26,9 +27,18 @@ object Conflicts {
         return x.toString()==y.toString()
     }
     private fun canonical(o:JSONObject):String=o.keys().asSequence().sorted().joinToString(",","{","}"){k->val v=o.opt(k);k+"="+(if(v is JSONObject)canonical(v) else v?.toString())}
+    private const val CUSTOM="custom."
+    /** The configured extra fields of a lead are compared one by one, so that two people can fill in different ones. */
+    private fun keys(kind:String,vararg rows:JSONObject?)=editable(kind)+if(kind!="lead")emptyList() else
+        rows.flatMap{it?.optJSONObject("custom")?.keys()?.asSequence()?.toList().orEmpty()}.distinct().map{CUSTOM+it}
+    private fun JSONObject.holds(k:String)=if(k.startsWith(CUSTOM))optJSONObject("custom")?.has(k.removePrefix(CUSTOM))==true else has(k)
+    private fun JSONObject.value(k:String):Any?=if(k.startsWith(CUSTOM))optJSONObject("custom")?.opt(k.removePrefix(CUSTOM)) else opt(k)
+    fun customKey(key:String)=key.takeIf{it.startsWith(CUSTOM)}?.removePrefix(CUSTOM)
     fun compare(kind:String,base:JSONObject?,local:JSONObject,server:JSONObject):List<Field> =
-        editable(kind).filter{local.has(it)||server.has(it)}.map{k->
-            val b=base?.opt(k);val l=local.opt(k);val s=server.opt(k)
+        keys(kind,local,server).filter{local.holds(it)||server.holds(it)}.map{k->
+            val b=base?.value(k);val s=server.value(k)
+            // A field that is not in the queued change was not touched by the employee.
+            val l=if(local.holds(k))local.value(k) else if(base!=null)b else s
             // Without a base copy (items queued by app 1.0) nobody can tell who changed what: ask.
             val localChanged=base==null || !same(b,l)
             val serverChanged=base==null || !same(b,s)
@@ -54,14 +64,16 @@ object Conflicts {
         require(unresolved(fields,picks).isEmpty()){"Choose a value for every conflicting field"}
         val out=JSONObject().put("id",server.getString("id")).put("kind",kind).put("rev",server.getInt("rev"))
         for(k in editable(kind)) if(server.has(k)) out.put(k,server.get(k))
+        val custom=JSONObject(server.optJSONObject("custom")?.toString()?:"{}")
         for(f in fields){
             val useLocal=when(f.change){
                 Change.LOCAL->true
                 Change.CONFLICT->picks[f.key]==Pick.LOCAL
                 else->false
             }
-            if(useLocal) out.put(f.key,f.local?:JSONObject.NULL)
+            if(useLocal) (if(customKey(f.key)!=null)custom else out).put(customKey(f.key)?:f.key,f.local?:JSONObject.NULL)
         }
+        if(kind=="lead"&&custom.length()>0)out.put("custom",custom)
         return out
     }
 }
