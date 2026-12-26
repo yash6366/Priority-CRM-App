@@ -96,14 +96,16 @@ export async function runAutomations({
       ).run();
       if (!res?.meta?.changes) continue;
 
-      if (rule.action === "create_task" && (record.kind === "lead" || record.lead)) {
+      // "ai_call" only makes a follow-up marked for the AI. Consent, hours, limits and the owner's switches decide about the call.
+      if (["create_task", "ai_call"].includes(rule.action) && (record.kind === "lead" || record.lead)) {
         const leadId = record.kind === "lead" ? record.id : record.lead;
         const ownerId = rule.actionTarget || record.owner || "me";
         const due = now + Math.max(1, Number(rule.delayMinutes) || 60) * 60000;
         const tRec = {
           id: "task_" + crypto.randomUUID(),
           kind: "task",
-          title: rule.actionText || `Follow up: ${record.name || "Lead"}`,
+          title: rule.actionText || `${rule.action === "ai_call" ? "AI call" : "Follow up"}: ${record.name || "Lead"}`,
+          ...(rule.action === "ai_call" ? { aiCall: true } : {}),
           due,
           done: false,
           lead: leadId,

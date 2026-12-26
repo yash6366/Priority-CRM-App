@@ -44,9 +44,12 @@ export function recalled(text, facts = {}) {
 const fill = (s, name, config) => String(s).replaceAll("{agent}", () => name).replaceAll("{business}", () => config.business.name);
 
 /** `memory` holds short facts from earlier calls with the same customer in the same workspace. */
-export function start({ config, name, language, memory = [], lead = {} }) {
+/** `reminder` is the time of a confirmed appointment that this call is about. */
+export function start({ config, name, language, memory = [], lead = {}, reminder = null }) {
+  // A reminder is not a sales call.
+  if (reminder) config = { ...config, questions: [] };
   const lang = LANGUAGES.includes(language) && config.languages.includes(language) ? language : config.defaultLanguage;
-  return { config, name, lang, memory, lead, step: -1, pending: null, answers: {}, turns: [], outcome: "", ended: false, unanswered: [], sources: [], slot: null, keen: false, misses: 0, engine: "rules", fallbacks: 0 };
+  return { config, name, lang, memory, lead, step: -1, pending: null, answers: {}, turns: [], outcome: "", ended: false, unanswered: [], sources: [], slot: null, keen: false, misses: 0, engine: "rules", fallbacks: 0, ...(reminder ? { reminder: { at: reminder, open: true } } : {}) };
 }
 export const line = (s, key) => (key === "greeting" && s.config.opening[s.lang]) || (key === "closing" && s.config.closing[s.lang]) || LINES[s.lang][key];
 export const say = (s, text, at, extra = {}) => {
@@ -57,10 +60,28 @@ export const say = (s, text, at, extra = {}) => {
 const saysAi = /\bAI\b|\bA\.I\.|artificial|एआई|एआय|ಎಐ|ఏఐ|ஏஐ|എഐ/i;
 /** A custom greeting may forget that this is an AI, so that is added here and cannot be switched off. */
 export const open = (s, now, { recorded = false } = {}) => {
-  const greeting = line(s, "greeting"), first = [!saysAi.test(greeting) && NOTICES[s.lang].ai, recorded && NOTICES[s.lang].recorded].filter(Boolean);
+  const greeting = s.reminder ? remindLine(s, now) : line(s, "greeting"), first = [!saysAi.test(greeting) && NOTICES[s.lang].ai, recorded && NOTICES[s.lang].recorded].filter(Boolean);
   return say(s, [...first, greeting].join(" "), now);
 };
 
+/** Languages in which a time can be said and the reminder has wording. */
+export const canRemind = (config, language) => !!LINES[config.languages.includes(language) ? language : config.defaultLanguage]?.remind;
+const remindLine = (s, now) => LINES[s.lang].remind.replace("{when}", () => spokenWhen(s.reminder.at, now, s.config.timezone, s.lang));
+const cannotCome = /\b(can'?t|cannot|won'?t|unable|cancel|another (time|day)|reschedule|postpone|change)\b|(ಬರೋಕೆ|ಬರಕ್ಕೆ|ಬರಲು) ?(ಆಗಲ್ಲ|ಆಗೋದಿಲ್ಲ|ಆಗುವುದಿಲ್ಲ)|ಬರಲ್ಲ|ಬರೋದಿಲ್ಲ|ಕ್ಯಾನ್ಸಲ್|cancel ಮಾಡ|ಬೇರೆ (ದಿನ|ಸಮಯ|ಟೈಮ್|time|day)|(ಸಮಯ|ಟೈಮ್|time) (ಬದಲ|ಚೇಂಜ್|change)|नहीं आ|दूसरे (दिन|समय)|रद्द|कैंसल/i;
+const willCome = /\b(i|we)('ll| will) (be there|come)\b|ಬರ್ತೀನಿ|ಬರ್ತೀವಿ|ಬರುತ್ತೇ(ನೆ|ವೆ)|^\s*(ಆಗುತ್ತೆ|ಆಗತ್ತೆ|ಆಗುತ್ತದೆ)|आऊ(ँ|ं)ग|आएंगे|आएँगे/i;
+/** The answer to "will you be able to come?". Only their first answer counts, and anything unclear settles nothing. */
+function attendance(s, said) {
+  const r = s.reminder;
+  if (!r?.open || holding(said)) return "";
+  if (cannotCome.test(said) || isNo(said)) return (r.open = false), "change";
+  // "Yes, but what does it cost?" is an answer and a question. The question is answered first.
+  const coming = isYes(said) || willCome.test(said), question = QUESTION.test(said);
+  if (!coming && !question && !r.again) return (r.again = true), "again";
+  r.open = false;
+  if (coming) r.coming = true;
+  return coming && !question ? "coming" : "";
+}
+const changeNote = (s, said) => (s.review ||= []).push("Appointment may need to change. Customer said: “" + said.slice(0, 160) + "”");
 const tool = (s, name) => s.config.tools.includes(name);
 const finish = (s, outcome, key, now, extra) => {
   s.outcome = outcome;
@@ -71,6 +92,7 @@ const questionText = (s, q) => q.text?.trim() || line(s, "ask");
 const remembered = (s, q) => s.memory.flatMap((m) => m.answers || []).find((a) => a.question === questionText(s, q))?.answer;
 function advance(s, now, lead = "", extra) {
   const { questions } = s.config;
+  if (s.reminder) return finish(s, s.reminder.coming ? "attending" : "incomplete", "passOn", now, extra);
   s.step++;
   // Remembered answers are not asked again.
   while (s.step < questions.length && remembered(s, questions[s.step])) {
@@ -119,6 +141,10 @@ export async function hear(s, text, now, { passages = [], llm = null } = {}) {
   if (intents.human.test(said)) return finish(s, tool(s, "transfer_human") ? "handoff" : "callback", "human", now);
   if (s.turns.length >= s.config.limits.turns * 2) return finish(s, "incomplete", "passOn", now);
   if (holding(said)) return say(s, line(s, "hold"), now);
+  const answer = attendance(s, said);
+  if (answer === "coming") return finish(s, "attending", "remindOk", now);
+  if (answer === "again") return say(s, remindLine(s, now), now);
+  if (answer === "change") return changeNote(s, said), finish(s, "handoff", "remindChange", now);
   if (THINKING.test(said) && !callMe.test(said) && !intents.callback.test(said)) s.pending = null;
   if (s.pending) return requestSlot(s, s.pending, said, now);
   if (intents.refuse.test(said) && !intents.keen.test(said)) return finish(s, "not_interested", "closing", now);
@@ -182,6 +208,10 @@ export function decide(s, text, now, likely = []) {
   }
   if (intents.human.test(said)) return tool(s, "transfer_human") ? last("handoff", "human", "request_human_transfer", { reason: said.slice(0, 200) }) : last("callback", "human", "create_followup_task", { about: "Customer asked for a person" });
   if (s.turns.filter((t) => t.who === "customer").length > s.config.limits.turns) return last(s.outcome || "incomplete", "passOn");
+  const answer = attendance(s, said);
+  if (answer === "coming") return last("attending", "remindOk");
+  if (answer === "again") return { say: fill(remindLine(s, now), s.name, s.config) };
+  if (answer === "change") return changeNote(s, said), last("handoff", "remindChange", "request_human_transfer", { reason: said.slice(0, 200) });
   if (intents.keen.test(said)) s.keen = true;
   // A time the customer asked for is recorded here. A model may say "I'll call you at 11" without arranging anything.
   const book = tool(s, "book_appointment") && intents.book.test(said), back = (tool(s, "schedule_callback") || tool(s, "create_task")) && (intents.callback.test(said) || callMe.test(said));
@@ -331,7 +361,7 @@ export function result(s) {
     if (v && !s.answers[q.key]) s.answers[q.key] = v;
   }
   const answers = s.config.questions.filter((q) => s.answers[q.key]).map((q) => ({ question: questionText(s, q), answer: s.answers[q.key], field: q.field || "" }));
-  const outcome = s.outcome || (s.turns.some((t) => t.who === "customer") ? "incomplete" : "no_answer");
+  const outcome = s.outcome || (s.reminder?.coming ? "attending" : "") || (s.turns.some((t) => t.who === "customer") ? "incomplete" : "no_answer");
   const fields = {};
   if (tool(s, "update_lead")) for (const a of answers) if (a.field && s.config.fields.includes(a.field)) fields[a.field] = a.answer.slice(0, 120);
   // Needs the agent was allowed to save count even when none of its own questions asked for them.

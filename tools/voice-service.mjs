@@ -6,11 +6,15 @@
 //   node --env-file=<file> tools/voice-service.mjs restart <name>   restart one part: llm, embed or speech
 //   node --env-file=<file> tools/voice-service.mjs log [name]        what happened, or the end of one part's own log
 //   node --env-file=<file> tools/voice-service.mjs off | on         stop or start the models, keeping this manager running
-//   node --env-file=<file> tools/voice-service.mjs stop             stop everything, including this manager
+//   node --env-file=<file> tools/voice-service.mjs stop             stop everything, including this manager, until the next "start"
+//   node --env-file=<file> tools/voice-service.mjs startup          Windows: does it start at sign-in? Adds "install <file>" or "uninstall"
 //
 // Settings: CRM_VOICE_ENGINE_TOKEN and VOICE_MODEL_KEY (secrets, required to start), VOICE_MODELS (folder of the
 // model files), VOICE_LLAMA (llama-server program), VOICE_PYTHON (Python with the engine's packages),
 // VOICE_PORTS (speech,llm,embed,service; default 8765,8080,8081,8764), VOICE_GPU_LAYERS (default 99; 0 uses no GPU).
+// VOICE_PROFILE is "development" (default) or "production". Each has its own ports (production: 9765,9080,9081,9764),
+// logs, startup task and secret; one refuses to start with the other's secret.
+// VOICE_CRM_ENV=<file> also keeps the CRM server itself running, with the settings in that file, on VOICE_CRM_PORT (4310).
 // Nothing is downloaded here. Programs listen on 127.0.0.1 only, and secrets are never put on a command line.
 import { createHash } from "node:crypto";
 import { execFile, spawn } from "node:child_process";
@@ -22,16 +26,23 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const home = fileURLToPath(new URL("../voice-engine/", import.meta.url)), win = process.platform === "win32";
-const settings = (env = process.env) => {
-  const [speech, llm, embed, service] = (env.VOICE_PORTS || "8765,8080,8081,8764").split(",").map(Number);
+const root = join(home, "..");
+export const settings = (env = process.env) => {
+  const profile = env.VOICE_PROFILE || "development";
+  if (!["development", "production"].includes(profile)) throw Error('VOICE_PROFILE must be "development" or "production".');
+  const live = profile === "production", [speech, llm, embed, service] = (env.VOICE_PORTS || (live ? "9765,9080,9081,9764" : "8765,8080,8081,8764")).split(",").map(Number);
+  const crm = env.VOICE_CRM_ENV ? { file: resolve(env.VOICE_CRM_ENV), port: Number(env.VOICE_CRM_PORT || 4310) } : null;
+  // .env.local is what the real CRM on this computer reads.
+  if (crm && !live && /^\.env(\.local)?$/i.test(basename(crm.file))) throw Error("The development profile must not run the CRM with " + basename(crm.file) + ". Use VOICE_PROFILE=production, or another settings file.");
   return {
+    profile, crm, task: "Priority Voice AI" + (live ? " (production)" : ""),
     models: resolve(env.VOICE_MODELS || join(home, "models")), llama: resolve(env.VOICE_LLAMA || join(home, "runtime/llama/llama-server" + (win ? ".exe" : ""))),
-    python: resolve(env.VOICE_PYTHON || join(home, win ? ".venv/Scripts/python.exe" : ".venv/bin/python")), logs: resolve(env.VOICE_LOGS || join(home, "runtime/logs")),
+    python: resolve(env.VOICE_PYTHON || join(home, win ? ".venv/Scripts/python.exe" : ".venv/bin/python")), logs: resolve(env.VOICE_LOGS || join(home, "runtime/logs" + (live ? "-production" : ""))),
     token: env.CRM_VOICE_ENGINE_TOKEN || "", key: env.VOICE_MODEL_KEY || env.DEMO_MODEL_KEY || "", gpu: env.VOICE_GPU_LAYERS || "99", ports: { speech, llm, embed, service },
   };
 };
 export const manifest = JSON.parse(readFileSync(join(home, "models.json"), "utf8"));
-const NEEDS = { llm: ["llm"], embed: ["embed"], speech: ["stt-kn", "tts-kn"] };
+const NEEDS = { llm: ["llm"], embed: ["embed"], speech: ["stt-kn", "tts-kn"], crm: [] };
 
 const sum = (path) => new Promise((ok, no) => { const h = createHash("sha256"); createReadStream(path, { highWaterMark: 1 << 20 }).on("data", (b) => h.update(b)).on("end", () => ok(h.digest("hex"))).on("error", no); });
 /**
@@ -64,7 +75,7 @@ const explain = (report) => Object.entries(report).filter(([, r]) => !r.ok).map(
  * Keeps one program running. A program that stops or stops answering is started again, more slowly each time.
  * `warm` runs once after every start: a model answers its health check long before its first real answer is quick.
  */
-export function keeper({ name, start, healthy, warm = async () => {}, log = () => {}, every = 5000, startup = 120000, misses = 3, limit = 6, delays = [1000, 2000, 5000, 15000, 30000, 60000] }) {
+export function keeper({ name, start, healthy, warm = async () => {}, log = () => {}, every = 5000, startup = 120000, misses = 3, limit = 6, rest = 600000, delays = [1000, 2000, 5000, 15000, 30000, 60000] }) {
   const s = { name, state: "starting", restarts: 0, since: Date.now(), note: "", startSeconds: null };
   let child = null, timer = null, stopped = false, fails = 0, deaths = [];
   const set = (state, note = "") => { if (s.state !== state) log(name + ": " + state + (note ? " (" + note + ")" : "")); Object.assign(s, { state, note, since: s.state === state ? s.since : Date.now() }); };
@@ -82,8 +93,13 @@ export function keeper({ name, start, healthy, warm = async () => {}, log = () =
       if (stopped) return;
       if (mine.planned) return set("starting", "restart requested"), run();
       deaths = [...deaths.filter((t) => Date.now() - t < 600000), Date.now()];
-      // Failing again and again needs a person, not another attempt every second.
-      if (deaths.length >= limit) return set("failed", why + ", " + deaths.length + " times in ten minutes. See its log, then use restart.");
+      // Failing again and again needs a person, not another attempt every second. It is still tried now and then:
+      // the cause may be gone, for example when another program has given back its memory.
+      if (deaths.length >= limit) {
+        set("failed", why + ", " + deaths.length + " times in ten minutes. It is tried again every " + Math.round(rest / 60000) + " minutes. See its log.");
+        timer = setTimeout(() => { deaths = []; s.restarts++; run(); }, rest);
+        return;
+      }
       s.restarts++;
       set("restarting", why);
       timer = setTimeout(run, delays[Math.min(deaths.length - 1, delays.length - 1)]);
@@ -132,14 +148,32 @@ export async function resources(pids) {
   };
 }
 
-async function start(c) {
+/** What the owner last asked for: "on", "off" (models) or "stopped" (everything). It outlives a crash and a restart of the computer. */
+export const wish = (logs, value) => {
+  const file = join(logs, "wanted.json");
+  if (value) { mkdirSync(logs, { recursive: true }); writeFileSync(file, JSON.stringify({ wanted: value, at: Date.now() })); return value; }
+  try { return JSON.parse(readFileSync(file, "utf8")).wanted || "on"; } catch { return "on"; }
+};
+/** Leaves a fingerprint of this profile's secret, and refuses one that the other profile uses. */
+export function ownSecret(c, folder = resolve(c.logs, "..")) {
+  const mark = (p) => join(folder, "secret-" + p + ".sha256"), mine = createHash("sha256").update("priority-voice:" + c.token).digest("hex"), other = c.profile === "production" ? "development" : "production";
+  if (existsSync(mark(other)) && readFileSync(mark(other), "utf8").trim() === mine) throw Error("This secret is already used for " + other + ". Create a separate CRM_VOICE_ENGINE_TOKEN for " + c.profile + ".");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(mark(c.profile), mine);
+}
+async function start(c, auto) {
+  // Windows asks again every few minutes. After a "stop" the answer stays no until a person starts it.
+  if (auto && wish(c.logs) === "stopped") return console.log("Stopped by the owner. Use start.");
   const wrong = [];
   if (c.token.length < 32) wrong.push("Set CRM_VOICE_ENGINE_TOKEN to the same secret of at least 32 characters as the CRM.");
   if (c.key.length < 12) wrong.push("Set VOICE_MODEL_KEY to a secret of at least 12 characters. The CRM's model connection uses the same key.");
   if (!existsSync(c.llama)) wrong.push("The llama-server program was not found at " + c.llama + ". Set VOICE_LLAMA.");
   if (!existsSync(c.python)) wrong.push("Python for the voice engine was not found at " + c.python + ". Set VOICE_PYTHON.");
   if (!existsSync(c.models)) wrong.push("The model folder does not exist: " + c.models + ". Set VOICE_MODELS or download the models with voice-engine/fetch_models.py.");
+  if (c.crm && !existsSync(c.crm.file)) wrong.push("The CRM settings file was not found: " + c.crm.file + ". Check VOICE_CRM_ENV.");
+  if (c.crm && !existsSync(join(root, "dist/server.mjs"))) wrong.push("The CRM is not built yet. Run npm run build.");
   if (wrong.length) throw Error(wrong.join("\n"));
+  ownSecret(c);
   console.log("Checking model files in " + c.models);
   mkdirSync(c.logs, { recursive: true });
   const bearer = { Authorization: "Bearer " + c.key }, get = async (port, path, headers) => { const r = await fetch("http://127.0.0.1:" + port + path, { headers, signal: AbortSignal.timeout(4000) }); return r.ok && (await r.json()); };
@@ -164,6 +198,9 @@ async function start(c) {
     embed: { start: launch("embed", c.llama, ["-m", file("embed"), "--embeddings", "--pooling", "cls", "--host", "127.0.0.1", "--port", String(c.ports.embed), "-ngl", c.gpu, "-c", "8192", "-b", "8192", "-ub", "8192", "-np", "1"], { LLAMA_API_KEY: c.key }), healthy: () => get(c.ports.embed, "/health", bearer), warm: () => ask(c.ports.embed, "/v1/embeddings", { model: "bge-m3", input: ["ನಮಸ್ಕಾರ", "The office is open. ".repeat(40)] }) },
     speech: { start: launch("speech", c.python, ["-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", String(c.ports.speech)], { ENGINE_TOKEN: c.token, ENGINE_MODELS: c.models, PYTHONUTF8: "1", NO_COLOR: "1", HF_HUB_OFFLINE: "1" }), healthy: async () => (await get(c.ports.speech, "/health", { Authorization: "Bearer " + c.token })).ok },
   };
+  // The CRM reads its own settings file. This manager never does, so it never holds the CRM's secrets.
+  if (c.crm) parts.crm = { start: launch("crm", process.execPath, ["--env-file=" + c.crm.file, "dist/server.mjs"], { PORT: String(c.crm.port), NODE_ENV: "production" }, root), healthy: async () => (await fetch("http://127.0.0.1:" + c.crm.port + "/", { signal: AbortSignal.timeout(4000) })).status < 500 };
+  const models = Object.keys(parts).filter((k) => k !== "crm");
   const running = {}, off = {}, note = join(c.logs, "running.json");
   let report = {}, wanted = true, measured = null, measuring = null, turn = Promise.resolve();
   /** Ends a program left behind when this manager was ended by force. It must answer to our secret and be the program we started. */
@@ -172,34 +209,35 @@ async function start(c) {
     try { old = JSON.parse(readFileSync(note, "utf8")); } catch { /* Nothing was left. */ }
     const pid = old[name];
     if (!Number.isInteger(pid) || !(await parts[name].healthy().catch(() => false))) return;
-    const image = basename(name === "speech" ? c.python : c.llama).toLowerCase();
+    const image = basename(name === "speech" ? c.python : name === "crm" ? process.execPath : c.llama).toLowerCase();
     const list = win ? await run("tasklist", ["/FI", "PID eq " + pid, "/FO", "CSV", "/NH"]) : await run("ps", ["-p", String(pid), "-o", "comm="]);
     if (!list.toLowerCase().includes(image.slice(0, 15))) return;
     log(name + ": ending a copy left from before (process " + pid + ")");
     if (win) await run("taskkill", ["/PID", String(pid), "/T", "/F"]);
     else try { process.kill(pid, "SIGKILL"); } catch { /* Already gone. */ }
-    for (let i = 0; i < 25 && !(await portFree(c.ports[name])); i++) await new Promise((r) => setTimeout(r, 200));
+    for (let i = 0; i < 25 && !(await portFree(name === "crm" ? c.crm.port : c.ports[name])); i++) await new Promise((r) => setTimeout(r, 200));
   };
   const remember = () => { try { writeFileSync(note, JSON.stringify(Object.fromEntries(Object.entries(running).map(([k, v]) => [k, v.status().pid])))); } catch { /* Only used after a crash. */ } };
-  const open = async () => {
-    wanted = true;
+  const open = async (names = Object.keys(parts)) => {
+    if (names.includes("llm")) wanted = true;
     report = await verify(c.models);
     for (const x of explain(report)) log("model files: " + x);
     for (const [name, p] of Object.entries(parts)) {
-      if (running[name]) continue;
+      if (running[name] || !names.includes(name)) continue;
       delete off[name];
       const missing = NEEDS[name].filter((m) => !report[m].ok), fail = (text) => { off[name] = { name, state: "failed", note: text, restarts: 0, pid: null, startSeconds: null, since: Date.now() }; log(name + ": failed (" + text + ")"); };
       // A part whose files are missing or damaged is left off; the others still run.
       if (missing.length) { fail("Its model files are missing or damaged: " + missing.join(", ")); continue; }
       await leftover(name);
-      if (!(await portFree(c.ports[name]))) { fail("Port " + c.ports[name] + " is used by another program. Close it, then restart this part."); continue; }
+      const port = name === "crm" ? c.crm.port : c.ports[name];
+      if (!(await portFree(port))) { fail("Port " + port + " is used by another program. Close it, then restart this part."); continue; }
       running[name] = keeper({ name, ...p, start: () => { const child = p.start(); setTimeout(remember, 200).unref(); return child; }, log });
     }
   };
-  const close = async (why) => {
+  const close = async (why, names = models) => {
     wanted = false;
     if (why) log("models stopped: " + why);
-    await Promise.all(Object.entries(running).map(async ([name, k]) => { await k.stop(); delete running[name]; off[name] = { name, state: "stopped", note: "", restarts: 0, pid: null, startSeconds: null, since: Date.now() }; }));
+    await Promise.all(Object.entries(running).filter(([name]) => names.includes(name)).map(async ([name, k]) => { await k.stop(); delete running[name]; off[name] = { name, state: "stopped", note: "", restarts: 0, pid: null, startSeconds: null, since: Date.now() }; }));
     remember();
   };
   // Start and stop never overlap, whoever asks.
@@ -208,24 +246,24 @@ async function start(c) {
   const status = () => {
     // Measuring takes a second, so the last figures are given and new ones are fetched for the next look.
     if (wanted && (!measured || Date.now() - measured.at > 10000)) measure();
-    return { on: wanted, models: Object.fromEntries(Object.entries(report).map(([k, r]) => [k, { ok: r.ok, revision: r.revision, problems: r.problems.slice(0, 3) }])), parts: Object.keys(parts).map((k) => running[k]?.status() || off[k] || { name: k, state: "starting", note: "checking its files", restarts: 0, pid: null, startSeconds: null, since: Date.now() }), resources: measured, events: events.slice(-40) };
+    return { on: wanted, profile: c.profile, models: Object.fromEntries(Object.entries(report).map(([k, r]) => [k, { ok: r.ok, revision: r.revision, problems: r.problems.slice(0, 3) }])), parts: Object.keys(parts).map((k) => running[k]?.status() || off[k] || { name: k, state: "starting", note: "checking its files", restarts: 0, pid: null, startSeconds: null, since: Date.now() }), resources: measured, events: events.slice(-40) };
   };
-  const stop = async () => { server.close(); await next(() => close("the manager was stopped")); process.exit(0); };
+  const stop = async () => { server.close(); await next(() => close("the manager was stopped", Object.keys(parts))); process.exit(0); };
   const server = createServer((req, res) => {
     const say = (code, body) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
     // A web page can reach this address too, but never knows the secret.
     if (req.headers.authorization !== "Bearer " + c.token || req.headers.origin) return say(401, { error: "Not allowed." });
     const { pathname, searchParams } = new URL(req.url, "http://localhost"), name = searchParams.get("name");
     if (req.method === "GET" && pathname === "/status") return say(200, status());
-    if (req.method === "POST" && pathname === "/stop") return say(200, { ok: true }), void stop();
-    if (req.method === "POST" && pathname === "/off") return say(200, { ok: true }), void next(() => close("asked by the owner"));
-    if (req.method === "POST" && pathname === "/on") return say(200, { ok: true }), log("start asked by the owner"), void next(open);
+    if (req.method === "POST" && pathname === "/stop") return wish(c.logs, "stopped"), say(200, { ok: true }), void stop();
+    if (req.method === "POST" && pathname === "/off") return wish(c.logs, "off"), say(200, { ok: true }), void next(() => close("asked by the owner"));
+    if (req.method === "POST" && pathname === "/on") return wish(c.logs, "on"), say(200, { ok: true }), log("start asked by the owner"), void next(() => open());
     if (req.method === "POST" && pathname === "/restart") {
       if (!Object.hasOwn(parts, name)) return say(404, { error: "Unknown part." });
-      if (!wanted) return say(409, { error: "The local AI is stopped. Start it first." });
+      if (!wanted && name !== "crm") return say(409, { error: "The local AI is stopped. Start it first." });
       log(name + ": restart asked by the owner");
       if (running[name]) running[name].restart();
-      else next(open); // It could not start before; its files and port are looked at again.
+      else next(() => open([name])); // It could not start before; its files and port are looked at again.
       return say(200, { ok: true });
     }
     say(404, { error: "Not found." });
@@ -244,27 +282,71 @@ async function start(c) {
     nudging = true;
     try { if ((await get(c.ports.speech, "/health", { Authorization: "Bearer " + c.token })).active) await ask(c.ports.embed, "/v1/embeddings", { model: "bge-m3", input: ["."] }); } catch { /* The next look tries again. */ } finally { nudging = false; }
   }, 2500).unref();
-  log("service started");
-  await next(open);
+  // A part that could not start because its port or files were not ready is looked at again by itself.
+  setInterval(() => { const left = Object.keys(parts).filter((k) => !running[k] && off[k]?.state === "failed" && (wanted || k === "crm")); if (left.length) next(() => open(left)); }, 300000).unref();
+  if (!auto) wish(c.logs, "on");
+  log("service started" + (auto ? " by Windows" : "") + ", " + c.profile);
+  if (wish(c.logs) === "off") {
+    wanted = false;
+    for (const k of models) off[k] = { name: k, state: "stopped", note: "", restarts: 0, pid: null, startSeconds: null, since: Date.now() };
+    log("the models stay off: the owner stopped them");
+    await next(() => open(Object.keys(parts).filter((k) => k === "crm")));
+  } else await next(() => open());
 }
-async function main([command, name]) {
+/** The Windows startup task. It starts the service at sign-in, and again within five minutes if the manager itself ended. */
+export const taskScript = (what) => ({
+  show: "$t = Get-ScheduledTask -TaskName $env:VS_TASK -ErrorAction SilentlyContinue; if (-not $t) { 'none' } else { [string]$t.State + '|' + $t.Actions[0].Arguments + '|' + [bool]($t.Triggers | Where-Object { $_.Repetition.Interval }) }",
+  remove: "Unregister-ScheduledTask -TaskName $env:VS_TASK -Confirm:$false -ErrorAction Stop",
+  install: [
+    "$ErrorActionPreference = 'Stop'", "$me = $env:USERDOMAIN + '\\' + $env:USERNAME",
+    "$action = New-ScheduledTaskAction -Execute ($env:SystemRoot + '\\System32\\conhost.exe') -Argument $env:VS_ARGS -WorkingDirectory $env:VS_FOLDER",
+    "$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable",
+    "$triggers = @((New-ScheduledTaskTrigger -AtLogOn -User $me), (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)))",
+    "Register-ScheduledTask -TaskName $env:VS_TASK -Action $action -Settings $settings -Trigger $triggers -Principal (New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited) -Force | Out-Null",
+  ].join("; "),
+})[what];
+const windows = (c, script, env = {}) => new Promise((ok, no) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true, timeout: 60000, env: { ...process.env, VS_TASK: c.task, ...env } }, (e, out, err) => (e ? no(Error("Windows refused: " + String(err).split("\n")[0].trim())) : ok(String(out).trim()))));
+async function startup(c, what, file) {
+  if (!win) throw Error("This is for Windows. On another system use its own service manager with: start --auto");
+  const shell = (script, env) => windows(c, script, env);
+  if (what === "install") {
+    if (!file || !existsSync(resolve(file))) throw Error("Name the settings file: startup install <file>");
+    if (/"/.test(file)) throw Error("The settings file has an unusable name.");
+    // Values travel as environment variables, so nothing in a path can become a command.
+    await shell(taskScript("install"), { VS_FOLDER: resolve(root), VS_ARGS: '--headless "' + process.execPath + '" --env-file="' + resolve(file) + '" tools/voice-service.mjs start --auto' });
+  } else if (what === "uninstall") await shell(taskScript("remove"));
+  else if (what) throw Error("Use startup, startup install <file> or startup uninstall.");
+  const now = await shell(taskScript("show"));
+  if (now === "none") return console.log("Off. It does not start with Windows.");
+  const [state, args, again] = now.split("|");
+  console.log("On: " + c.task + " (" + state + "). Starts at Windows sign-in" + (again === "True" && args.includes("--auto") ? ", and again within five minutes if it ends by itself." : ". It does not come back by itself; use startup install <file> once to add that."));
+}
+async function main([command, name, file]) {
   const c = settings(), call = async (method, path) => { try { const r = await fetch("http://127.0.0.1:" + c.ports.service + path, { method, headers: { Authorization: "Bearer " + c.token }, signal: AbortSignal.timeout(5000) }); return await r.json(); } catch { throw Error("The service is not running."); } };
   if (command === "check") {
     const report = await verify(c.models, { full: name === "--full" });
     for (const [k, r] of Object.entries(report)) console.log((r.ok ? "ok      " : "PROBLEM ") + k.padEnd(14) + " version " + r.revision.slice(0, 12) + (r.ok ? "" : "\n        " + r.problems.slice(0, 5).join("\n        ")));
     if (explain(report).length) process.exitCode = 1;
-  } else if (command === "start") await start(c);
+  } else if (command === "start") await start(c, name === "--auto");
+  else if (command === "startup") await startup(c, name, file);
   else if (command === "status") {
     const s = await call("GET", "/status");
     for (const p of s.parts || []) console.log(p.name.padEnd(8) + p.state + (p.pid ? ", process " + p.pid : "") + (p.restarts ? ", restarted " + p.restarts + " times" : "") + (p.note ? ". " + p.note : ""));
     if (s.error) throw Error(s.error);
     if (s.resources?.gpu) console.log("Graphics memory " + s.resources.gpu.used + " of " + s.resources.gpu.total + " MB. Free memory " + Math.round(s.resources.memory.free / 1048576) + " MB.");
   } else if (command === "log") {
-    const path = join(c.logs, (["llm", "embed", "speech"].includes(name) ? name : "service") + ".log");
+    const path = join(c.logs, (["llm", "embed", "speech", "crm"].includes(name) ? name : "service") + ".log");
     console.log(existsSync(path) ? readFileSync(path, "utf8").split("\n").slice(-40).join("\n") : "Nothing has been written yet.");
   } else if (["restart", "stop", "on", "off"].includes(command)) {
+    // Remembered even when the manager is not running, or Windows would start it again.
+    if (command === "stop") wish(c.logs, "stopped");
+    if (command === "on") {
+      wish(c.logs, "on");
+      // After a "stop" nothing is there to answer. The startup task then starts it without a window.
+      if (await portFree(c.ports.service)) return win ? (await windows(c, "$ErrorActionPreference = 'Stop'; Start-ScheduledTask -TaskName $env:VS_TASK"), console.log("Starting through Windows.")) : console.log("The service is not running. Use start.");
+    }
     const r = await call("POST", "/" + command + (command === "restart" ? "?name=" + encodeURIComponent(name || "") : ""));
     console.log(r.error || "Done.");
-  } else console.log("Use check, start, status, log, restart <llm|embed|speech>, off, on or stop.");
+  } else console.log("Use check, start, status, log, restart <llm|embed|speech|crm>, off, on, stop or startup.");
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exitCode = 1; });

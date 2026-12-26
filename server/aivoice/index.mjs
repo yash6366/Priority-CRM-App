@@ -20,7 +20,9 @@ import { DEFAULT_ZONE, LEGAL_HOURS, nextOpen, period, startOfLocalDay, validZone
 import { digest, token, uid } from "./store.mjs";
 import { privateHosts, safeUrl } from "./net.mjs";
 import { bridges } from "./media.mjs";
-import { acceptanceHandlers, kannadaBlock } from "./acceptance.mjs";
+import { acceptanceHandlers } from "./acceptance.mjs";
+import { callBlock, humanBlock, phoneBlock, testsOf } from "./gates.mjs";
+import { workerState } from "./worker.mjs";
 import { engineStatus, sessionHandlers, stopTalks, talking, usageOf } from "./sessions.mjs";
 import { chooser, finder } from "./tools.mjs";
 import { embedQuery, embedder, index } from "./vectors.mjs";
@@ -89,7 +91,7 @@ const settingsSchema = z.object({
   crm: z.object({ qualifiedStage: text(40), contactedStage: text(40), assignTo: optionalId, followUpMinutes: z.number().int().min(5).max(10080) }),
   inbound: z.object({ defaultAgent: optionalId, unanswered: z.literal("message") }),
 }).partial();
-const autoRule = z.object({ enabled: z.boolean(), agent: optionalId, mode: z.enum(["simulation", "live"]), delayMinutes: z.number().int().min(0).max(1440), retries: z.number().int().min(0).max(5), gapMinutes: z.number().int().min(5).max(10080), dailyLimit: z.number().int().min(1).max(5000), everyTask: z.boolean().optional() });
+const autoRule = z.object({ enabled: z.boolean(), agent: optionalId, mode: z.enum(["simulation", "live"]), delayMinutes: z.number().int().min(0).max(1440), retries: z.number().int().min(0).max(5), gapMinutes: z.number().int().min(5).max(10080), dailyLimit: z.number().int().min(1).max(5000), everyTask: z.boolean().optional(), leadMinutes: z.number().int().min(30).max(10080).optional() });
 const autoSchema = z.object({ enabled: z.boolean(), restHours: z.number().int().min(0).max(720), triggers: z.object(Object.fromEntries(Object.keys(AUTO_TRIGGERS).map((k) => [k, k === "campaign" ? z.object({ enabled: z.boolean() }) : autoRule]))) });
 /** Commercial limits: only the Super Admin sets these for a business. */
 const limitSchema = z.object({
@@ -102,7 +104,7 @@ const limitSchema = z.object({
 const actions = {
   overview: "view", options: "view", mobile: "view",
   agents: "view", agent_get: "view", agent_save: "agentsEdit", agent_duplicate: "agentsEdit", agent_routing: "agentsEdit", agent_publish: "agentsPublish", agent_restore: "agentsPublish", agent_archive: "agentsPublish", agent_test: "agentsTest", agent_simulate: "agentsTest", agent_active: "agentsPublish", agent_template: "agentsEdit", agent_versions: "view",
-  playground: "agentsTest", session_start: "agentsTest", session_get: "agentsTest", session_save: "agentsTest", session_delete: "agentsTest", tests_get: "agentsTest", test_save: "agentsTest", testcall_get: "settings", testcall_save: "settings", service_get: "settings", service_do: "settings",
+  playground: "agentsTest", session_start: "agentsTest", session_get: "agentsTest", session_save: "agentsTest", session_delete: "agentsTest", tests_get: "agentsTest", test_save: "agentsTest", testcall_get: "settings", testcall_save: "settings", testcall_phone: "settings", service_get: "settings", service_do: "settings",
   knowledge: "knowledge", knowledge_get: "knowledge", knowledge_save: "knowledge", knowledge_website: "knowledge", knowledge_file: "knowledge", knowledge_delete: "knowledge", knowledge_search: "knowledge", knowledge_restore: "knowledge", knowledge_reindex: "knowledge",
   campaigns: "view", campaign_get: "view", campaign_save: "campaigns", campaign_leads: "campaigns", campaign_add: "campaigns", campaign_demo: "campaigns", campaign_action: "campaigns", campaign_run: "campaigns", campaign_check: "campaigns",
   calls: "view", call_get: "view", live: "view", call_place: "callsPlace", queue_cancel: "callsPlace", queue_resume: "campaigns", queue_resolve: "campaigns", call_hangup: "callsPlace", handoff: "view", summary_review: "transcripts", fact_review: "view", transcripts: "transcripts", transcript_translate: "transcripts", intelligence: "transcripts",
@@ -112,12 +114,12 @@ const actions = {
   analytics: "reports",
   numbers: "settings", number_save: "settings", number_delete: "settings", inbound_test: "settings",
   integrations: "settings", provider_save: "settings", provider_test: "settings", provider_approve: "settings", provider_enable: "settings", provider_disable: "settings", campaigns_stop: "campaigns", source_save: "settings",
-  workspace_get: "settings", workspace_settings: "settings", language_check: "settings", live_approve: "settings", live_stop: "settings", auto_get: "settings", auto_save: "settings", auto_cancel: "settings", ai_switch: "settings", audit: "settings",
+  workspace_get: "settings", workspace_settings: "settings", language_check: "settings", live_approve: "settings", live_stop: "settings", auto_get: "settings", auto_save: "settings", auto_cancel: "settings", auto_pause: "settings", auto_limits: "settings", queue_retry: "campaigns", ai_switch: "settings", audit: "settings",
   ai_usage: "billing", billing: "billing", invoice_save: "billingManage", payment_add: "billingManage",
   workspaces: "settings", workspace_create: "settings", workspace_limits: "settings", workspace_status: "settings", provider_policy: "settings", import_priority_voice: "settings",
 };
-const superOnly = new Set(["workspace_create", "workspace_limits", "workspace_status", "provider_policy", "service_get", "service_do"]);
-const approvers = new Set(["provider_approve", "live_approve", "import_priority_voice"]);
+const superOnly = new Set(["workspace_create", "workspace_limits", "workspace_status", "provider_policy", "service_get", "service_do", "auto_limits"]);
+const approvers = new Set(["provider_approve", "live_approve", "testcall_phone", "import_priority_voice"]);
 
 export async function aivoice({ x, env, user, gate, email, now, studioConfig, role }) {
   const permission = Object.hasOwn(actions, x.action) && actions[x.action];
@@ -603,6 +605,8 @@ const handlers = {
     if (!first) blocks.push(found[0]?.reason || "No calling provider is selected.");
     if (agent.status !== "published") blocks.push("The agent is not published.");
     for (const l of agent.config.languages) if (!w.settings.languages[l]?.tested) blocks.push(l + " has not been tested for live calls.");
+    const unproved = await phoneBlock(s, c.ws);
+    if (unproved) blocks.push(unproved);
     if (!(await aiProvider(ctx, "stt", w.settings.providers.stt, w))) blocks.push("Speech recognition is not configured.");
     if (!(await aiProvider(ctx, "tts", w.settings.providers.tts, w))) blocks.push("Speech output is not configured.");
     if (!nextOpen(now, windowFor(w, agent, k, true), k.config.timezone)) blocks.push("The calling hours never overlap.");
@@ -766,6 +770,8 @@ const handlers = {
       check(!lead.demo, "Demo leads are never called.");
       const blocks = await liveBlocks(c);
       check(!blocks.length, blocks[0]);
+      const unproved = await callBlock(s, w, { language: agent.config.languages.includes(lead.language) ? lead.language : agent.config.defaultLanguage, phone: who.phone, single: true });
+      check(!unproved, unproved);
       check(d.confirm === "PLACE REAL CALL", "Confirm that this places a real call.");
     }
     const key = "single:" + d.nonce;
@@ -797,6 +803,26 @@ const handlers = {
     const n = await c.s.run("UPDATE voice_call_queue SET state='queued',reason='',run_at=?,updated_at=? WHERE workspace_id=? AND state='suspended'", c.now, c.now, c.ws);
     await c.audit("Resumed waiting calls", "", { count: n });
     return { resumed: n };
+  },
+  /**
+   * Tries one call again that is on hold, failed, or was not answered. Everything is checked again before it is dialled.
+   * A call whose fate is unknown is never repeated here: a person looks at the provider's record first (queue_resolve).
+   */
+  async queue_retry(c) {
+    const { s, now } = c, q = await mine(c, "voice_call_queue", c.x.id, "Call");
+    await leadFor(c, q.lead_id);
+    check(q.state !== "check", "Look at the provider’s record first. Nobody knows whether this call was made.");
+    const last = await s.one("SELECT status,outcome FROM voice_calls WHERE queue_id=? ORDER BY attempt DESC LIMIT 1", q.id);
+    check(["suspended", "failed"].includes(q.state) || (q.state === "done" && retryable(last)), "This call cannot be tried again.");
+    check(q.attempts < MAX_TRIES, "This call was tried " + q.attempts + " times. A person should take over.");
+    check(q.mode !== "live" || c.x.confirm === "PLACE REAL CALL", "Confirm that this places a real call.");
+    const waiting = await s.one("SELECT id FROM voice_call_queue WHERE workspace_id=? AND mode=? AND phone=? AND id<>? AND state IN ('queued','leased','dialing','suspended','check')", c.ws, q.mode, q.phone, q.id);
+    check(!waiting, "Another call to this customer is already waiting or in progress.");
+    // The state is part of the condition, so two people pressing the button start one call.
+    changed(await s.run("UPDATE voice_call_queue SET state='queued',reason='Tried again by a team member',run_at=?,requeues=0,max_attempts=greatest(max_attempts,attempts+1),lease_token=NULL,updated_at=? WHERE id=? AND state=? AND attempts=?", now, now, q.id, q.state, q.attempts));
+    if (q.campaign_id) await s.run("UPDATE voice_campaign_leads SET state='queued',updated_at=? WHERE campaign_id=? AND lead_id=?", now, q.campaign_id, q.lead_id);
+    await c.audit("Tried a call again", q.lead_id, { mode: q.mode, attempts: q.attempts });
+    return { ok: true };
   },
   /** A person has looked at the provider's log for a call whose fate was unknown. */
   async queue_resolve(c) {
@@ -969,7 +995,7 @@ const handlers = {
   /* ---------------------------------------------------------- appointments */
   async appointments(c) {
     const leads = await visibleLeads(c);
-    return { appointments: (await c.s.all("SELECT * FROM voice_appointments WHERE workspace_id=? AND starts_at>? ORDER BY starts_at LIMIT 500", c.ws, c.now - 30 * 86400000)).filter((r) => leads.has(r.lead_id)).map((r) => ({ id: r.id, lead: r.lead_id, leadName: leads.get(r.lead_id).name, call: r.call_id, startsAt: r.starts_at, minutes: r.minutes, status: r.status, mode: r.mode, by: r.decided_by })) };
+    return { appointments: (await c.s.all("SELECT * FROM voice_appointments WHERE workspace_id=? AND starts_at>? ORDER BY starts_at LIMIT 500", c.ws, c.now - 30 * 86400000)).filter((r) => leads.has(r.lead_id)).map((r) => ({ id: r.id, lead: r.lead_id, leadName: leads.get(r.lead_id).name, call: r.call_id, startsAt: r.starts_at, minutes: r.minutes, status: r.status, mode: r.mode, by: r.decided_by, reminder: r.reminder, remindedAt: r.reminded_at })) };
   },
   async appointment_decide(c) {
     const { s, crm, x, now } = c, a = await mine(c, "voice_appointments", x.id, "Appointment");
@@ -981,7 +1007,7 @@ const handlers = {
     await s.tx(async () => {
       await s.lock(c.ws);
       if (status === "confirmed") check(!(await s.one("SELECT id FROM voice_appointments WHERE workspace_id=? AND mode=? AND status='confirmed' AND id<>? AND starts_at<?::bigint AND starts_at+minutes*60000::bigint>?::bigint", c.ws, a.mode, a.id, starts + a.minutes * 60000, starts)), "That time overlaps a confirmed appointment.");
-      changed(await s.run("UPDATE voice_appointments SET status=?,starts_at=?,decided_by=?,updated_at=? WHERE id=? AND status=?", status, starts, c.email, now, a.id, a.status));
+      changed(await s.run("UPDATE voice_appointments SET status=?,starts_at=?,decided_by=?,updated_at=?,decided_at=?,reminder='',reminded_at=NULL WHERE id=? AND status=?", status, starts, c.email, now, now, a.id, a.status));
       const task = a.task_id && (await crm.find(a.task_id));
       if (task) await crm.update({ ...task, title: task.title.replace(/^(\[Simulation\] )?(Confirm appointment|Appointment|Appointment declined:|Appointment cancelled:)( with)? /, "$1" + { confirmed: "Appointment with ", declined: "Appointment declined: ", cancelled: "Appointment cancelled: " }[status]), due: starts, done: status !== "confirmed", updated: now }, now);
       await c.audit("Appointment " + status, a.lead_id);
@@ -1229,7 +1255,7 @@ const handlers = {
     const d = z.object({ language, enabled: z.boolean(), tested: z.boolean(), evidence: text(500).default("") }).parse(c.x.data);
     check(!d.tested || d.evidence.length >= 20, "Describe the test: who listened, which speech services were used and what was heard.");
     if (d.tested) check(c.w.settings.providers.stt && c.w.settings.providers.tts, "Choose speech recognition and speech output before marking a language as tested.");
-    const open = d.tested && !c.w.settings.languages[d.language].tested ? await kannadaBlock(c.s, c.ws, d.language) : "";
+    const open = d.tested && !c.w.settings.languages[d.language].tested ? humanBlock(await testsOf(c.s, c.ws), d.language) : "";
     check(!open, open);
     await saveSettings(c, { ...c.w.settings, languages: { ...c.w.settings.languages, [d.language]: { enabled: d.enabled, tested: d.tested, evidence: d.evidence, by: c.email, at: c.now } } }, c.x.rev);
     await c.audit("Updated language check", d.language, { tested: d.tested });
@@ -1239,7 +1265,7 @@ const handlers = {
     const d = z.object({ compliance: z.object({ registration: z.literal(true), callerId: z.literal(true), consent: z.literal(true), hours: z.literal(true) }), confirm: z.literal("APPROVE REAL CALLS"), note: text(500, 5) }).safeParse(c.x.data);
     check(d.success, "Confirm every item, add a note and type APPROVE REAL CALLS.");
     check(c.w.settings.limits.monthlySpendMinor > 0 || !(await c.s.one("SELECT id FROM voice_providers WHERE workspace_id=? AND kind='telephony' AND cost_per_minute_minor>0", c.ws)), "The Super Admin must set a monthly spending limit first.");
-    await saveSettings(c, { ...c.w.settings, live: { enabled: true, approvedBy: c.email, approvedAt: c.now, compliance: d.data.compliance, note: d.data.note } }, c.x.rev);
+    await saveSettings(c, { ...c.w.settings, live: { enabled: true, approvedBy: c.email, approvedAt: c.now, compliance: d.data.compliance, note: d.data.note, testPhone: c.w.settings.live.testPhone || "" } }, c.x.rev);
     await c.audit("Approved real calls", c.ws, { note: d.data.note });
     return { ok: true };
   },
@@ -1249,9 +1275,11 @@ const handlers = {
     const counts = Object.fromEntries((await s.all("SELECT q.trigger,count(DISTINCT q.id) AS queued_n,count(DISTINCT v.id) AS calls_n FROM voice_call_queue q LEFT JOIN voice_calls v ON v.queue_id=q.id AND v.started_at>=? WHERE q.workspace_id=? AND (q.created_at>=? OR v.id IS NOT NULL) GROUP BY q.trigger", day, ws, day)).map((r) => [r.trigger, { events: r.queued_n, calls: r.calls_n }]));
     const waiting = await s.one("SELECT count(*) FILTER (WHERE state='queued') AS queued_n,count(*) FILTER (WHERE state='suspended') AS held_n FROM voice_call_queue WHERE workspace_id=? AND trigger NOT IN ('manual','campaign')", ws);
     const rows = await s.all("SELECT q.*,a.name AS agent_name,(SELECT v.id FROM voice_calls v WHERE v.queue_id=q.id ORDER BY v.attempt DESC LIMIT 1) AS call_id FROM voice_call_queue q JOIN voice_agents a ON a.id=q.agent_id WHERE q.workspace_id=? AND q.trigger NOT IN ('manual','campaign') ORDER BY q.updated_at DESC,q.id LIMIT 60", ws);
+    const live = await liveBlocks(c), unproved = await phoneBlock(s, ws);
     return {
+      status: await automationStatus(c, leads, day), paused: !!w.settings.auto.paused, superAdmin: c.owner,
       rev: w.rev, auto: w.settings.auto, on: w.settings.auto.enabled && w.settings.enabled, voiceOn: w.settings.enabled, today: counts, waiting: { queued: waiting.queued_n, held: waiting.held_n },
-      limits: w.settings.limits, hours: w.settings.hours, live: w.settings.live.enabled, blocks: await liveBlocks(c), approver: c.owner || c.role === "Business Owner",
+      limits: w.settings.limits, hours: w.settings.hours, live: w.settings.live.enabled, blocks: unproved ? [...live, unproved] : live, approver: c.owner || c.role === "Business Owner",
       agents: (await s.all("SELECT id,name,active FROM voice_agents WHERE workspace_id=? AND status='published' ORDER BY lower(name)", ws)),
       recent: rows.filter((q) => leads.has(q.lead_id)).map((q) => ({ id: q.id, trigger: q.trigger, lead: q.lead_id, leadName: leads.get(q.lead_id).name, agentName: q.agent_name, mode: q.mode, state: q.state, reason: q.reason, runAt: q.run_at, attempts: q.attempts, maxAttempts: q.max_attempts, call: q.call_id, at: q.updated_at })),
     };
@@ -1267,12 +1295,26 @@ const handlers = {
     const before = real(old), added = real(d).filter((k) => !before.includes(k) || (k !== "campaign" && old.triggers[k].agent !== d.triggers[k].agent));
     if (added.length) {
       check(c.owner || c.role === "Business Owner", "Only the business owner can start real automatic calls.");
-      const blocks = await liveBlocks(c);
-      check(!blocks.length, "Real automatic calls are not possible yet: " + blocks[0]);
+      const blocks = await liveBlocks(c), unproved = blocks[0] || (await phoneBlock(c.s, c.ws));
+      check(!unproved, "Real automatic calls are not possible yet: " + unproved);
       check(c.x.confirm === "CALL AUTOMATICALLY", "Confirm that these events place real calls without asking.");
     }
-    await saveSettings(c, { ...c.w.settings, auto: d }, c.x.rev);
+    await saveSettings(c, { ...c.w.settings, auto: { ...d, paused: !!old.paused } }, c.x.rev);
     await c.audit(d.enabled !== old.enabled ? "Switched automatic calling " + (d.enabled ? "on" : "off") : "Changed automatic calling", c.ws, { on: Object.keys(d.triggers).filter((k) => d.triggers[k].enabled), real: real(d) });
+    return { ok: true };
+  },
+  /** Holds everything that calls by itself, or lets it go on. Calls in progress finish and events keep joining the queue. */
+  async auto_pause(c) {
+    const on = z.boolean().parse(c.x.on);
+    await saveSettings(c, { ...c.w.settings, auto: { ...c.w.settings.auto, paused: on } }, c.w.rev);
+    await c.audit(on ? "Paused automatic calling" : "Continued automatic calling", c.ws);
+    return { ok: true };
+  },
+  /** The founder's limits for this company: calls a day, calls at once, and money. */
+  async auto_limits(c) {
+    const d = z.object({ dailyCalls: z.number().int().min(1).max(20000), concurrentCalls: z.number().int().min(1).max(100), monthlySpendMinor: rupees }).parse(c.x.data);
+    await saveSettings(c, { ...c.w.settings, limits: { ...c.w.settings.limits, ...d } }, c.x.rev);
+    await c.audit("Changed calling limits", c.ws, d);
     return { ok: true };
   },
   /** Drops every automatic call that has not started. Campaigns and single calls stay. */
@@ -1489,6 +1531,32 @@ async function endCall(ctx, call) {
     await ctx.event(call, "control_error", "stop:" + Date.now(), { message: e.message });
     return 0;
   }
+}
+const MAX_TRIES = 6;
+const retryable = (call) => !!call && (["no_answer", "busy", "failed"].includes(call.status) || call.outcome === "no_answer");
+/** What the owner sees at a glance. Every figure is counted now; nothing is remembered or estimated. */
+async function automationStatus(c, leads, day) {
+  const { s, ws, w, now, env } = c, [engine, worker] = await Promise.all([engineStatus(env), workerState(s, now)]);
+  const waiting = await s.one("SELECT count(*) FILTER (WHERE state='queued' AND run_at>?) AS later_n,count(*) FILTER (WHERE state IN ('queued','leased') AND run_at<=?) AS due_n,count(*) FILTER (WHERE state='suspended') AS held_n,count(*) FILTER (WHERE state='check') AS check_n,min(run_at) FILTER (WHERE state='queued' AND run_at>?) AS next_at FROM voice_call_queue WHERE workspace_id=?", now, now, now, ws);
+  const calls = {};
+  for (const mode of ["simulation", "live"]) calls[mode] = await s.one("SELECT count(*) AS calls_n,count(*) FILTER (WHERE status='completed') AS completed_n,count(*) FILTER (WHERE status='failed') AS failed_n,count(*) FILTER (WHERE status IN ('no_answer','busy')) AS missed_n,count(*) FILTER (WHERE outcome IN ('qualified','appointment')) AS qualified_n,count(*) FILTER (WHERE status IN ('placing','ringing','in_progress','unknown')) AS active_n FROM voice_calls WHERE workspace_id=? AND mode=? AND started_at>=?", ws, mode, day);
+  const active = (await s.one("SELECT count(*) AS c_n FROM voice_calls WHERE workspace_id=? AND mode='live' AND status IN ('placing','ringing','in_progress')", ws)).c_n;
+  const providers = [];
+  for (const p of await s.all("SELECT id,name FROM voice_providers WHERE workspace_id=? AND kind='telephony' AND type<>'simulation' ORDER BY lower(name)", ws)) {
+    const r = await readyProvider(c.ctx, w, { id: p.id }, now);
+    providers.push({ id: p.id, name: p.name, ready: !r.reason, busy: !!r.wait, reason: (r.reason || "").replace(p.name + ": ", ""), chosen: p.id === w.settings.providers.telephony });
+  }
+  const look = await s.all(
+    `SELECT q.*,a.name AS agent_name,v.id AS call_id,v.status AS call_status,v.outcome AS call_outcome FROM voice_call_queue q JOIN voice_agents a ON a.id=q.agent_id LEFT JOIN LATERAL (SELECT id,status,outcome FROM voice_calls WHERE queue_id=q.id ORDER BY attempt DESC LIMIT 1) v ON true
+     WHERE q.workspace_id=? AND (q.state IN ('suspended','check','failed') OR (q.state='done' AND (v.status IN ('failed','no_answer','busy') OR v.outcome='no_answer') AND q.updated_at>?)) ORDER BY q.state='check' DESC,q.updated_at DESC,q.id LIMIT 60`, ws, now - 3 * 86400000);
+  const g = c.gate.voice("billing");
+  return {
+    at: now, engine: { state: engine.state, message: engine.message, active: engine.active || 0, limit: engine.limit || 0 }, worker, talking: talking(ws), activeCalls: active,
+    waiting: { later: waiting.later_n, due: waiting.due_n, held: waiting.held_n, check: waiting.check_n, nextAt: waiting.next_at },
+    today: Object.fromEntries(Object.entries(calls).map(([k, r]) => [k, { calls: r.calls_n, completed: r.completed_n, failed: r.failed_n, missed: r.missed_n, qualified: r.qualified_n }])),
+    providers, ...(g ? { spent: { month: (await spending(s, ws, now)).month, limit: w.settings.limits.monthlySpendMinor } } : {}),
+    attention: look.filter((q) => leads.has(q.lead_id)).map((q) => ({ id: q.id, trigger: q.trigger, leadName: leads.get(q.lead_id).name, agentName: q.agent_name, mode: q.mode, state: q.state, reason: q.reason, attempts: q.attempts, at: q.updated_at, call: q.call_id, retry: q.attempts < MAX_TRIES && (["suspended", "failed"].includes(q.state) || (q.state === "done" && retryable({ status: q.call_status, outcome: q.call_outcome }))) })),
+  };
 }
 /** Whether a call in progress sends anything to an outside AI company. */
 const usesOutsideAi = async (c, call) => {

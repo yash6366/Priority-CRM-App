@@ -296,7 +296,7 @@ export async function bridge(ctx, ws, format, call, early = []) {
   }
   if (!speech.stt?.adapter.transcribe || !speech.tts?.adapter.speak) return ws.close();
   const llm = await ctx.model(agent, w), passages = await ctx.passages(agent.id);
-  const talk = await session(ctx, agent, lead, call.language);
+  const talk = await session(ctx, agent, lead, call.language, call);
   const code = LANGUAGE_CODES[talk.lang], stats = { turns: [], interruptions: 0, errors: 0 };
   let stream = null, playing = 0, turn = 0, busy = Promise.resolve(), ended = false, last = now();
   await s.run("UPDATE voice_calls SET status='in_progress',answered_at=coalesce(answered_at,?),updated_at=? WHERE id=? AND status IN ('placing','ringing','unknown','in_progress')", now(), now(), call.id);

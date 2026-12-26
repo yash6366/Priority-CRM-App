@@ -359,7 +359,7 @@ export function normalizeStudioConfig(raw) {
       : "lead_created",
     conditionStage: cleanStr(a.conditionStage, 40),
     conditionService: cleanStr(a.conditionService, 80),
-    action: ["assign_owner", "create_task", "set_stage", "send_notification"].includes(a.action)
+    action: ["assign_owner", "create_task", "ai_call", "set_stage", "send_notification"].includes(a.action)
       ? a.action
       : "send_notification",
     actionTarget: cleanStr(a.actionTarget, 80),

@@ -89,6 +89,9 @@ export const LINES = {
     nameAsk: "Is your name {name}?",
     termAsk: "Did you say {term}?",
     whenAsk: "Shall I request {when}?",
+    remind: "Hello, this is {agent}, the AI assistant at {business}. I am calling about your appointment with us {when}. Will you be able to come?",
+    remindOk: "Thank you. I will tell the team that you are coming.",
+    remindChange: "No problem. I will tell the team. They will contact you about another time.",
     sayAgain: "Sorry. Could you say that once more?",
     stopAsk: "Should we never call you again?",
     payment: "Our team will confirm anything about payment with you. I am not noting it as final.",
@@ -118,6 +121,9 @@ export const LINES = {
     nameAsk: "ನಿಮ್ಮ ಹೆಸರು {name} ಅಲ್ವಾ?",
     termAsk: "{term} ಅಂತ ಹೇಳಿದ್ರಾ?",
     whenAsk: "{when} ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್ ಕೇಳ್ಲಾ?",
+    remind: "ನಮಸ್ಕಾರ, ನಾನು {business} ಇಂದ {agent}, AI ಸಹಾಯಕಿ. {when} ನಮ್ಮ ಜೊತೆ ನಿಮ್ಮ ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್ ಇದೆ. ನಿಮಗೆ ಬರೋಕೆ ಆಗುತ್ತಾ?",
+    remindOk: "ಧನ್ಯವಾದ. ನೀವು ಬರ್ತೀರಾ ಅಂತ ತಂಡಕ್ಕೆ ತಿಳಿಸ್ತೀನಿ.",
+    remindChange: "ಪರವಾಗಿಲ್ಲ. ತಂಡಕ್ಕೆ ತಿಳಿಸ್ತೀನಿ. ಬೇರೆ ಸಮಯದ ಬಗ್ಗೆ ಅವರು ನಿಮ್ಮನ್ನ ಸಂಪರ್ಕಿಸ್ತಾರೆ.",
     sayAgain: "ಕ್ಷಮಿಸಿ, ಇನ್ನೊಂದ್ ಸಲ ಹೇಳ್ತೀರಾ?",
     stopAsk: "ಇನ್ನು ಮುಂದೆ ನಿಮಗೆ ಕರೆ ಮಾಡೋದೇ ಬೇಡ್ವಾ?",
     payment: "ಪೇಮೆಂಟ್ ವಿಷಯ ನಮ್ಮ ತಂಡದವರು ನಿಮ್ಮ ಹತ್ರ ಮಾತಾಡಿ ಖಚಿತಪಡಿಸ್ತಾರೆ.",
@@ -147,6 +153,9 @@ export const LINES = {
     nameAsk: "ನಿಮ್ಮ ಹೆಸರು {name} ಅಲ್ವಾ?",
     termAsk: "{term} ಅಂತ ಹೇಳಿದ್ರಾ?",
     whenAsk: "{when} appointment request ಮಾಡ್ಲಾ?",
+    remind: "ನಮಸ್ಕಾರ, ನಾನು {business} ಇಂದ {agent}, AI assistant. {when} ನಮ್ಮ ಜೊತೆ ನಿಮ್ಮ appointment ಇದೆ. ನಿಮಗೆ ಬರೋಕೆ ಆಗುತ್ತಾ?",
+    remindOk: "Thank you. ನೀವು ಬರ್ತೀರಾ ಅಂತ team ಗೆ ಹೇಳ್ತೀನಿ.",
+    remindChange: "ಪರವಾಗಿಲ್ಲ. Team ಗೆ ಹೇಳ್ತೀನಿ. ಬೇರೆ time ಬಗ್ಗೆ ಅವರು ನಿಮ್ಮನ್ನ contact ಮಾಡ್ತಾರೆ.",
     sayAgain: "Sorry, ಇನ್ನೊಂದ್ ಸಲ ಹೇಳ್ತೀರಾ?",
     stopAsk: "ಇನ್ನು ಮುಂದೆ ನಿಮಗೆ call ಮಾಡೋದೇ ಬೇಡ್ವಾ?",
     payment: "Payment ವಿಷಯ ನಮ್ಮ team ನಿಮ್ಮ ಹತ್ರ ಮಾತಾಡಿ confirm ಮಾಡ್ತಾರೆ.",
@@ -176,6 +185,9 @@ export const LINES = {
     nameAsk: "आपका नाम {name} है?",
     termAsk: "क्या आपने {term} कहा?",
     whenAsk: "क्या {when} के लिए अनुरोध करूँ?",
+    remind: "नमस्ते, मैं {business} से {agent}, एआई सहायक बोल रही हूँ। {when} हमारे साथ आपका अपॉइंटमेंट है। क्या आप आ पाएँगे?",
+    remindOk: "धन्यवाद। मैं टीम को बता दूँगी कि आप आ रहे हैं।",
+    remindChange: "कोई बात नहीं। मैं टीम को बता दूँगी। वे दूसरे समय के लिए आपसे संपर्क करेंगे।",
     sayAgain: "माफ़ कीजिए, एक बार फिर बताएँगे?",
     stopAsk: "क्या आगे से आपको कभी कॉल न करें?",
     payment: "पेमेंट के बारे में हमारी टीम आपसे बात करके पक्का करेगी।",
@@ -275,6 +287,7 @@ export const PERSONAS = [
 export const OUTCOMES = {
   qualified: "Qualified",
   appointment: "Appointment requested",
+  attending: "Coming to the appointment",
   callback: "Callback requested",
   handoff: "Human requested",
   opted_out: "Opted out",
@@ -388,6 +401,7 @@ export const AUTO_TRIGGERS = {
   website: { label: "Website enquiry received", note: "A website lead source sends an enquiry, from a new or an existing customer." },
   follow_up: { label: "Follow-up becomes due", note: "A follow-up reaches its time and was marked for the AI." },
   appointment_callback: { label: "Customer asked for a callback", note: "In an earlier AI call the customer asked to be called again, at the time they gave." },
+  appointment_reminder: { label: "Appointment reminder", note: "Before an appointment that a person confirmed. The customer is asked whether they are coming." },
   campaign: { label: "Calling campaign started", note: "Real calls of a campaign that a person has started. Simulated campaigns do not need this." },
   missed_call: { label: "Missed call", note: "A missed incoming call is logged, or a customer rings while no agent can answer." },
 };
@@ -396,8 +410,9 @@ export const TASK_TRIGGERS = ["follow_up", "appointment_callback"];
 export const AUTO_EXPIRY_DAYS = 3;
 export const defaultAuto = () => ({
   enabled: false,
+  paused: false, // Calls stay in their place and go on after "Continue".
   restHours: 12,
-  triggers: Object.fromEntries(Object.keys(AUTO_TRIGGERS).map((k) => [k, k === "campaign" ? { enabled: false } : { enabled: false, agent: "", mode: "simulation", delayMinutes: k === "appointment_callback" ? 0 : 2, retries: 1, gapMinutes: 60, dailyLimit: 50, ...(k === "follow_up" ? { everyTask: false } : {}) }])),
+  triggers: Object.fromEntries(Object.keys(AUTO_TRIGGERS).map((k) => [k, k === "campaign" ? { enabled: false } : { enabled: false, agent: "", mode: "simulation", delayMinutes: ["appointment_callback", "appointment_reminder"].includes(k) ? 0 : 2, retries: 1, gapMinutes: 60, dailyLimit: 50, ...(k === "follow_up" ? { everyTask: false } : k === "appointment_reminder" ? { leadMinutes: 1440 } : {}) }])),
 });
 export const defaultWorkspaceSettings = () => ({
   enabled: true,
@@ -411,7 +426,7 @@ export const defaultWorkspaceSettings = () => ({
   ai: { external: true, playground: true },
   fallbacks: [],
   allowedTypes: null,
-  live: { enabled: false, approvedBy: "", approvedAt: null, compliance: { registration: false, callerId: false, consent: false, hours: false }, note: "" },
+  live: { enabled: false, approvedBy: "", approvedAt: null, testPhone: "", compliance: { registration: false, callerId: false, consent: false, hours: false }, note: "" },
   auto: defaultAuto(),
   hours: { from: "10:00", to: "19:00" },
   recording: { enabled: false, retentionDays: 90, transcriptDays: 180, transcribe: false },

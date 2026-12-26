@@ -605,6 +605,7 @@ export default function ConfigStudioPanel() {
             <Field name="Action">
               <Select value={newAuto.action} onChange={(value) => setNewAuto({ ...newAuto, action: value })}>
                 <option value="create_task">Create task</option>
+                <option value="ai_call">Let the AI call</option>
                 <option value="send_notification">Send notification</option>
                 <option value="assign_owner">Assign owner</option>
                 <option value="set_stage">Set stage</option>
@@ -613,6 +614,12 @@ export default function ConfigStudioPanel() {
             <Field name="Task / Notification text">
               <input value={newAuto.actionText} onChange={(e) => setNewAuto({ ...newAuto, actionText: e.target.value })} />
             </Field>
+            {["create_task", "ai_call"].includes(newAuto.action) && (
+              <Field name="Minutes to wait first">
+                <input type="number" min={1} max={43200} value={newAuto.delayMinutes} onChange={(e) => setNewAuto({ ...newAuto, delayMinutes: e.target.value })} />
+                {newAuto.action === "ai_call" && <small>Creates a follow-up marked for the AI. It is called only if “Follow-up becomes due” is on under AI Voice, Automatic Calling, and the customer agreed to calls.</small>}
+              </Field>
+            )}
           </div>
           <button
             className="btn primary"

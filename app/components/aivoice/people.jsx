@@ -61,7 +61,7 @@ export function NativeSpeakers() {
   </div>}</Loaded>;
 }
 
-const PARTS = { llm: ["Language model", "Understands and writes the answers"], embed: ["Meaning search", "Finds the right paragraph in the documents"], speech: ["Speech", "Hears and speaks Kannada"] };
+const PARTS = { llm: ["Language model", "Understands and writes the answers"], embed: ["Meaning search", "Finds the right paragraph in the documents"], speech: ["Speech", "Hears and speaks Kannada"], crm: ["CRM server", "Runs this CRM and starts the calls"] };
 const STATES = { ready: ["good", "Ready"], starting: ["warm", "Starting"], restarting: ["warm", "Restarting"], stopped: ["off", "Stopped"], failed: ["bad", "Failed"] };
 const gb = (b) => (b / 1073741824).toFixed(1) + " GB";
 export function LocalAI() {
@@ -70,7 +70,7 @@ export function LocalAI() {
   return <Loaded from={from}>{(d) => { const r = d.resources, up = d.manager.state === "ok"; return <div className="stack">
     <section className="panel pad"><div className="between vwrap"><h2>The company’s own AI</h2><Pill tone={!up ? "bad" : !d.on ? "off" : d.parts.every((p) => p.state === "ready") ? "good" : "warm"}>{!up ? "Not running" : !d.on ? "Stopped" : d.parts.every((p) => p.state === "ready") ? "Ready to talk" : "Not all parts are ready"}</Pill></div>
       {!up && <><p>{d.manager.message}</p>{d.manager.state === "away" && <p className="muted">Command: <code>node --env-file=&lt;settings file&gt; tools/voice-service.mjs start</code></p>}</>}
-      {up && <><div className="vlist">{d.parts.map((p) => <div key={p.name} className="vrow"><span className="grow"><b>{PARTS[p.name]?.[0] || p.name}</b><small>{PARTS[p.name]?.[1]}{p.note ? " · " + p.note : ""}{p.restarts ? " · restarted by itself " + plural(p.restarts, "time") : ""}{r?.parts[p.name] ? " · " + gb(r.parts[p.name].memory) + " memory" : ""}</small></span><Pill tone={STATES[p.state]?.[0]}>{STATES[p.state]?.[1] || p.state}</Pill>{d.on && <button className="btn" disabled={busy} onClick={() => act("restart", p.name, "Restarting")}>Restart</button>}</div>)}</div>
+      {up && <><div className="vlist">{d.parts.map((p) => <div key={p.name} className="vrow"><span className="grow"><b>{PARTS[p.name]?.[0] || p.name}</b><small>{PARTS[p.name]?.[1]}{p.note ? " · " + p.note : ""}{p.restarts ? " · restarted by itself " + plural(p.restarts, "time") : ""}{r?.parts[p.name] ? " · " + gb(r.parts[p.name].memory) + " memory" : ""}</small></span><Pill tone={STATES[p.state]?.[0]}>{STATES[p.state]?.[1] || p.state}</Pill>{d.on && p.name !== "crm" && <button className="btn" disabled={busy} onClick={() => act("restart", p.name, "Restarting")}>Restart</button>}</div>)}</div>
         <p className="muted">“Ready” means it has answered a real question after starting, not only that the program runs.</p>
         {d.engine.active > 0 && <Tick checked={sure} set={setSure}>{plural(d.engine.active, "conversation")} in progress may be cut off</Tick>}
         <div className="buttons">{d.on ? <button className="btn danger" disabled={busy} onClick={() => act("off", "", "Stopping. The rest of the CRM keeps working.")}>Stop the AI</button> : <button className="primary" disabled={busy} onClick={() => act("on", "", "Starting. This takes up to half a minute.")}>Start the AI</button>}</div></>}
@@ -86,12 +86,19 @@ export function LocalAI() {
 
 export function FirstCall() {
   const from = useLoad("testcall_get"), run = useDo(), empty = { id: "", tester: "", checks: Object.fromEntries(Object.keys(CALL_CHECKS).map((k) => [k, "not tried"])), note: "" }, [f, set] = useState(empty);
+  const [tel, setTel] = useState({ phone: "", agreed: false }), setPhone = (data, say) => run("testcall_phone", { data }, { say, then: () => { setTel({ phone: "", agreed: false }); from.reload(); } });
   return <Loaded from={from}>{(d) => <div className="stack">
     <section className="panel pad"><div className="between vwrap"><h2>One test call</h2><Pill tone={d.passed ? "good" : d.ready ? "good" : "warm"}>{d.passed ? "Passed" : d.ready ? "Ready for one call" : "Not ready"}</Pill></div>
       <p>The first real call goes to one telephone of your own team, whose owner has agreed to it. Nothing on this page starts a call.</p>
       <Open list={d.steps} />
       {d.ready && !d.passed && <p>Add the phone’s owner as a lead with their consent, open the lead and choose “AI call”. Call only that person.</p>}
     </section>
+    {!d.passed && d.approver && <form className="panel pad formgrid" onSubmit={submit(() => setPhone(tel, "Test telephone saved"))}>
+      <h2 className="span">Test telephone</h2><p className="span muted">{d.testPhone ? "The number ending in " + d.testPhone + " may be called for the test." : "No number may be called yet."} Every other real call stays blocked until the test has passed.</p>
+      <Text name="Telephone number" type="tel" value={tel.phone} required maxLength={30} set={(phone) => setTel({ ...tel, phone })} />
+      <Tick checked={tel.agreed} set={(agreed) => setTel({ ...tel, agreed })}>The owner of this telephone agreed to a test call from an AI</Tick>
+      <div className="span buttons"><button className="primary" disabled={!tel.agreed}>Save number</button>{d.testPhone && <button type="button" className="btn" onClick={() => setPhone({ phone: "", agreed: false }, "Test telephone removed")}>Remove number</button>}</div>
+    </form>}
     {d.calls.length > 0 && <form className="panel pad formgrid" onSubmit={submit(() => run("testcall_save", { data: f }, { say: "Test call recorded", then: () => { set(empty); from.reload(); } }))}>
       <h2 className="span">What happened on the call</h2>
       <Pick name="Call" value={f.id} required set={(id) => set({ ...f, id })} options={[["", "Choose"], ...d.calls.map((c) => [c.id, when(c.at) + ", " + c.provider + ", " + length(c.seconds)])]} /><Text name="Who took the call" value={f.tester} required maxLength={60} set={(tester) => set({ ...f, tester })} />

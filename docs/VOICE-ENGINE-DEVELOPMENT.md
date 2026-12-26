@@ -46,16 +46,19 @@ node --env-file=.dev-data/voice-demo.env tools/voice-service.mjs start
 
 Use `status`, `log`, `restart llm` (or `embed`, `speech`), `off`, `on` and `stop` in place of `start`. `off` stops the models but keeps the manager, so that the owner can start them again under AI Voice, Settings, Local AI. A second start is refused. Logs are in `voice-engine/runtime/logs` and hold no conversation. Paths, ports and graphics use are settings, listed at the top of the file.
 
-**Start with Windows.** This changes the computer, so the owner decides. The owner approved it on 26 December 2026 and the task "Priority Voice AI" is set up on the development laptop. It starts the AI without a window when that person signs in, needs no administrator rights, and never starts a second copy. Starting it through Windows was tested; a real restart of the computer was not. For another computer, replace the folder and the settings file:
+`stop` and `off` last until someone uses `on` or `start`, also after a crash or a restart of the computer.
+
+**Start with Windows.** This changes the computer, so the owner decides. The owner approved it on 26 December 2026 for the development laptop. It starts the AI without a window at sign-in, starts it again within five minutes if the manager itself ended, needs no administrator rights, and never starts a second copy:
 
 ```powershell
-$me = "$env:USERDOMAIN\$env:USERNAME"
-$action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument "--headless `"$((Get-Command node).Source)`" --env-file=.dev-data/voice-demo.env tools/voice-service.mjs start" -WorkingDirectory "D:\Priority\Priority-CRM"
-$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-Register-ScheduledTask -TaskName "Priority Voice AI" -Action $action -Settings $settings -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $me) -Principal (New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited)
+node --env-file=.dev-data/voice-demo.env tools/voice-service.mjs startup install .dev-data/voice-demo.env
 ```
 
-To undo it: `Unregister-ScheduledTask -TaskName "Priority Voice AI"`.
+`startup` alone shows the state; `startup uninstall` removes it.
+
+**Development and production.** `VOICE_PROFILE=production` in the settings file gives separate ports (9765, 9080, 9081, 9764), logs, startup task and secret. Set the same line in the production CRM's settings, so that it finds the right manager. Both profiles at once need more graphics memory than a 6 GB card has.
+
+**The CRM server too.** `VOICE_CRM_ENV=<settings file>` also keeps `dist/server.mjs` running, on `VOICE_CRM_PORT` (4310). The manager passes the file's name on and never reads it. The development profile refuses `.env` and `.env.local`.
 
 ### The model program
 

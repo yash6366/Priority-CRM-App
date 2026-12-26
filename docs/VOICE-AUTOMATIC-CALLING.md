@@ -13,8 +13,11 @@ Open **AI Voice → Automatic Calling**.
 | Website enquiry received | A website lead source sends an enquiry, also from an existing customer |
 | Follow-up becomes due | The task was marked "Let the AI call", or you chose every follow-up |
 | Customer asked for a callback | In an earlier AI call. At the time they gave |
+| Appointment reminder | Before an appointment a person confirmed. You choose how long before |
 | Calling campaign started | Real campaigns only. A person still starts each one |
 | Missed call | An incoming call is logged as missed, or a known customer rings and no agent can answer |
+
+CRM Studio workflow rules can also ask for a call with the action "Let the AI call". It makes a follow-up marked for the AI, so "Follow-up becomes due" must be on.
 
 Each event has its own switch, agent, waiting time, retries, time between tries, daily maximum, and choice of simulation or real call.
 
@@ -29,7 +32,11 @@ Checked when the event happens **and again right before every try**:
 5. Workspace, provider and event limits allow it: calls a day, calls at once, money.
 6. The provider is approved, tested and on (real calls).
 7. The follow-up is still open and was not moved.
-8. The customer was not called in the last 12 hours. You can change this. Callbacks they asked for are exempt.
+8. The customer was not called in the last 12 hours. You can change this. Callbacks they asked for and appointment reminders are exempt.
+
+9. People have proved it (real calls): conversations by microphone, then one test call. See the [automation report](VOICE-AUTOMATION-REPORT.md#4-telephone-and-proof-before-real-calls).
+
+**Pause** holds everything in its place until you press Continue.
 
 If consent comes after the lead, the call is queued then, up to three days after the lead arrived. A first try that is more than three days late is dropped. Leads that may not be called are listed with the reason.
 

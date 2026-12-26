@@ -5,6 +5,7 @@ import { connect, tone, until } from "./support/stream.mjs";
 import { backend } from "./support/fixture.mjs";
 import { consent, enableVoice, lead, ok, publishedAgent, workingTime } from "./support/voice.mjs";
 import { runQueue } from "../server/aivoice/calls.mjs";
+import { prove } from "./support/telephony.mjs";
 import { formats, fromMulaw, listener, resample, toMulaw } from "../server/aivoice/media.mjs";
 process.env.CRM_VOICE_PRIVATE_HOSTS = "speech.example.com";
 
@@ -52,6 +53,7 @@ async function liveCall(t, said) {
   ok(await owner.voice("number_save", { data: { provider: providers.telephony, number: "+918000000001", authorised: true, note: "Fictional", outbound: true, inbound: false } }));
   const rev = async () => ok(await owner.voice("workspace_get")).rev;
   ok(await owner.voice("workspace_settings", { rev: await rev(), data: { providers } }));
+  await prove(b);
   ok(await owner.voice("language_check", { rev: await rev(), data: { language: "English", enabled: true, tested: true, evidence: "Test fixture: mocked speech services only" } }));
   ok(await owner.voice("live_approve", { rev: await rev(), data: { compliance: { registration: true, callerId: true, consent: true, hours: true }, confirm: "APPROVE REAL CALLS", note: "Mocked test" } }));
   ok(await owner.crm({ op: "save", data: lead("p1", "+919800000001") }));

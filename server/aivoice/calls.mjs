@@ -14,6 +14,8 @@ import { digest, records, store, token, uid } from "./store.mjs";
 import { aiBlock } from "./usage.mjs";
 import { tidySessions } from "./sessions.mjs";
 import { autoHold, finishTask, scanDue } from "./auto.mjs";
+import { callBlock } from "./gates.mjs";
+import { alive } from "./worker.mjs";
 
 const ACTIVE = activeStatuses.map((s) => `'${s}'`).join(",");
 const LEASE = 120000;
@@ -223,7 +225,8 @@ export async function runQueue(env, { limit = 10, workspace = null, campaign = n
   const items = await s.all(
     `UPDATE voice_call_queue SET state='leased',lease_token=?,lease_until_at=?,updated_at=? WHERE id IN (
        SELECT q.id FROM voice_call_queue q LEFT JOIN voice_campaigns c ON c.id=q.campaign_id
-       WHERE q.state='queued' AND q.run_at<=? AND (c.id IS NULL OR c.status='running') ${scope.map(([k]) => `AND q.${k}=?`).join(" ")}
+       WHERE q.state='queued' AND q.run_at<=? AND (c.id IS NULL OR c.status='running')
+       AND (q.trigger='manual' OR (q.trigger='campaign' AND q.mode='simulation') OR NOT EXISTS (SELECT 1 FROM voice_workspaces w WHERE w.id=q.workspace_id AND (w.settings->'auto'->>'paused')='true')) ${scope.map(([k]) => `AND q.${k}=?`).join(" ")}
        ORDER BY q.run_at,q.created_at,q.id LIMIT ${Number(limit)} FOR UPDATE OF q SKIP LOCKED) RETURNING *`,
     lease, now + LEASE, now, now, ...scope.map(([, v]) => v),
   );
@@ -269,8 +272,9 @@ async function memory(ctx, workspace, lead, config) {
   if (!config.memory?.enabled) return [];
   return (await ctx.s.all("SELECT s.summary FROM voice_summaries s JOIN voice_calls c ON c.id=s.call_id WHERE c.workspace_id=? AND c.lead_id=? AND c.mode='live' ORDER BY c.started_at DESC LIMIT ?", workspace, lead.id, Math.min(5, config.memory.calls || 3))).map((r) => r.summary);
 }
-export async function session(ctx, agent, lead, language) {
-  return engine.start({ config: agent.config, name: agent.name, language, memory: await memory(ctx, agent.workspace_id, lead, agent.config), lead });
+export async function session(ctx, agent, lead, language, call = null) {
+  const about = call?.queue_id && (await ctx.s.one("SELECT a.starts_at FROM voice_call_queue q JOIN voice_appointments a ON a.id=q.source_ref AND a.workspace_id=q.workspace_id WHERE q.id=? AND q.trigger='appointment_reminder'", call.queue_id));
+  return engine.start({ reminder: about?.starts_at || null, config: agent.config, name: agent.name, language, memory: await memory(ctx, agent.workspace_id, lead, agent.config), lead });
 }
 const pickPersona = (seed) => ["interested", "callback", "book", "human", "no_answer", "interested", "stop"][parseInt(digest(seed).slice(0, 6), 16) % 7];
 
@@ -310,7 +314,7 @@ async function runSimulated(ctx, item, now) {
   await ctx.event(call, "simulated", "start", { persona }, now);
   if (persona === "no_answer") await complete(ctx, call.id, { status: "no_answer", seconds: 0 }, now);
   else {
-    const talk = await session(ctx, agent, lead, language);
+    const talk = await session(ctx, agent, lead, language, call);
     const seconds = await engine.simulate(talk, persona, now, { passages: await ctx.passages(agent.id) });
     await complete(ctx, call.id, { status: "completed", seconds: Math.min(seconds, agent.config.limits.minutes * 60), result: engine.result(talk) }, now);
   }
@@ -342,6 +346,8 @@ async function runLive(ctx, item, now) {
   if (!w.settings.callTypes.outbound) return suspend(ctx, item, "Outbound calls are switched off.", now);
   const language = agent.config.languages.includes(lead.language) ? lead.language : agent.config.defaultLanguage;
   if (!w.settings.languages[language]?.enabled || !w.settings.languages[language]?.tested) return suspend(ctx, item, language + " has not been tested for live calls.", now);
+  const proof = { language, phone: item.phone, single: item.trigger === "manual" }, unproved = await callBlock(s, w, proof);
+  if (unproved) return suspend(ctx, item, unproved, now);
   const speech = await speechFor(ctx, w, agent);
   if (speech.reason) return suspend(ctx, item, speech.reason, now);
   const costly = speech.engine && (await aiBlock(ctx, w, agent, speech.ready, agent.config.limits.minutes, now));
@@ -372,6 +378,8 @@ async function runLive(ctx, item, now) {
       }
       const current = await ctx.workspace(w.id), limits = current.settings.limits;
       if (workspaceBlocks(ctx, current).length) return { stop: await suspend(ctx, item, workspaceBlocks(ctx, current)[0], now) };
+      const open = await callBlock(s, current, proof);
+      if (open) return { stop: await suspend(ctx, item, open, now) };
       const off = await held(ctx, current, item, now);
       if (off) return { stop: off };
       const count = async (sql, ...a) => (await s.one("SELECT count(*) AS c_n FROM voice_calls WHERE mode='live' AND " + sql, ...a)).c_n;
@@ -421,6 +429,9 @@ async function runLive(ctx, item, now) {
       await s.run("UPDATE voice_calls SET provider_call_id=?,status=CASE WHEN status='placing' THEN 'ringing' ELSE status END,updated_at=? WHERE id=?", id, Date.now(), call.id);
       await s.run("UPDATE voice_providers SET failures=0 WHERE id=?", r.provider.id);
       await ctx.event(call, "placed", "placed", { provider: r.provider.type });
+      // The emergency stop may have been pressed while the provider was being asked. It could not end this call yet.
+      const after = await ctx.workspace(w.id);
+      if (workspaceBlocks(ctx, after).length) await hangUp(ctx, { ...call, provider_call_id: id });
       return { id: item.id, call: call.id };
     }
     if (!failure?.rejected) {
@@ -447,6 +458,17 @@ async function runLive(ctx, item, now) {
   return suspend(ctx, item, reason || "No calling provider is selected.", now, last?.provider?.id);
 }
 
+async function hangUp(ctx, call) {
+  try {
+    const p = await connection(ctx, call);
+    if (!p.adapter.hangup) throw Error("This provider cannot end a call from here.");
+    await p.adapter.hangup({ ...p, id: call.provider_call_id });
+    await ctx.event(call, "stopped", "stopped", { reason: "Real calls were switched off" });
+  } catch (e) {
+    await ctx.event(call, "control_error", "stop:" + Date.now(), { message: e.message });
+    await ctx.notify("me", "End an AI call yourself", "Real calls were switched off while a call was starting, and the provider did not confirm that it ended. " + e.message, "lead", call.lead_id, Date.now());
+  }
+}
 /** Ends a call once. Later or repeated provider events change nothing. */
 export async function complete(ctx, callId, { status, seconds = 0, costMinor = null, result = null, error = "" }, now = Date.now()) {
   const { s, crm } = ctx;
@@ -689,9 +711,12 @@ export async function retention(env, now = Date.now()) {
 export async function tick(env) {
   const now = Date.now(), ctx = context(env);
   // Serverless hosts cannot hold a call open, so they leave live work for the dedicated server.
-  await scanDue(env, now);
-  const results = await runQueue(env, { now, mode: env.MEDIA_AVAILABLE ? null : "simulation" });
-  await reconcile(env, now);
+  // One part that fails must not keep the others from their work.
+  const failed = [], part = async (name, f) => { try { return await f(); } catch (e) { failed.push(name); console.error("Voice work failed", { part: name, code: e.code || "", name: e.name, message: e.message }); } };
+  await part("finding due calls", () => scanDue(env, now));
+  const results = (await part("the call queue", () => runQueue(env, { now, mode: env.MEDIA_AVAILABLE ? null : "simulation" }))) || [];
+  await part("asking providers about open calls", () => reconcile(env, now));
+  await alive(ctx.s, { live: env.MEDIA_AVAILABLE, error: failed.join(", "), now });
   const due = await ctx.s.one("INSERT INTO maintenance(job,updated) VALUES('voice-retention',?) ON CONFLICT(job) DO UPDATE SET updated=excluded.updated WHERE maintenance.updated<? RETURNING job", now, now - 3600000);
   if (due) await retention(env, now);
   return results.length;

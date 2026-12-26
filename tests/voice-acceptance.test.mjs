@@ -53,10 +53,10 @@ test("a report needs every line and saved detail checked, by the person who spok
   assert.equal(r.judged.ok, false);
   // The conversation itself still holds what was heard.
   assert.match(ok(await s.owner.voice("session_get", { id: a.s.id })).session.turns.map((v) => v.text).join(), /ಆಡ್ಸ್/);
-  // Without native acceptance, Kannada cannot be marked as tested for calls. Other languages are not affected.
+  // Without native acceptance, Kannada cannot be marked as tested for calls. Another language needs a person's own conversation in it.
   const rev = async () => ok(await s.owner.voice("workspace_get")).rev, evidence = "Someone listened to it carefully";
   refused(await s.owner.voice("language_check", { rev: await rev(), data: { language: "Kannada", enabled: true, tested: true, evidence } }), /Native Kannada speakers have not accepted/);
-  ok(await s.owner.voice("language_check", { rev: await rev(), data: { language: "English", enabled: true, tested: true, evidence } }));
+  refused(await s.owner.voice("language_check", { rev: await rev(), data: { language: "English", enabled: true, tested: true, evidence } }), /No person has tested a conversation in English/);
   const call = ok(await s.owner.voice("testcall_get"));
   assert.equal(call.ready, false);
   assert.equal(call.steps[0].ok, false);

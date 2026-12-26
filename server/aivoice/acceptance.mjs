@@ -1,25 +1,14 @@
 // Tests by people, the owner's view of the local AI, and the checklist for a first telephone call.
 import { z } from "zod";
-import { check } from "../meta.mjs";
+import { check, phone as normal } from "../meta.mjs";
 import { ACCEPTANCE, CALL_CHECKS, KANNADA, RATINGS, REGIONS, SCENARIOS, compare, figures, judge } from "../../app/voice-acceptance.mjs";
 import { FIELDS } from "./evidence.mjs";
 import { factsOf } from "./calls.mjs";
+import { phonePassed, testView as view, testsOf } from "./gates.mjs";
 import { engineStatus, talking } from "./sessions.mjs";
 import { uid } from "./store.mjs";
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/), count = z.number().int().min(0).max(100);
-const view = (t) => ({
-  id: t.id, conversation: t.conversation, way: t.way, speaker: t.speaker, native: t.native, tester: t.tester, region: t.region, scenario: t.scenario, language: t.language, words: t.words, wordErrors: t.word_errors, letters: t.letters, letterErrors: t.letter_errors, unheard: t.unheard,
-  fields: t.fields, invented: t.invented, ratings: t.ratings, checks: t.checks, replyMs: t.reply_ms, lines: t.lines, setup: t.setup, note: t.note, by: t.created_by, at: t.created_at,
-});
-export const testsOf = async (s, ws) => (await s.all("SELECT * FROM voice_tests WHERE workspace_id=? ORDER BY created_at DESC,id", ws)).map(view);
-/** Kannada on the telephone needs native speakers' results, not only a note that someone tested it. */
-export async function kannadaBlock(s, ws, language) {
-  if (!KANNADA.includes(language)) return "";
-  const open = judge(await testsOf(s, ws)).list.filter((x) => !x.ok);
-  return open.length ? "Native Kannada speakers have not accepted the agent yet. Still open: " + open.map((x) => x.text.toLowerCase() + " (" + x.now + ")").join("; ") + "." : "";
-}
-
 /** Asks the manager of the local AI, a separate program on the same computer. Never throws. */
 async function manager(env, method, path) {
   const link = env.VOICE_ENGINE;
@@ -94,9 +83,19 @@ export const acceptanceHandlers = {
       { text: "The local AI is ready", ok: engine.state === "ready", detail: engine.message },
       { text: "Kannada is marked as tested for calls", ok: kannada.length > 0, detail: kannada.length ? "" : "Settings, Languages. This opens after the first step." },
       { text: "Everything needed for real calls is in place, and the owner approved it", ok: !blocks.length, detail: blocks.join(" ") },
+      { text: "The test telephone is set", ok: !!w.settings.live.testPhone, detail: w.settings.live.testPhone ? "Number ending in " + w.settings.live.testPhone.slice(-4) + ". Until the test has passed, no other number can be called." : "Enter it below, after its owner has agreed." },
       { text: "Automatic calling is off", ok: !w.settings.auto.enabled, detail: w.settings.auto.enabled ? "Switch it off for the first call, so that only the one call you start is made." : "" },
     ];
-    return { steps, ready: steps.every((x) => x.ok), calls, done: phone, passed: phone.some((t) => Object.keys(CALL_CHECKS).every((k) => t.checks[k] === "yes")) };
+    return { steps, ready: steps.every((x) => x.ok), calls, done: phone, passed: phonePassed(all), testPhone: w.settings.live.testPhone ? w.settings.live.testPhone.slice(-4) : "", approver: c.owner || c.role === "Business Owner" };
+  },
+  /** The one telephone that may be called before the test has passed. */
+  async testcall_phone(c) {
+    const d = z.object({ phone: z.string().trim().max(30), agreed: z.boolean() }).parse(c.x.data), phone = d.phone ? normal(d.phone) : "";
+    check(!phone || /^\d{8,15}$/.test(phone), "Enter a complete telephone number.");
+    check(!phone || d.agreed, "The owner of this telephone has to agree first.");
+    check(await c.s.run("UPDATE voice_workspaces SET settings=jsonb_set(settings,'{live}',coalesce(settings->'live','{}'::jsonb)||jsonb_build_object('testPhone',?::text)),rev=rev+1,updated_at=? WHERE id=?", phone, c.now, c.ws), "Workspace not found.");
+    await c.audit(phone ? "Set the test telephone" : "Removed the test telephone", phone.slice(-4), { agreed: d.agreed });
+    return { ok: true };
   },
   async testcall_save(c) {
     const d = z.object({ id, tester: z.string().trim().min(1, "Enter who took the call.").max(60), checks: z.object(Object.fromEntries(Object.keys(CALL_CHECKS).map((k) => [k, z.enum(["yes", "no", "not tried"])]))), note: z.string().trim().max(1000).default("") }).parse(c.x.data);

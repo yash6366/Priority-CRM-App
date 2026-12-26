@@ -3,6 +3,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { graph, phone as normal } from "../meta.mjs";
+import { callBlock } from "./gates.mjs";
 import { leadsArrived, missedCall, sourceTrigger } from "./auto.mjs";
 import { LANGUAGES, MAIN_WORKSPACE, activeStatuses } from "../../app/voice-config.mjs";
 import { adapters, fingerprint } from "./telephony.mjs";
@@ -161,7 +162,7 @@ async function takeCall(ctx, p, event) {
   const r = await route(ctx, w, { number, phone: from, at: now });
   if (!r.agent || r.closed) return no;
   const language = r.agent.config.defaultLanguage;
-  if (!w.settings.languages[language]?.tested) return no;
+  if (!w.settings.languages[language]?.tested || (await callBlock(s, w, { language, phone: from, single: true }))) return no;
   const media = token();
   return s.tx(async () => {
     await s.lock(w.id);

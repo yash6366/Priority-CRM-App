@@ -30,7 +30,7 @@ Keep `CHANNEL_KEY` safe and unchanged. Without it, stored provider credentials c
 
 1. **Back up the database** (`pg_dump` with the direct connection string).
 2. Try the upgrade on a copy first. On Neon, use a branch.
-3. Deploy. The server applies `0008_ai_voice.sql`, `0009_voice_engine.sql` and `0010_automatic_calling.sql` once each, at start.
+3. Deploy. The server applies each new file in `drizzle/` once. The latest is `0013_voice_automation.sql`.
 4. Check that leads, tasks and sign-in work. AI Voice stays off until you switch it on.
 
 To go back, deploy the previous version. It ignores the new tables. Do not drop them if you want to keep consent and call history.
@@ -41,6 +41,7 @@ To go back, deploy the previous version. It ignores the new tables. Do not drop 
 |---|---|---|
 | CRM, agents, documents, reports | Yes | Yes |
 | Simulated campaigns | Yes, with a scheduler (see [API.md](ai-voice/API.md)) | Yes, automatic |
+| Automatic calling | No. Nothing runs in the background, unless you add a scheduler for simulations | Yes, automatic |
 | Playground and real AI calls | No. It cannot hold live audio | Yes, with the voice engine |
 
 Both can use the same database.

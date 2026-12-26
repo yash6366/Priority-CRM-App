@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { backend } from "./fixture.mjs";
 import { consent, enableVoice, lead, ok, publishedAgent, workingTime } from "./voice.mjs";
+import { CALL_CHECKS } from "../../app/voice-acceptance.mjs";
 import { runQueue } from "../../server/aivoice/calls.mjs";
 // No DNS or network: this invented host is allow-listed and answered by the mocks.
 process.env.CRM_VOICE_PRIVATE_HOSTS = "speech.example.com,pbx.example.com,127.0.0.1:8080";
@@ -30,8 +31,13 @@ export function providers(t) {
   t.after(() => { globalThis.fetch = real; });
   return { seen, state, placed: (name) => seen.filter((r) => r.place && (!name || r.name === name)) };
 }
+/** What people have to prove before a real call. Invented results, for tests only. */
+export async function prove(b) {
+  for (const [id, way, checks] of [["proof-mic", "microphone", {}], ["proof-phone", "telephone", Object.fromEntries(Object.keys(CALL_CHECKS).map((k) => [k, "yes"]))]])
+    await b.storage.DB.prepare("INSERT INTO voice_tests(id,workspace_id,conversation,way,speaker,tester,scenario,language,checks,created_by,created_at,updated_at) VALUES(?,'main',?,?,'human','Test fixture','fixture','English',?,'fixture',1,1)").bind(id, id, way, JSON.stringify(checks)).run();
+}
 /** Everything the owner must do before a real call, with approval of each paid provider. */
-export async function liveSetup(t, types = ["exotel"], { agent: extra, ...options } = {}) {
+export async function liveSetup(t, types = ["exotel"], { agent: extra, unproved = false, ...options } = {}) {
   const b = await backend(t, { external: true, dedicated: true, ...options }), { owner } = b, mock = providers(t);
   await enableVoice(owner);
   const agent = await publishedAgent(owner, "Asha", extra);
@@ -52,7 +58,8 @@ export async function liveSetup(t, types = ["exotel"], { agent: extra, ...option
   }
   const rev = async () => ok(await owner.voice("workspace_get")).rev;
   ok(await owner.voice("workspace_settings", { rev: await rev(), data: { providers: { telephony: ids[types[0]], stt: ids.stt, tts: ids.tts, llm: "" } } }));
-  ok(await owner.voice("language_check", { rev: await rev(), data: { language: "English", enabled: true, tested: true, evidence: "Test fixture: mocked speech services only" } }));
+  if (!unproved) await prove(b);
+  if (!unproved) ok(await owner.voice("language_check", { rev: await rev(), data: { language: "English", enabled: true, tested: true, evidence: "Test fixture: mocked speech services only" } }));
   ok(await owner.voice("live_approve", { rev: await rev(), data: { compliance: { registration: true, callerId: true, consent: true, hours: true }, confirm: "APPROVE REAL CALLS", note: "Automated test with mocks" } }));
   const person = async (id, phone) => { ok(await owner.crm({ op: "save", data: lead(id, phone) })); ok(await consent(owner, id)); };
   const place = (id, nonce = id) => owner.voice("call_place", { data: { lead: id, agent, mode: "live", nonce, confirm: "PLACE REAL CALL" } });

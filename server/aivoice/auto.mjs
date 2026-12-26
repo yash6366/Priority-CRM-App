@@ -3,6 +3,7 @@
 // checked separately by the queue and cannot be relaxed here.
 import { AUTO_EXPIRY_DAYS, AUTO_TRIGGERS, TASK_TRIGGERS, workspaceOf } from "../../app/voice-config.mjs";
 import { context, enqueue, enrolNewLeads, personBlock } from "./calls.mjs";
+import { canRemind } from "./engine.mjs";
 import { DEFAULT_ZONE, startOfLocalDay } from "./time.mjs";
 
 const DAY = 86400000;
@@ -86,6 +87,36 @@ export async function scanDue(env, now = Date.now()) {
       if (r?.blocked && rule.mode === "live") await ctx.notify(task.owner, "Please make this call yourself", task.title + ". The AI did not call: " + r.blocked, "lead", lead.id, now);
     }
   }
+  return queued + (await scanReminders(ctx, now));
+}
+/** Confirmed appointments whose reminder is due. One made at shorter notice than the reminder time needs none. */
+async function scanReminders(ctx, now) {
+  const { s, crm } = ctx;
+  let queued = 0;
+  for (const { id: ws } of await s.all("SELECT id FROM voice_workspaces WHERE status='active' AND (settings->'auto'->>'enabled')='true'")) {
+    const w = await ctx.workspace(ws), rule = ruleFor(w, "appointment_reminder");
+    if (!rule?.agent) continue;
+    const ahead = rule.leadMinutes * 60000;
+    const rows = await s.all(
+      `SELECT a.* FROM voice_appointments a WHERE a.workspace_id=? AND a.status='confirmed' AND a.starts_at>? AND a.starts_at<=? AND coalesce(a.decided_at,a.updated_at)<=a.starts_at-?
+       AND NOT EXISTS (SELECT 1 FROM voice_call_queue q WHERE q.workspace_id=a.workspace_id AND q.source_ref=a.id AND q.trigger='appointment_reminder' AND q.idempotency_key LIKE '%:'||a.starts_at) ORDER BY a.starts_at LIMIT 100`,
+      ws, now, now + ahead, ahead,
+    );
+    for (const a of rows) {
+      const lead = await crm.find(a.lead_id), agent = await ctx.agent(rule.agent, ws);
+      if (!lead || !agent || workspaceOf(lead) !== ws) continue;
+      const ref = a.id + ":" + a.starts_at;
+      let r;
+      // An appointment from a simulation is not real, so nobody is telephoned about it.
+      if (!canRemind(agent.config, lead.language) || (a.mode === "simulation" && !lead.demo)) {
+        const blocked = a.mode === "simulation" && !lead.demo ? "The appointment comes from a simulation." : "The agent has no reminder wording in this customer’s language.";
+        await enqueue(ctx, { workspace: w, lead, agentId: agent.id, mode: rule.mode, runAt: now, key: "appointment_reminder:" + ref, by: "automation", trigger: "appointment_reminder", ref: a.id, blocked, now });
+        r = { blocked };
+      } else r = await trigger(ctx, "appointment_reminder", lead, { ref, at: now, final: true, sourceRef: a.id });
+      if (r?.queued) queued++;
+      if (r?.blocked && rule.mode === "live") await ctx.notify(lead.owner, "Please remind " + lead.name + " yourself", "The AI did not call about the appointment: " + r.blocked, "lead", lead.id, now);
+    }
+  }
   return queued;
 }
 
@@ -98,6 +129,7 @@ export async function autoHold(ctx, w, item, now) {
   if (item.trigger === "manual" || (item.trigger === "campaign" && item.mode === "simulation")) return null;
   const a = w.settings.auto, rule = a.triggers[item.trigger];
   if (!a.enabled) return { reason: "Automatic calling is switched off.", hold: true };
+  if (a.paused) return { reason: "Automatic calling is paused.", at: now };
   if (!rule?.enabled) return { reason: "Automatic calls for “" + AUTO_TRIGGERS[item.trigger].label + "” are switched off.", hold: true };
   if (item.trigger === "campaign") return null;
   if (rule.mode !== item.mode) return { reason: "This rule was changed to " + (rule.mode === "live" ? "real calls" : "simulation") + " after the call was queued." };
@@ -107,8 +139,14 @@ export async function autoHold(ctx, w, item, now) {
     if (!task || task.done) return { reason: "The follow-up was finished or removed." };
     if (item.attempts === 0 && !item.idempotency_key.endsWith(":" + task.due)) return { reason: "The follow-up was moved to another time." };
   }
-  // Not for a callback: the customer asked for that one.
-  if (item.attempts === 0 && item.trigger !== "appointment_callback" && a.restHours) {
+  if (item.trigger === "appointment_reminder") {
+    const p = await s.one("SELECT status,starts_at FROM voice_appointments WHERE id=? AND workspace_id=?", item.source_ref, w.id);
+    if (p?.status !== "confirmed") return { reason: "The appointment is no longer confirmed." };
+    if (!item.idempotency_key.endsWith(":" + p.starts_at)) return { reason: "The appointment was moved to another time." };
+    if (p.starts_at <= now) return { reason: "The appointment time has passed." };
+  }
+  // Not for a callback or an appointment: the customer asked for those.
+  if (item.attempts === 0 && !["appointment_callback", "appointment_reminder"].includes(item.trigger) && a.restHours) {
     const last = await s.one("SELECT 1 AS x FROM voice_calls WHERE workspace_id=? AND phone=? AND mode=? AND status<>'failed' AND started_at>? LIMIT 1", w.id, item.phone, item.mode, now - a.restHours * 3600000);
     if (last) return { reason: "This customer was already called in the last " + a.restHours + " hours." };
   }
@@ -120,6 +158,16 @@ export async function autoHold(ctx, w, item, now) {
 
 /** Closes the follow-up a call was made for once the customer was reached, or tells its owner that nobody was. */
 export async function finishTask(ctx, item, call, now) {
+  if (item.trigger === "appointment_reminder") {
+    const last = item.attempts >= item.max_attempts, reminder = { attending: "coming", handoff: "change", callback: "change", appointment: "change", no_answer: "no_answer" }[call.outcome] || "unclear";
+    if (reminder === "no_answer" && !last) return;
+    const a = await ctx.s.one("UPDATE voice_appointments SET reminder=?,reminded_at=? WHERE id=? AND workspace_id=? RETURNING *", reminder, now, item.source_ref, item.workspace_id);
+    const who = a && (await ctx.crm.find(a.lead_id)), task = a?.task_id && (await ctx.crm.find(a.task_id));
+    // "change" is already passed on as a request for a person.
+    const text = { coming: ["Coming to the appointment", " said they are coming."], unclear: ["Appointment reminder unclear", " did not clearly say whether they are coming."], no_answer: ["Appointment reminder not delivered", " did not answer the reminder. Please contact them yourself."] }[reminder];
+    if (who && text) await ctx.notify(task?.owner || who.owner, text[0], who.name + text[1] + (call.mode === "simulation" ? " (simulation)" : ""), "lead", who.id, now);
+    return;
+  }
   if (!TASK_TRIGGERS.includes(item.trigger)) return;
   const task = await ctx.crm.find(item.source_ref), lead = await ctx.crm.find(item.lead_id);
   // A simulation changes only fictional leads.
