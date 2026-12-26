@@ -14,7 +14,7 @@
     "restore": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs restore",
     "recover": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/server.mjs recover",
     "dev": "node --env-file-if-exists=.env --env-file-if-exists=.env.local tools/dev.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",

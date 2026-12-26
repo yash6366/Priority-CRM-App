@@ -44,7 +44,7 @@ A customer who asks for a callback three times in a week is passed to a person.
 
 ## Real calls
 
-Only the owner can choose "Real call", only when the [setup for real calls](VOICE-TELEPHONY-GUIDE.md#steps-for-any-provider) is complete, and only by typing `CALL AUTOMATICALLY`. Anyone who manages settings can switch it off.
+Only the owner can choose "Real call", only when the [setup for real calls](./VOICE-TELEPHONY-GUIDE.md#steps-for-any-provider) is complete, and only by typing `CALL AUTOMATICALLY`. Anyone who manages settings can switch it off.
 
 **Emergency stop** switches off automatic calling and all real calls, ends calls in progress, pauses real campaigns and puts waiting calls on hold. The owner must then approve real calls again.
 
@@ -77,10 +77,10 @@ Meta needs a public HTTPS address and the `leads_retrieval` permission, which ma
 
 ## What still blocks real calls
 
-1. A person completes [Kavya's test](VOICE-PLAYGROUND-GUIDE.md#kavyas-first-test) with a microphone.
+1. A person completes [Kavya's test](./VOICE-PLAYGROUND-GUIDE.md#kavyas-first-test) with a microphone.
 2. A Kannada speaker checks the new AI and recording sentences in each language you use. They were written by AI.
 3. A server that stays on, with HTTPS, running this CRM and the voice engine.
 4. An Exotel account with AgentStream enabled and an ExoPhone, or another provider.
-5. The [compliance checklist](VOICE-COMPLIANCE-CHECKLIST.md), confirmed by the operator or a lawyer.
+5. The [compliance checklist](./VOICE-COMPLIANCE-CHECKLIST.md), confirmed by the operator or a lawyer.
 6. The owner's approvals and spending limits, then one supervised call to a named phone that you own.
 7. Your real services and prices in the knowledge base.

@@ -21,7 +21,7 @@ Open http://localhost:4390. The sign-in is printed in the terminal. Set `DEMO_EM
 ## Run your own copy
 
 1. Copy `.env.example` to `.env.local` and fill in `DATABASE_URL`, `CRM_ORIGIN` and `CHANNEL_KEY`. Never commit this file.
-2. `npm run build`, then start the server as described in [DEPLOYMENT-AND-INSTALLATION.md](DEPLOYMENT-AND-INSTALLATION.md).
+2. `npm run build`, then start the server as described in [DEPLOYMENT-AND-INSTALLATION.md](../operations/DEPLOYMENT-AND-INSTALLATION.md).
 3. Sign in as the owner. **CRM Studio → Configuration → Modules**, switch on **AI Voice**, save.
 
 Keep `CHANNEL_KEY` safe and unchanged. Without it, stored provider credentials cannot be read.
@@ -40,7 +40,7 @@ To go back, deploy the previous version. It ignores the new tables. Do not drop 
 | | Serverless (Vercel) | Dedicated Node server |
 |---|---|---|
 | CRM, agents, documents, reports | Yes | Yes |
-| Simulated campaigns | Yes, with a scheduler (see [API.md](ai-voice/API.md)) | Yes, automatic |
+| Simulated campaigns | Yes, with a scheduler (see [API.md](./ai-voice/API.md)) | Yes, automatic |
 | Automatic calling | No. Nothing runs in the background, unless you add a scheduler for simulations | Yes, automatic |
 | Playground and real AI calls | No. It cannot hold live audio | Yes, with the voice engine |
 
@@ -59,7 +59,7 @@ A second, private process. The CRM works without it; only the Playground and AI 
 
 With Docker, on the same server as the CRM:
 
-1. Put the speech models in `voice-engine/models` (see [VOICE-ENGINE-DEVELOPMENT.md](VOICE-ENGINE-DEVELOPMENT.md)). Hosted services need no models.
+1. Put the speech models in `voice-engine/models` (see [VOICE-ENGINE-DEVELOPMENT.md](./VOICE-ENGINE-DEVELOPMENT.md)). Hosted services need no models.
 2. Choose a random secret of at least 32 characters. Set it as `CRM_VOICE_ENGINE_TOKEN` for both the CRM and Docker.
 3. `docker compose -f voice-engine/compose.yaml up -d`, and join the CRM to the `voice` network.
 4. Set `CRM_VOICE_ENGINE_URL=http://voice-engine:8765` for the CRM and restart it.

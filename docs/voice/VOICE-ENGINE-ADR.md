@@ -2,7 +2,7 @@
 
 - **Status:** accepted for development. Final selection and live readiness are pending a microphone test by a person and an authorised test call.
 - **Date:** 25 December 2026
-- **Evidence:** [evaluation](VOICE-OPEN-SOURCE-EVALUATION.md), proof of concept
+- **Evidence:** the proof of concept and the implementation notes in this guide
 
 ## Decision
 

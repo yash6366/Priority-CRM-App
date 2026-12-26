@@ -34,6 +34,6 @@ Outside services also need `CRM_EXTERNAL=enabled` on the server and **Outside AI
 
 ## Choosing for Kannada
 
-- The local voice can be male or female: **Provider Management → Voice → Edit → Voice**. Both are free. [Read what is documented about the female one](../voice-engine/THIRD-PARTY.md#the-two-kannada-voices) before customers hear it.
+- The local voice can be male or female: **Provider Management → Voice → Edit → Voice**. Both are free. [Read what is documented about the female one](../../voice-engine/THIRD-PARTY.md#the-two-kannada-voices) before customers hear it.
 - Kannada people mix in English. Local recognition writes it in Kannada letters. The knowledge search understands common words like "Instagram" and "budget" written that way, but rarer names can be missed.
 - Nobody has yet judged any of these voices with real customers. Listen first, and record your judgement under **Settings → Languages**.

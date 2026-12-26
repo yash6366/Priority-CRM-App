@@ -53,6 +53,8 @@ export function deriveState({ lead, suppressed, handover, active, open, last, re
   if (open?.state === "suspended") return at("human_review", open.reason);
   if (open) return open.run_at > now ? at("scheduled", open.reason, open.run_at) : at("assigned", open.reason, open.run_at);
   if (handover && (!last || last.at <= handover.created_at)) return at("handed_over");
+  // Until the number is corrected.
+  if (last?.outcome === "invalid_number" && last.phone === lead.normalized) return at("invalid_number", last.error);
   if (last && !(refused && refused.at > last.at)) return last.status === "failed" ? at("human_review", last.error || "The call failed.") : at(RESULT[last.outcome] || "completed");
   if (!lead.demo && !/^\d{8,15}$/.test(lead.normalized || "")) return at("invalid_number", "No valid phone number.");
   if (refused) return /consent/i.test(refused.reason) ? at("eligibility", refused.reason) : at("human_review", refused.reason);

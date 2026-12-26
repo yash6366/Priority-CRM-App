@@ -369,7 +369,7 @@ import {
 } from "node:crypto";
 import { promisify as promisify2 } from "node:util";
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/external.js
+// node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand,
@@ -632,7 +632,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/index.js
+// node_modules/zod/v4/core/index.js
 var core_exports2 = {};
 __export(core_exports2, {
   $ZodAny: () => $ZodAny,
@@ -949,7 +949,7 @@ __export(core_exports2, {
   withParser: () => withParser
 });
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/util.js
+// node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -1805,7 +1805,7 @@ function constantCatch(value) {
   return fn;
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/core.js
+// node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -1927,7 +1927,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/errors.js
+// node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -2119,7 +2119,7 @@ function prettifyError(error62) {
   return lines.join("\n");
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/parse.js
+// node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -2279,7 +2279,7 @@ var _safeDecodeAsync = (_Err) => async (schema3, value, _ctx) => {
 };
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync($ZodRealError);
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/regexes.js
+// node_modules/zod/v4/core/regexes.js
 var regexes_exports = {};
 __export(regexes_exports, {
   anyString: () => anyString,
@@ -2451,7 +2451,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/checks.js
+// node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a3;
   inst._zod ?? (inst._zod = {});
@@ -2927,7 +2927,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/doc.js
+// node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -2968,14 +2968,14 @@ ${content2.join("\n")}
   }
 };
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/versions.js
+// node_modules/zod/v4/core/versions.js
 var version = {
   major: 4,
   minor: 6,
   patch: 7
 };
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/schemas.js
+// node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a3;
   inst ?? (inst = {});
@@ -5417,7 +5417,7 @@ function handleRefineResult(result2, payload, input2, inst) {
   }
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/memoizer.js
+// node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -5694,7 +5694,7 @@ function isBackEdge(ctx, value) {
   return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/index.js
+// node_modules/zod/v4/locales/index.js
 var locales_exports = {};
 __export(locales_exports, {
   ar: () => ar_default,
@@ -5762,7 +5762,7 @@ __export(locales_exports, {
   zhTW: () => zh_TW_default
 });
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ar.js
+// node_modules/zod/v4/locales/ar.js
 var error = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0641", verb: "\u0623\u0646 \u064A\u062D\u0648\u064A" },
@@ -5874,7 +5874,7 @@ function ar_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/az.js
+// node_modules/zod/v4/locales/az.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmal\u0131d\u0131r" },
@@ -5985,7 +5985,7 @@ function az_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/be.js
+// node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count2, one, few, many) {
   const absCount = Math.abs(count2);
   const lastDigit = absCount % 10;
@@ -6154,7 +6154,7 @@ function be_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/bg.js
+// node_modules/zod/v4/locales/bg.js
 var error4 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0430", verb: "\u0434\u0430 \u0441\u044A\u0434\u044A\u0440\u0436\u0430" },
@@ -6280,7 +6280,7 @@ function bg_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/bn.js
+// node_modules/zod/v4/locales/bn.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "\u0985\u0995\u09CD\u09B7\u09B0", verb: "\u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7" },
@@ -6394,7 +6394,7 @@ function bn_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ca.js
+// node_modules/zod/v4/locales/ca.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "car\xE0cters", verb: "contenir" },
@@ -6508,7 +6508,7 @@ function ca_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ckb.js
+// node_modules/zod/v4/locales/ckb.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "\u067E\u06CC\u062A", verb: "\u0628\u06CE\u062A" },
@@ -6641,7 +6641,7 @@ function ckb_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/cs.js
+// node_modules/zod/v4/locales/cs.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "znak\u016F", verb: "m\xEDt" },
@@ -6758,7 +6758,7 @@ function cs_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/da.js
+// node_modules/zod/v4/locales/da.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -6879,7 +6879,7 @@ function da_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/de.js
+// node_modules/zod/v4/locales/de.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -6993,7 +6993,7 @@ function de_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/el.js
+// node_modules/zod/v4/locales/el.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "\u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2", verb: "\u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9" },
@@ -7106,7 +7106,7 @@ function el_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/en.js
+// node_modules/zod/v4/locales/en.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -7231,7 +7231,7 @@ function en_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/eo.js
+// node_modules/zod/v4/locales/eo.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -7346,7 +7346,7 @@ function eo_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/es.js
+// node_modules/zod/v4/locales/es.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -7483,7 +7483,7 @@ function es_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/fa.js
+// node_modules/zod/v4/locales/fa.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "\u06A9\u0627\u0631\u0627\u06A9\u062A\u0631", verb: "\u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F" },
@@ -7603,7 +7603,7 @@ function fa_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/fi.js
+// node_modules/zod/v4/locales/fi.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "merkki\xE4", subject: "merkkijonon" },
@@ -7721,7 +7721,7 @@ function fi_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/fr.js
+// node_modules/zod/v4/locales/fr.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -7851,7 +7851,7 @@ function fr_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/fr-CA.js
+// node_modules/zod/v4/locales/fr-CA.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -7964,7 +7964,7 @@ function fr_CA_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/gu.js
+// node_modules/zod/v4/locales/gu.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "\u0A85\u0A95\u0ACD\u0AB7\u0AB0", verb: "\u0AB9\u0ACB\u0AB5\u0ABE \u0A9C\u0ACB\u0A88\u0A8F" },
@@ -8078,7 +8078,7 @@ function gu_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/he.js
+// node_modules/zod/v4/locales/he.js
 var error20 = () => {
   const TypeNames = {
     string: { label: "\u05DE\u05D7\u05E8\u05D5\u05D6\u05EA", gender: "f" },
@@ -8280,7 +8280,7 @@ function he_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/hi.js
+// node_modules/zod/v4/locales/hi.js
 var error21 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F" },
@@ -8392,7 +8392,7 @@ function hi_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/hr.js
+// node_modules/zod/v4/locales/hr.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -8519,7 +8519,7 @@ function hr_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/hu.js
+// node_modules/zod/v4/locales/hu.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -8633,7 +8633,7 @@ function hu_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/hy.js
+// node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count2, one, many) {
   return Math.abs(count2) === 1 ? one : many;
 }
@@ -8792,7 +8792,7 @@ function hy_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/id.js
+// node_modules/zod/v4/locales/id.js
 var error25 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -8904,7 +8904,7 @@ function id_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/is.js
+// node_modules/zod/v4/locales/is.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "a\xF0 hafa" },
@@ -9019,7 +9019,7 @@ function is_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/it.js
+// node_modules/zod/v4/locales/it.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -9133,7 +9133,7 @@ function it_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ja.js
+// node_modules/zod/v4/locales/ja.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "\u6587\u5B57", verb: "\u3067\u3042\u308B" },
@@ -9246,7 +9246,7 @@ function ja_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ka.js
+// node_modules/zod/v4/locales/ka.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "\u10E1\u10D8\u10DB\u10D1\u10DD\u10DA\u10DD", verb: "\u10E3\u10DC\u10D3\u10D0 \u10E8\u10D4\u10D8\u10EA\u10D0\u10D5\u10D3\u10D4\u10E1" },
@@ -9364,7 +9364,7 @@ function ka_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/km.js
+// node_modules/zod/v4/locales/km.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "\u178F\u17BD\u17A2\u1780\u17D2\u179F\u179A", verb: "\u1782\u17BD\u179A\u1798\u17B6\u1793" },
@@ -9480,12 +9480,12 @@ function km_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/kh.js
+// node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/kn.js
+// node_modules/zod/v4/locales/kn.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "\u0C85\u0C95\u0CCD\u0CB7\u0CB0\u0C97\u0CB3\u0CC1", verb: "\u0CB9\u0CCA\u0C82\u0CA6\u0CB2\u0CC1" },
@@ -9601,7 +9601,7 @@ function kn_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ko.js
+// node_modules/zod/v4/locales/ko.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "\uBB38\uC790", verb: "to have" },
@@ -9718,7 +9718,7 @@ function ko_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/lt.js
+// node_modules/zod/v4/locales/lt.js
 var capitalizeFirstCharacter = (text2) => {
   return text2.charAt(0).toUpperCase() + text2.slice(1);
 };
@@ -9926,7 +9926,7 @@ function lt_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/mk.js
+// node_modules/zod/v4/locales/mk.js
 var error34 = () => {
   const Sizable = {
     string: { unit: "\u0437\u043D\u0430\u0446\u0438", verb: "\u0434\u0430 \u0438\u043C\u0430\u0430\u0442" },
@@ -10041,7 +10041,7 @@ function mk_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ms.js
+// node_modules/zod/v4/locales/ms.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -10154,7 +10154,7 @@ function ms_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ne.js
+// node_modules/zod/v4/locales/ne.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0939\u0941\u0928\u0941\u092A\u0930\u094D\u091B" },
@@ -10266,7 +10266,7 @@ function ne_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/nl.js
+// node_modules/zod/v4/locales/nl.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -10382,7 +10382,7 @@ function nl_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/nn.js
+// node_modules/zod/v4/locales/nn.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "\xE5 ha" },
@@ -10496,7 +10496,7 @@ function nn_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/no.js
+// node_modules/zod/v4/locales/no.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "\xE5 ha" },
@@ -10610,7 +10610,7 @@ function no_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ota.js
+// node_modules/zod/v4/locales/ota.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmal\u0131d\u0131r" },
@@ -10725,7 +10725,7 @@ function ota_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ps.js
+// node_modules/zod/v4/locales/ps.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "\u062A\u0648\u06A9\u064A", verb: "\u0648\u0644\u0631\u064A" },
@@ -10845,7 +10845,7 @@ function ps_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/pl.js
+// node_modules/zod/v4/locales/pl.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "znak\xF3w", verb: "mie\u0107" },
@@ -10960,7 +10960,7 @@ function pl_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/pt.js
+// node_modules/zod/v4/locales/pt.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -11104,7 +11104,7 @@ function pt_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/pt-BR.js
+// node_modules/zod/v4/locales/pt-BR.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -11249,7 +11249,7 @@ function pt_BR_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ro.js
+// node_modules/zod/v4/locales/ro.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "s\u0103 aib\u0103" },
@@ -11372,7 +11372,7 @@ function ro_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ru.js
+// node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count2, one, few, many) {
   const absCount = Math.abs(count2);
   const lastDigit = absCount % 10;
@@ -11541,7 +11541,7 @@ function ru_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/sk.js
+// node_modules/zod/v4/locales/sk.js
 var error47 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "ma\u0165" },
@@ -11658,7 +11658,7 @@ function sk_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/sl.js
+// node_modules/zod/v4/locales/sl.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -11773,7 +11773,7 @@ function sl_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/sv.js
+// node_modules/zod/v4/locales/sv.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -11889,7 +11889,7 @@ function sv_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ta.js
+// node_modules/zod/v4/locales/ta.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "\u0B8E\u0BB4\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BCD\u0B95\u0BB3\u0BCD", verb: "\u0B95\u0BCA\u0BA3\u0BCD\u0B9F\u0BBF\u0BB0\u0BC1\u0B95\u0BCD\u0B95 \u0BB5\u0BC7\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD" },
@@ -12005,7 +12005,7 @@ function ta_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/tg.js
+// node_modules/zod/v4/locales/tg.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "\u0430\u043B\u043E\u043C\u0430\u0442", verb: "\u0434\u043E\u0448\u0442\u0430 \u0431\u043E\u0448\u0430\u0434" },
@@ -12122,7 +12122,7 @@ function tg_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/th.js
+// node_modules/zod/v4/locales/th.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23", verb: "\u0E04\u0E27\u0E23\u0E21\u0E35" },
@@ -12238,7 +12238,7 @@ function th_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/tk.js
+// node_modules/zod/v4/locales/tk.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -12346,7 +12346,7 @@ function tk_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/tr.js
+// node_modules/zod/v4/locales/tr.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmal\u0131" },
@@ -12457,7 +12457,7 @@ function tr_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/uk.js
+// node_modules/zod/v4/locales/uk.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432", verb: "\u043C\u0430\u0442\u0438\u043C\u0435" },
@@ -12571,12 +12571,12 @@ function uk_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ua.js
+// node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/ur.js
+// node_modules/zod/v4/locales/ur.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0648\u0641", verb: "\u06C1\u0648\u0646\u0627" },
@@ -12692,7 +12692,7 @@ function ur_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/uz.js
+// node_modules/zod/v4/locales/uz.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo\u2018lishi kerak" },
@@ -12806,7 +12806,7 @@ function uz_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/vi.js
+// node_modules/zod/v4/locales/vi.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "k\xFD t\u1EF1", verb: "c\xF3" },
@@ -12920,7 +12920,7 @@ function vi_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/zh-CN.js
+// node_modules/zod/v4/locales/zh-CN.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u7B26", verb: "\u5305\u542B" },
@@ -13035,7 +13035,7 @@ function zh_CN_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/zh-TW.js
+// node_modules/zod/v4/locales/zh-TW.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u5143", verb: "\u64C1\u6709" },
@@ -13148,7 +13148,7 @@ function zh_TW_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/locales/yo.js
+// node_modules/zod/v4/locales/yo.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "\xE0mi", verb: "n\xED" },
@@ -13261,7 +13261,7 @@ function yo_default() {
   };
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/registries.js
+// node_modules/zod/v4/core/registries.js
 var _a2;
 var $output = /* @__PURE__ */ Symbol("ZodOutput");
 var $input = /* @__PURE__ */ Symbol("ZodInput");
@@ -13311,7 +13311,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/compile.js
+// node_modules/zod/v4/core/compile.js
 var INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
@@ -14921,7 +14921,7 @@ function generateTransformCheck(doc, ctx, schema3, accessor) {
   return accessor;
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/api.js
+// node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -15980,7 +15980,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/to-json-schema.js
+// node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target, ...sources) {
   for (const source of sources) {
     for (const key2 of Reflect.ownKeys(source)) {
@@ -16510,7 +16510,7 @@ var createStandardJSONSchemaMethod = (schema3, io, processors = {}) => (params) 
   return finalize(ctx, schema3);
 };
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/json-schema-processors.js
+// node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key2, value) => {
   if (agg[key2] === void 0 || value > agg[key2])
     agg[key2] = value;
@@ -17258,7 +17258,7 @@ function toJSONSchema(input2, params) {
   return finalize(ctx, input2);
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/json-schema-generator.js
+// node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -17336,10 +17336,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/json-schema.js
+// node_modules/zod/v4/core/json-schema.js
 var json_schema_exports = {};
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/schemas.js
+// node_modules/zod/v4/classic/schemas.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -17520,7 +17520,7 @@ __export(schemas_exports2, {
   xor: () => xor
 });
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/checks.js
+// node_modules/zod/v4/classic/checks.js
 var checks_exports2 = {};
 __export(checks_exports2, {
   endsWith: () => _endsWith,
@@ -17555,7 +17555,7 @@ __export(checks_exports2, {
   uppercase: () => _uppercase
 });
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/errors.js
+// node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key2, make) {
   Object.defineProperty(proto, key2, {
@@ -17601,7 +17601,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
   Parent: Error
 });
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/parse.js
+// node_modules/zod/v4/classic/parse.js
 var parse2 = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync2 = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse2 = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -17615,7 +17615,7 @@ var safeDecode2 = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync2 = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/schemas.js
+// node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
     config(en_default());
@@ -19080,7 +19080,7 @@ function preprocess(fn, schema3) {
   });
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/compat.js
+// node_modules/zod/v4/classic/compat.js
 var ZodIssueCode = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -19106,7 +19106,7 @@ var ZodFirstPartyTypeKind;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind2) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/iso.js
+// node_modules/zod/v4/classic/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -19131,7 +19131,7 @@ function duration2(params) {
   return _isoDuration(ZodISODuration, params);
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/from-json-schema.js
+// node_modules/zod/v4/classic/from-json-schema.js
 var z = {
   ...schemas_exports2,
   ...checks_exports2,
@@ -19864,7 +19864,7 @@ function fromJSONSchema(schema3, params) {
   return convertSchema(normalized, ctx);
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/core/visit.js
+// node_modules/zod/v4/core/visit.js
 var RESOLVING = /* @__PURE__ */ Symbol("z.visit/resolving");
 function visit(schema3, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
@@ -20019,7 +20019,7 @@ function visit(schema3, fnOrHandlers) {
   return run2(schema3);
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/deep-partial.js
+// node_modules/zod/v4/classic/deep-partial.js
 function deepPartial(schema3) {
   return visit(schema3, {
     object: (s) => s.partial(),
@@ -20031,7 +20031,7 @@ function deepPartial(schema3) {
   });
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/in-out.js
+// node_modules/zod/v4/classic/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -20061,7 +20061,7 @@ function output(schema3) {
   });
 }
 
-// D:/Priority/Priority-CRM/node_modules/zod/v4/classic/coerce.js
+// node_modules/zod/v4/classic/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint3,
@@ -20913,6 +20913,7 @@ var OUTCOMES = {
   not_interested: "Not interested",
   enquiry: "Enquiry noted",
   no_answer: "No answer",
+  invalid_number: "Invalid number",
   incomplete: "Ended early",
   skipped: "Skipped"
 };
@@ -22377,6 +22378,7 @@ function deriveState({ lead, suppressed, handover, active, open: open4, last: la
   if (open4?.state === "suspended") return at2("human_review", open4.reason);
   if (open4) return open4.run_at > now ? at2("scheduled", open4.reason, open4.run_at) : at2("assigned", open4.reason, open4.run_at);
   if (handover && (!last2 || last2.at <= handover.created_at)) return at2("handed_over");
+  if (last2?.outcome === "invalid_number" && last2.phone === lead.normalized) return at2("invalid_number", last2.error);
   if (last2 && !(refused && refused.at > last2.at)) return last2.status === "failed" ? at2("human_review", last2.error || "The call failed.") : at2(RESULT[last2.outcome] || "completed");
   if (!lead.demo && !/^\d{8,15}$/.test(lead.normalized || "")) return at2("invalid_number", "No valid phone number.");
   if (refused) return /consent/i.test(refused.reason) ? at2("eligibility", refused.reason) : at2("human_review", refused.reason);
@@ -22562,7 +22564,7 @@ async function refresh(ctx, row2, rules, now) {
     await s.one(`SELECT status,created_at,assigned_to FROM handovers WHERE lead_id=? ${lead.demo ? "" : "AND NOT simulation"} ORDER BY status='closed',created_at DESC LIMIT 1`, id9),
     await s.one(`SELECT status FROM voice_calls WHERE lead_id=? AND status IN (${ACTIVE})${real} ORDER BY started_at DESC LIMIT 1`, id9),
     await s.one(`SELECT state,reason,run_at FROM voice_call_queue WHERE lead_id=? AND state IN ('queued','leased','dialing','check','suspended')${real} ORDER BY created_at DESC LIMIT 1`, id9),
-    await s.one(`SELECT status,outcome,error,coalesce(ended_at,started_at) AS ended_at FROM voice_calls WHERE lead_id=? AND status NOT IN (${ACTIVE})${real} ORDER BY started_at DESC LIMIT 1`, id9),
+    await s.one(`SELECT status,outcome,error,phone,coalesce(ended_at,started_at) AS ended_at FROM voice_calls WHERE lead_id=? AND status NOT IN (${ACTIVE})${real} ORDER BY started_at DESC LIMIT 1`, id9),
     await s.one(`SELECT reason,updated_at FROM voice_call_queue WHERE lead_id=? AND state='cancelled' AND attempts=0 AND trigger<>'campaign'${real} ORDER BY updated_at DESC LIMIT 1`, id9),
     await s.one("SELECT status,phone FROM voice_consents WHERE lead_id=? AND kind='call' ORDER BY recorded_at DESC,id DESC LIMIT 1", id9),
     await s.one(`SELECT count(*) AS c_n FROM voice_calls WHERE lead_id=?${real}`, id9)
@@ -22920,7 +22922,7 @@ var plivo = {
   transfer: ({ config: config2, secret: secret2, id: id9, transferUrl }) => plivoRequest(config2, secret2, "Call/" + plivoId(id9) + "/", { legs: "aleg", aleg_url: transferUrl, aleg_method: "POST" }),
   answer: ({ mediaUrl: mediaUrl2, message: message2, dial, from }) => XML_HEAD + `<Response>${dial ? `<Dial callerId="${xml(from)}"><Number>${xml(e1643(dial).slice(1))}</Number></Dial>` : mediaUrl2 ? plivoStream(mediaUrl2) : `<Speak>${xml(message2)}</Speak><Hangup/>`}</Response>`
 };
-var pbxNote = "Needs the dial plan from docs/VOICE-TELEPHONY-GUIDE.md and an authorised trunk from a licensed operator.";
+var pbxNote = "Needs the dial plan in ops/asterisk and an authorised trunk from a licensed operator.";
 var asteriskRequest = async (c, s, path, options = {}) => {
   const base = (await safeUrl(c.url)).href.replace(/\/+$/, "");
   return call(base + "/ari/" + path, { ...options, headers: { Authorization: basic(c.user, s.password), ...options.body ? { "Content-Type": "application/json" } : {} } });
@@ -22937,23 +22939,30 @@ var asterisk = {
     field("context", "Dial plan context", { fallback: "priority-ai", pattern: "^[a-zA-Z0-9_-]{1,60}$" }),
     field("password", "ARI password", { secret: true })
   ],
-  capabilities: caps(["outbound", "inbound", "conversation", "statusWebhooks", "hangup"], { conversation: pbxNote, signedWebhooks: "The dial plan reports status to a private address. Keep the PBX and CRM on a trusted network.", statusLookup: "Finished channels disappear from Asterisk, so the result comes from the dial plan. If it stays silent, the CRM checks whether the channel still exists.", transfer: "Handled in your dial plan.", recording: "Not connected. Upload consented recordings instead." }),
+  capabilities: caps(["outbound", "inbound", "conversation", "statusWebhooks", "transfer", "hangup"], { conversation: pbxNote, signedWebhooks: "The dial plan reports status to a private address. Keep the PBX and CRM on a trusted network.", statusLookup: "Finished channels disappear from Asterisk, so the result comes from the dial plan. If it stays silent, the CRM checks whether the channel still exists.", transfer: "When the AI ends the conversation, the dial plan asks the CRM for the person\u2019s number and rings it.", recording: "Not connected. Upload consented recordings instead." }),
   async test({ config: config2, secret: secret2 }) {
     const r = (await asteriskRequest(config2, secret2, "asterisk/info?only=system")).json();
     return "Asterisk " + String(r.system?.version || "reached").slice(0, 40) + ".";
   },
+  // Two halves of one local call: the dial plan rings the customer and reports what happens, and the conversation
+  // starts only when they answer. Called directly, a line that is busy or does not exist would leave no trace.
   async place({ config: config2, secret: secret2, to, from, callId, hookUrl, mediaUrl: mediaUrl2, seconds, ring, trunk }) {
     const id9 = "pv-" + callId;
     const r = (await asteriskRequest(config2, secret2, "channels?channelId=" + encodeURIComponent(id9), {
       method: "POST",
-      body: JSON.stringify({ endpoint: endpoint(config2, to, trunk), context: config2.context, extension: "s", priority: 1, callerId: from, timeout: ring, variables: { PRIORITY_CALL_ID: callId, PRIORITY_STATUS_URL: hookUrl, PRIORITY_MEDIA_TOKEN: mediaUrl2.split("/").at(-1), "TIMEOUT(absolute)": String(seconds) } })
+      body: JSON.stringify({ endpoint: "Local/" + String(to).replace(/\D/g, "") + "@priority-dial/n", context: config2.context, extension: "s", priority: 1, callerId: from, timeout: ring + 10, variables: { PRIORITY_CALL_ID: callId, PRIORITY_STATUS_URL: hookUrl, PRIORITY_TRANSFER_URL: hookUrl.split("?")[0] + "/transfer?call=" + callId, PRIORITY_MEDIA_TOKEN: mediaUrl2.split("/").at(-1), PRIORITY_DIAL: endpoint(config2, to, trunk), PRIORITY_FROM: from, PRIORITY_RING: String(ring), PRIORITY_SECONDS: String(seconds) } })
     })).json();
     return r.id === id9 ? id9 : null;
   },
   verify: () => true,
   parse: (b) => pbxEvent(b),
   // The dial plan reads "call,token" with CURL() and passes both to the WebSocket channel. Empty means nobody answers.
-  answer: ({ mediaUrl: mediaUrl2 }) => mediaUrl2 ? mediaUrl2.split("/").slice(-2).join(",") : "",
+  // For a transfer it reads "dial string,caller number" in the same way.
+  answer: ({ mediaUrl: mediaUrl2, dial, from, config: config2, trunk }) => dial ? endpoint(config2, dial, trunk) + "," + from : mediaUrl2 ? mediaUrl2.split("/").slice(-2).join(",") : "",
+  // Nothing to send: the dial plan asks by itself when the conversation closes, and learns nothing unless the CRM decided it.
+  transfer: async () => {
+  },
+  asksAfter: true,
   answerType: "text/plain; charset=utf-8",
   lookup: ({ config: config2, secret: secret2, id: id9, call: call2 }) => asteriskRequest(config2, secret2, "channels/" + encodeURIComponent(id9)).then(() => ({ final: false }), (e) => {
     if (e.status === 404) return gone(call2);
@@ -22964,7 +22973,8 @@ var asterisk = {
 var gone = (call2) => ({ final: true, status: call2.answered_at ? "completed" : "no_answer", seconds: call2.answered_at ? Math.max(0, Math.round((call2.updated_at - call2.answered_at) / 1e3)) : 0, costMinor: null });
 var pbxEvent = (b) => {
   const status = toStatus(b.status);
-  return { id: b.id, reference: b.call, key: [b.status, b.at || ""].join(":"), status, final: finalStatus(status), seconds: +b.seconds || 0, from: b.from, to: b.to, inbound: b.direction === "inbound" };
+  const invalid2 = status === "failed" && ["1", "22", "28"].includes(String(b.cause || ""));
+  return { id: b.id, reference: b.call, key: [b.status, b.at || ""].join(":"), status, final: finalStatus(status), seconds: +b.seconds || 0, invalid: invalid2, error: invalid2 ? "The telephone network says this number does not exist." : status === "failed" ? "The line could not be connected" + (/^\d{1,3}$/.test(b.cause || "") ? " (cause " + b.cause + ")." : ".") : "", from: b.from, to: b.to, inbound: b.direction === "inbound" };
 };
 var freeswitchRequest = async (c, s, command, args) => {
   const base = (await safeUrl(c.url)).href.replace(/\/+$/, "");
@@ -22980,7 +22990,7 @@ var freeswitch = {
     field("extension", "Dial plan extension", { fallback: "priority_ai", pattern: "^[a-zA-Z0-9_-]{1,60}$" }),
     field("password", "Password", { secret: true })
   ],
-  capabilities: caps(["outbound", "inbound", "conversation", "statusWebhooks", "hangup"], { ...asterisk.capabilities.notes, conversation: pbxNote + " Audio needs a third-party module such as mod_audio_stream; check its licence. It plays each reply as a file, so a customer cannot interrupt a reply that has started." }),
+  capabilities: caps(["outbound", "inbound", "conversation", "statusWebhooks", "hangup"], { ...asterisk.capabilities.notes, transfer: "Handled in your dial plan.", conversation: pbxNote + " Audio needs a third-party module such as mod_audio_stream; check its licence. It plays each reply as a file, so a customer cannot interrupt a reply that has started." }),
   async test({ config: config2, secret: secret2 }) {
     const r = await freeswitchRequest(config2, secret2, "status", "");
     if (!/UP|FreeSWITCH/i.test(r)) throw new Rejected("FreeSWITCH did not report its status.");
@@ -26347,7 +26357,7 @@ async function hangUp(ctx, call2) {
     await ctx.notify("me", "End an AI call yourself", "Real calls were switched off while a call was starting, and the provider did not confirm that it ended. " + e.message, "lead", call2.lead_id, Date.now());
   }
 }
-async function complete(ctx, callId, { status, seconds = 0, costMinor = null, result: result2 = null, error: error62 = "" }, now = Date.now()) {
+async function complete(ctx, callId, { status, seconds = 0, costMinor = null, result: result2 = null, error: error62 = "", invalid: invalid2 = false }, now = Date.now()) {
   const { s, crm } = ctx;
   const effects = await s.tx(async () => {
     const call2 = await s.one(`UPDATE voice_calls SET status=?,seconds=?,ended_at=?,error=CASE WHEN ?='' THEN error ELSE ? END,reserved_minor=0,media_hash=NULL,updated_at=? WHERE id=? AND status IN (${ACTIVE2}) RETURNING *`, status, Math.max(0, Math.round(seconds)), now, error62, error62, now, callId);
@@ -26355,7 +26365,7 @@ async function complete(ctx, callId, { status, seconds = 0, costMinor = null, re
     const w = await ctx.workspace(call2.workspace_id);
     const stored = result2 ? null : await s.one("SELECT turns FROM voice_transcripts WHERE call_id=?", callId);
     const kept = result2 || (call2.metrics?.result ? { ...call2.metrics.result, turns: stored?.turns || [] } : null);
-    const outcome = kept?.outcome || (["no_answer", "busy"].includes(status) ? "no_answer" : status === "completed" ? "incomplete" : "");
+    const outcome = kept?.outcome || (invalid2 ? "invalid_number" : ["no_answer", "busy"].includes(status) ? "no_answer" : status === "completed" ? "incomplete" : "");
     const p = call2.provider_id ? await ctx.provider(call2.provider_id, call2.workspace_id) : null;
     const cost2 = call2.mode === "simulation" ? 0 : costMinor ?? Math.ceil(call2.seconds / 60) * (p?.cost_per_minute_minor || 0);
     await s.run("UPDATE voice_calls SET outcome=?,cost_minor=?,metrics=metrics-'result' WHERE id=?", outcome, cost2, callId);
@@ -27477,8 +27487,9 @@ async function voiceHook(ctx, { id: id9, key: key2, action, method, url: url3, h
   const xml2 = (options) => reply(200, p.adapter.answer(options), p.adapter.answerType || "text/xml; charset=utf-8");
   const call2 = await findCall(ctx, p, query.get("call") || event.reference, event);
   if (action === "transfer") {
-    const to = call2 && await transferTarget(ctx, call2);
-    return p.adapter.answer && p.adapter.transfer ? xml2(to ? { dial: to.phone, from: to.from } : { message: UNAVAILABLE }) : reply(404, {});
+    const to = call2 && (!p.adapter.asksAfter || call2.handoff_status === "transferred") && await transferTarget(ctx, call2);
+    const trunk = to && (await ctx.provider(call2.provider_id, call2.workspace_id))?.config.trunk;
+    return p.adapter.answer && p.adapter.transfer ? xml2(to ? { dial: to.phone, from: to.from, config: p.config, trunk } : { message: UNAVAILABLE }) : reply(404, {});
   }
   if (action === "answer") {
     if (!p.adapter.answer) return reply(404, { error: "Not used by this provider." });
@@ -27832,8 +27843,10 @@ var formats2 = {
     clear: (s) => JSON.stringify({ event: "clear", stream_sid: s })
   },
   // Asterisk chan_websocket: signed 16-bit frames in multiples of 320 bytes, text for control.
+  // It loses sound, or drops the call, when frames arrive back to back, so they are spread out (measured with tools/sip-lab-line.mjs).
   raw: {
     rate: 8e3,
+    gap: 20,
     read: (m) => typeof m === "string" ? /MEDIA_START|"start"/.test(m) ? { start: {} } : /HANGUP|"stop"/.test(m) ? { stop: true } : {} : { audio: m },
     play: (s, pcm) => pcm,
     clear: () => "FLUSH_MEDIA"
@@ -27847,6 +27860,24 @@ var formats2 = {
     clear: () => null
   }
 };
+function outlet(ws, gap = 0) {
+  if (!gap) return { send: (m) => ws.open && ws.send(m), clear: () => {
+  } };
+  let waiting = [], timer = null;
+  const next = () => {
+    timer = null;
+    if (!ws.open) waiting = [];
+    if (!waiting.length) return;
+    ws.send(waiting.shift());
+    timer = setTimeout(next, gap);
+  };
+  return { send: (m) => {
+    waiting.push(m);
+    if (!timer) next();
+  }, clear: () => {
+    waiting = [];
+  } };
+}
 var live = /* @__PURE__ */ new Map();
 var bridges = { count: () => live.size, close: (id9) => live.get(id9)?.end("Ended by a team member") };
 async function handleMedia(env, req, socket, head) {
@@ -27919,7 +27950,7 @@ var FRAME = 4800;
 async function engineBridge(ctx, ws, format, call2, { w, agent, lead, ready, queue }) {
   const { s } = ctx, now = () => Date.now();
   let stream = null, held3 = Buffer.alloc(0), tail = null, talk = null;
-  const push = (pcm) => ws.open && ws.send(format.play(stream, resample(pcm, 24e3, format.rate)));
+  const out = outlet(ws, format.gap), push = (pcm) => out.send(format.play(stream, resample(pcm, 24e3, format.rate)));
   const flush = () => {
     if (held3.length) push(Buffer.concat([held3, Buffer.alloc(FRAME - held3.length)]));
     held3 = Buffer.alloc(0);
@@ -27968,6 +27999,8 @@ async function engineBridge(ctx, ws, format, call2, { w, agent, lead, ready, que
       },
       clear: () => {
         held3 = Buffer.alloc(0);
+        clearTimeout(tail);
+        out.clear();
         const stop2 = format.clear(stream);
         if (stop2 && ws.open) ws.send(stop2);
       }
@@ -28011,6 +28044,7 @@ async function bridge(ctx, ws, format, call2, early = []) {
   const llm = await ctx.model(agent, w), passages = await ctx.passages(agent.id);
   const talk = await session(ctx, agent, lead, call2.language, call2);
   const code = LANGUAGE_CODES[talk.lang], stats = { turns: [], interruptions: 0, errors: 0 };
+  const out = outlet(ws, format.gap);
   let stream = null, playing = 0, turn = 0, busy2 = Promise.resolve(), ended = false, last2 = now();
   await s.run("UPDATE voice_calls SET status='in_progress',answered_at=coalesce(answered_at,?),updated_at=? WHERE id=? AND status IN ('placing','ringing','unknown','in_progress')", now(), now(), call2.id);
   const save = () => saveTurns(ctx, w, call2, talk);
@@ -28036,7 +28070,7 @@ async function bridge(ctx, ws, format, call2, early = []) {
       while (playing - now() > 1e4 && mine3 === turn && !ended && ws.open) await new Promise((ok) => setTimeout(ok, 200));
       if (mine3 !== turn || ended || !ws.open) return;
       const part = pcm.subarray(i, i + size2);
-      ws.send(format.play(stream, part.length < size2 ? Buffer.concat([part, Buffer.alloc(size2 - part.length)]) : part));
+      out.send(format.play(stream, part.length < size2 ? Buffer.concat([part, Buffer.alloc(size2 - part.length)]) : part));
       playing += 100;
     }
   }
@@ -28078,6 +28112,7 @@ async function bridge(ctx, ws, format, call2, early = []) {
         stats.interruptions++;
         turn++;
         playing = 0;
+        out.clear();
         const stop2 = format.clear(stream);
         if (stop2) ws.send(stop2);
       }

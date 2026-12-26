@@ -38,7 +38,7 @@ async function refresh(ctx, row, rules, now) {
     await s.one(`SELECT status,created_at,assigned_to FROM handovers WHERE lead_id=? ${lead.demo ? "" : "AND NOT simulation"} ORDER BY status='closed',created_at DESC LIMIT 1`, id),
     await s.one(`SELECT status FROM voice_calls WHERE lead_id=? AND status IN (${ACTIVE})${real} ORDER BY started_at DESC LIMIT 1`, id),
     await s.one(`SELECT state,reason,run_at FROM voice_call_queue WHERE lead_id=? AND state IN ('queued','leased','dialing','check','suspended')${real} ORDER BY created_at DESC LIMIT 1`, id),
-    await s.one(`SELECT status,outcome,error,coalesce(ended_at,started_at) AS ended_at FROM voice_calls WHERE lead_id=? AND status NOT IN (${ACTIVE})${real} ORDER BY started_at DESC LIMIT 1`, id),
+    await s.one(`SELECT status,outcome,error,phone,coalesce(ended_at,started_at) AS ended_at FROM voice_calls WHERE lead_id=? AND status NOT IN (${ACTIVE})${real} ORDER BY started_at DESC LIMIT 1`, id),
     await s.one(`SELECT reason,updated_at FROM voice_call_queue WHERE lead_id=? AND state='cancelled' AND attempts=0 AND trigger<>'campaign'${real} ORDER BY updated_at DESC LIMIT 1`, id),
     await s.one("SELECT status,phone FROM voice_consents WHERE lead_id=? AND kind='call' ORDER BY recorded_at DESC,id DESC LIMIT 1", id),
     await s.one(`SELECT count(*) AS c_n FROM voice_calls WHERE lead_id=?${real}`, id),

@@ -80,28 +80,37 @@ object Routes {
 @Composable
 fun CrmApp(vm:CrmViewModel){
     val ready by vm.ready.collectAsStateWithLifecycle()
-    val session by vm.session.collectAsStateWithLifecycle()
-    val opened by vm.opened.collectAsStateWithLifecycle()
     val storageError by vm.storageError.collectAsStateWithLifecycle()
-    val workLost by vm.workLost.collectAsStateWithLifecycle()
     val data by vm.data.collectAsStateWithLifecycle()
     val accent=(data.studioConfig?.optJSONObject("branding")?.optString("accent")?.takeIf{it.isNotBlank()}?:data.profile?.optString("accent"))?.let{try{Color(android.graphics.Color.parseColor(it))}catch(_:Exception){null}}
     val snackbar=remember{SnackbarHostState()}
     LaunchedEffect(Unit){vm.message.collect{snackbar.currentSnackbarData?.dismiss();snackbar.showSnackbar(it)}}
-    CrmTheme(accent){
-        if(workLost)AlertDialog(onDismissRequest={},title={Text("Unsent work was lost")},text={Text("Android reset the key that protects the data on this phone, for example after a restore. What was not sent yet can no longer be read. Everything already in the CRM is safe. Please check your latest entries.")},confirmButton={TextButton(onClick={vm.lostSeen()}){Text("I understand")}})
-        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-            when{
-                storageError.isNotBlank()->ErrorState(storageError+" Nothing was deleted. The app keeps trying.")
-                !ready->LoadingState("Opening secure storage")
-                session==null->Scaffold(snackbarHost={SnackbarHost(snackbar)}){p->Box(Modifier.padding(p)){LoginScreen(vm)}}
-                // Another business starts from Home. A form of the one before must not stay open.
-                else->key(opened){
-                    MainShell(vm,snackbar);SharedRecordingDialog(vm)
-                    // Asked once after signing in with a temporary password; the banner stays until it is done.
-                    val profile by vm.profile.collectAsStateWithLifecycle();var later by rememberSaveable{mutableStateOf(false)}
-                    if(!later&&PasswordReminder.until(profile)>0L)PasswordDialog(vm){later=true}
-                }
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    // 0: only the opening animation, 1: the app is drawn below it, 2: the app.
+    var opening by remember{mutableIntStateOf(if(Opening.wanted(ctx))0 else 2)}
+    CrmTheme(accent){Box{
+        if(opening>0)CrmContent(vm,ready,storageError,snackbar)
+        if(opening<2)OpeningScreen(ready||storageError.isNotBlank(),{opening=1}){opening=2}
+    }}
+}
+
+@Composable
+private fun CrmContent(vm:CrmViewModel,ready:Boolean,storageError:String,snackbar:SnackbarHostState){
+    val session by vm.session.collectAsStateWithLifecycle()
+    val opened by vm.opened.collectAsStateWithLifecycle()
+    val workLost by vm.workLost.collectAsStateWithLifecycle()
+    if(workLost)AlertDialog(onDismissRequest={},title={Text("Unsent work was lost")},text={Text("Android reset the key that protects the data on this phone, for example after a restore. What was not sent yet can no longer be read. Everything already in the CRM is safe. Please check your latest entries.")},confirmButton={TextButton(onClick={vm.lostSeen()}){Text("I understand")}})
+    Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+        when{
+            storageError.isNotBlank()->ErrorState(storageError+" Nothing was deleted. The app keeps trying.")
+            !ready->LoadingState("Opening secure storage")
+            session==null->Scaffold(snackbarHost={SnackbarHost(snackbar)}){p->Box(Modifier.padding(p)){LoginScreen(vm)}}
+            // Another business starts from Home. A form of the one before must not stay open.
+            else->key(opened){
+                MainShell(vm,snackbar);SharedRecordingDialog(vm)
+                // Asked once after signing in with a temporary password; the banner stays until it is done.
+                val profile by vm.profile.collectAsStateWithLifecycle();var later by rememberSaveable{mutableStateOf(false)}
+                if(!later&&PasswordReminder.until(profile)>0L)PasswordDialog(vm){later=true}
             }
         }
     }

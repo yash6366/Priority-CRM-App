@@ -30,7 +30,7 @@ Android does not give apps the audio of a mobile call, so an AI agent cannot tal
 3. **Test connection.** This reads account details and never places a call.
 4. **Approve** (owner), with a monthly spending limit. Changing the price or credentials later needs approval again. Then **Switch on**.
 5. **Phone Numbers → Add number.** Tick "authorised" only if the provider approved it for this business and use.
-6. Add a speech and language service, or your own voice engine ([guide](VOICE-PROVIDER-CONFIGURATION.md)), and approve any paid one.
+6. Add a speech and language service, or your own voice engine ([guide](./VOICE-PROVIDER-CONFIGURATION.md)), and approve any paid one.
 7. **Settings → General:** choose the defaults. Fallbacks are used only if listed there and approved.
 8. **Settings → Languages:** have a fluent speaker test each language and record the result.
 9. **Settings → Real calls:** complete the checklist and approve.
@@ -43,7 +43,7 @@ An agent or a campaign can name its own provider and number. Otherwise the works
 
 **Provider Management → Switch off** stops new work at once. Waiting calls go on hold or move to approved fallbacks, as set on the connection. Active calls finish or are ended. History, recordings and leads stay. You can also delete the saved credentials. The Super Admin can block a provider in every workspace under **Settings → Provider access**.
 
-**Settings → Real calls → Switch off all real calls now** is the emergency stop for a workspace. It also switches off [automatic calling](VOICE-AUTOMATIC-CALLING.md) and pauses real campaigns.
+**Settings → Real calls → Switch off all real calls now** is the emergency stop for a workspace. It also switches off [automatic calling](./VOICE-AUTOMATIC-CALLING.md) and pauses real campaigns.
 
 ## Exotel
 

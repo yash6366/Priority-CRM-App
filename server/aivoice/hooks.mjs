@@ -70,8 +70,10 @@ async function voiceHook(ctx, { id, key, action, method, url, headers, raw }) {
   const xml = (options) => reply(200, p.adapter.answer(options), p.adapter.answerType || "text/xml; charset=utf-8");
   const call = await findCall(ctx, p, query.get("call") || event.reference, event);
   if (action === "transfer") {
-    const to = call && (await transferTarget(ctx, call));
-    return p.adapter.answer && p.adapter.transfer ? xml(to ? { dial: to.phone, from: to.from } : { message: UNAVAILABLE }) : reply(404, {});
+    // A dial plan asks after every conversation, so it is told a number only when this call is really being passed on.
+    const to = call && (!p.adapter.asksAfter || call.handoff_status === "transferred") && (await transferTarget(ctx, call));
+    const trunk = to && (await ctx.provider(call.provider_id, call.workspace_id))?.config.trunk;
+    return p.adapter.answer && p.adapter.transfer ? xml(to ? { dial: to.phone, from: to.from, config: p.config, trunk } : { message: UNAVAILABLE }) : reply(404, {});
   }
   if (action === "answer") {
     if (!p.adapter.answer) return reply(404, { error: "Not used by this provider." });

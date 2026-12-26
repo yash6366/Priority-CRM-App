@@ -10,7 +10,7 @@
 //   lookup        authoritative call state from the provider, when it has an API for it
 //   hangup / transfer / answer
 //
-// Provider facts come from the official documentation listed in docs/VOICE-TELEPHONY-GUIDE.md.
+// Provider facts come from the official documentation listed in docs/voice/VOICE-TELEPHONY-GUIDE.md.
 // The Exotel adapter grew out of the CRM's earlier server/telephony.mjs.
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { check } from "../meta.mjs";
@@ -215,7 +215,7 @@ const plivo = {
 };
 
 /* ---------------------------------------------- Self-hosted: Asterisk, FreeSWITCH */
-const pbxNote = "Needs the dial plan from docs/VOICE-TELEPHONY-GUIDE.md and an authorised trunk from a licensed operator.";
+const pbxNote = "Needs the dial plan in ops/asterisk and an authorised trunk from a licensed operator.";
 const asteriskRequest = async (c, s, path, options = {}) => {
   const base = (await safeUrl(c.url)).href.replace(/\/+$/, "");
   return http(base + "/ari/" + path, { ...options, headers: { Authorization: basic(c.user, s.password), ...(options.body ? { "Content-Type": "application/json" } : {}) } });
@@ -232,23 +232,29 @@ const asterisk = {
     field("context", "Dial plan context", { fallback: "priority-ai", pattern: "^[a-zA-Z0-9_-]{1,60}$" }),
     field("password", "ARI password", { secret: true }),
   ],
-  capabilities: caps(["outbound", "inbound", "conversation", "statusWebhooks", "hangup"], { conversation: pbxNote, signedWebhooks: "The dial plan reports status to a private address. Keep the PBX and CRM on a trusted network.", statusLookup: "Finished channels disappear from Asterisk, so the result comes from the dial plan. If it stays silent, the CRM checks whether the channel still exists.", transfer: "Handled in your dial plan.", recording: "Not connected. Upload consented recordings instead." }),
+  capabilities: caps(["outbound", "inbound", "conversation", "statusWebhooks", "transfer", "hangup"], { conversation: pbxNote, signedWebhooks: "The dial plan reports status to a private address. Keep the PBX and CRM on a trusted network.", statusLookup: "Finished channels disappear from Asterisk, so the result comes from the dial plan. If it stays silent, the CRM checks whether the channel still exists.", transfer: "When the AI ends the conversation, the dial plan asks the CRM for the person’s number and rings it.", recording: "Not connected. Upload consented recordings instead." }),
   async test({ config, secret }) {
     const r = (await asteriskRequest(config, secret, "asterisk/info?only=system")).json();
     return "Asterisk " + String(r.system?.version || "reached").slice(0, 40) + ".";
   },
+  // Two halves of one local call: the dial plan rings the customer and reports what happens, and the conversation
+  // starts only when they answer. Called directly, a line that is busy or does not exist would leave no trace.
   async place({ config, secret, to, from, callId, hookUrl, mediaUrl, seconds, ring, trunk }) {
     const id = "pv-" + callId;
     const r = (await asteriskRequest(config, secret, "channels?channelId=" + encodeURIComponent(id), {
       method: "POST",
-      body: JSON.stringify({ endpoint: endpoint(config, to, trunk), context: config.context, extension: "s", priority: 1, callerId: from, timeout: ring, variables: { PRIORITY_CALL_ID: callId, PRIORITY_STATUS_URL: hookUrl, PRIORITY_MEDIA_TOKEN: mediaUrl.split("/").at(-1), "TIMEOUT(absolute)": String(seconds) } }),
+      body: JSON.stringify({ endpoint: "Local/" + String(to).replace(/\D/g, "") + "@priority-dial/n", context: config.context, extension: "s", priority: 1, callerId: from, timeout: ring + 10, variables: { PRIORITY_CALL_ID: callId, PRIORITY_STATUS_URL: hookUrl, PRIORITY_TRANSFER_URL: hookUrl.split("?")[0] + "/transfer?call=" + callId, PRIORITY_MEDIA_TOKEN: mediaUrl.split("/").at(-1), PRIORITY_DIAL: endpoint(config, to, trunk), PRIORITY_FROM: from, PRIORITY_RING: String(ring), PRIORITY_SECONDS: String(seconds) } }),
     })).json();
     return r.id === id ? id : null;
   },
   verify: () => true,
   parse: (b) => pbxEvent(b),
   // The dial plan reads "call,token" with CURL() and passes both to the WebSocket channel. Empty means nobody answers.
-  answer: ({ mediaUrl }) => (mediaUrl ? mediaUrl.split("/").slice(-2).join(",") : ""),
+  // For a transfer it reads "dial string,caller number" in the same way.
+  answer: ({ mediaUrl, dial, from, config, trunk }) => (dial ? endpoint(config, dial, trunk) + "," + from : mediaUrl ? mediaUrl.split("/").slice(-2).join(",") : ""),
+  // Nothing to send: the dial plan asks by itself when the conversation closes, and learns nothing unless the CRM decided it.
+  transfer: async () => {},
+  asksAfter: true,
   answerType: "text/plain; charset=utf-8",
   lookup: ({ config, secret, id, call }) => asteriskRequest(config, secret, "channels/" + encodeURIComponent(id)).then(() => ({ final: false }), (e) => { if (e.status === 404) return gone(call); throw e; }),
   hangup: ({ config, secret, id }) => asteriskRequest(config, secret, "channels/" + encodeURIComponent(id) + "?reason=normal", { method: "DELETE" }),
@@ -257,7 +263,9 @@ const asterisk = {
 const gone = (call) => ({ final: true, status: call.answered_at ? "completed" : "no_answer", seconds: call.answered_at ? Math.max(0, Math.round((call.updated_at - call.answered_at) / 1000)) : 0, costMinor: null });
 const pbxEvent = (b) => {
   const status = toStatus(b.status);
-  return { id: b.id, reference: b.call, key: [b.status, b.at || ""].join(":"), status, final: finalStatus(status), seconds: +b.seconds || 0, from: b.from, to: b.to, inbound: b.direction === "inbound" };
+  // Q.850 causes 1, 22 and 28: not assigned, changed, incomplete. The network says so itself; silence proves nothing.
+  const invalid = status === "failed" && ["1", "22", "28"].includes(String(b.cause || ""));
+  return { id: b.id, reference: b.call, key: [b.status, b.at || ""].join(":"), status, final: finalStatus(status), seconds: +b.seconds || 0, invalid, error: invalid ? "The telephone network says this number does not exist." : status === "failed" ? "The line could not be connected" + (/^\d{1,3}$/.test(b.cause || "") ? " (cause " + b.cause + ")." : ".") : "", from: b.from, to: b.to, inbound: b.direction === "inbound" };
 };
 const freeswitchRequest = async (c, s, command, args) => {
   const base = (await safeUrl(c.url)).href.replace(/\/+$/, "");
@@ -273,7 +281,7 @@ const freeswitch = {
     field("extension", "Dial plan extension", { fallback: "priority_ai", pattern: "^[a-zA-Z0-9_-]{1,60}$" }),
     field("password", "Password", { secret: true }),
   ],
-  capabilities: caps(["outbound", "inbound", "conversation", "statusWebhooks", "hangup"], { ...asterisk.capabilities.notes, conversation: pbxNote + " Audio needs a third-party module such as mod_audio_stream; check its licence. It plays each reply as a file, so a customer cannot interrupt a reply that has started." }),
+  capabilities: caps(["outbound", "inbound", "conversation", "statusWebhooks", "hangup"], { ...asterisk.capabilities.notes, transfer: "Handled in your dial plan.", conversation: pbxNote + " Audio needs a third-party module such as mod_audio_stream; check its licence. It plays each reply as a file, so a customer cannot interrupt a reply that has started." }),
   async test({ config, secret }) {
     const r = await freeswitchRequest(config, secret, "status", "");
     if (!/UP|FreeSWITCH/i.test(r)) throw new Rejected("FreeSWITCH did not report its status.");

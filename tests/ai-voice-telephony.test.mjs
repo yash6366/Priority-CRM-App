@@ -212,7 +212,11 @@ test("Asterisk: outbound and inbound calls without any commercial provider", asy
   ok(await s.place("p1"));
   await s.run();
   const request = s.mock.seen.find((r) => /channelId=/.test(r.url)), { variables, endpoint } = JSON.parse(request.body);
-  assert.equal(endpoint, "PJSIP/919800000001@main");
+  // Originate through the CRM dial plan so Asterisk can report ringing, busy,
+  // no answer and invalid numbers before handing an answered line to the AI.
+  assert.equal(endpoint, "Local/919800000001@priority-dial/n");
+  assert.equal(variables.PRIORITY_DIAL, "PJSIP/919800000001@main");
+  assert.equal(variables.PRIORITY_RING, "30");
   assert.match(variables.PRIORITY_MEDIA_TOKEN, /^[\w-]{20,}$/);
   const path = await addresses(s, s.ids.asterisk), form = (x) => new URLSearchParams(x).toString();
   assert.equal(new URL(request.url).searchParams.get("channelId"), "pv-" + variables.PRIORITY_CALL_ID);

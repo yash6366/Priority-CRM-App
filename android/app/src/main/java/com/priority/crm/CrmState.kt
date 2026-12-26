@@ -135,8 +135,10 @@ class CrmViewModel(app:Application):AndroidViewModel(app) {
             }
             if(saved!=null && saved.expiry<=System.currentTimeMillis()) Sync.lockOut(ctx,"Your session expired. Sign in again to continue; unsynced changes are kept.")
             else { SessionStore.set(saved); if(saved!=null) Profile.load(ctx) }
-            (saved?.let{WorkspaceBinding.scope(it)}?:vault.lastScope())?.let{RecordingRetention.cleanup(ctx,it)}
+            // Tidying up waits for a running sync, which can take as long as the network does. Nobody should wait for that.
             ready.value=true
+            (saved?.let{WorkspaceBinding.scope(it)}?:vault.lastScope())?.let{RecordingRetention.cleanup(ctx,it)}
+            try{kotlinx.coroutines.delay(5_000);QuickKey.prepare(ctx)}catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e/* The next start is slower, nothing else. */}
         }
         viewModelScope.launch{ data.drop(1).first(); loaded.value=true }
         online.value=isOnline()

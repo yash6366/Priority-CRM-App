@@ -88,8 +88,8 @@ Each was made in this restructuring unless a date is given.
 | 7 | Follow-up work is written in the same transaction as its cause | Nothing is lost in a crash, no extra queue program | Every job must be safe to run twice |
 | 8 | One handover per call, enforced by a unique key | Repeated provider messages must not create two tasks | A second call makes a second handover |
 | 9 | Phone providers and AI services are adapters | No provider is required. Exotel is one of several | Each new one needs its own acceptance test |
-| 10 | [Pipecat for conversations](../VOICE-ENGINE-ADR.md), 25 December | Only candidate without a second database or user system | A Python program beside Node |
+| 10 | [Pipecat for conversations](../voice/VOICE-ENGINE-ADR.md), 25 December | Only candidate without a second database or user system | A Python program beside Node |
 | 11 | Folders were not renamed | See [structure](REPOSITORY-STRUCTURE.md) | The tree does not match the suggested one |
 | 12 | A backup is one encrypted file and is restored only into an empty database | Nobody can overwrite live data by mistake | Restoring needs a new database |
 
-Related: [database](DATABASE-DESIGN.md) · [security](MULTI-BUSINESS-SECURITY.md) · [leads](LEAD-LIFECYCLE.md) · [handover](AI-TO-HUMAN-HANDOVER.md) · [voice](VOICE-ENGINE.md) · [deployment](DEPLOYMENT.md) · [report](REFACTORING-REPORT.md)
+Related: [database](DATABASE-DESIGN.md) · [security](MULTI-BUSINESS-SECURITY.md) · [leads](LEAD-LIFECYCLE.md) · [handover](AI-TO-HUMAN-HANDOVER.md) · [voice](VOICE-ENGINE.md) · [deployment](DEPLOYMENT.md)

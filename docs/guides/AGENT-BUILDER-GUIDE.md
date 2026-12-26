@@ -18,7 +18,7 @@ She does not invent prices, promise results or confirm appointments.
 | Script | Questions, objections, what counts as qualified |
 | Languages & voice | Languages, greeting, closing, voice, speed, business words, local expressions |
 | Knowledge | Documents she may quote |
-| Actions & limits | What she may do in the CRM ([list](CRM-TOOL-AUTHORIZATION.md)), hours, call length, daily AI spending |
+| Actions & limits | What she may do in the CRM ([list](./CRM-TOOL-AUTHORIZATION.md)), hours, call length, daily AI spending |
 | Providers | Services and phone number, if not the defaults |
 | Text test | Try it by typing |
 | Versions | Compare, restore |
@@ -39,6 +39,6 @@ Changes are saved as a **draft**. Calls keep using the published version until s
 
 ## Before customers hear it
 
-1. Text test, then the [Playground](VOICE-PLAYGROUND-GUIDE.md).
+1. Text test, then the [Playground](../voice/VOICE-PLAYGROUND-GUIDE.md).
 2. A fluent speaker checks each language, including the wording.
 3. Publish.

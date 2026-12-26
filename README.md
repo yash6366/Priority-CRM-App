@@ -29,7 +29,8 @@ The CRM of Priority Ads Agency for its own businesses: web, Android, and an AI v
 
 ## Read next
 
+- [Documentation index](docs/README.md)
 - [How the parts work together](docs/architecture/SYSTEM-ARCHITECTURE.md) and [where the code is](docs/architecture/REPOSITORY-STRUCTURE.md)
 - [Roles, businesses and passwords](docs/architecture/MULTI-BUSINESS-SECURITY.md)
-- [Database](docs/architecture/DATABASE-DESIGN.md) · [Putting it live](docs/architecture/DEPLOYMENT.md) · [What is still open](docs/architecture/REFACTORING-REPORT.md)
-- [Employee calls and recordings](docs/architecture/CALL-RECORDING.md) · [AI Voice](docs/ai-voice/README.md)
+- [Database](docs/architecture/DATABASE-DESIGN.md) · [Putting it live](docs/architecture/DEPLOYMENT.md)
+- [Employee calls and recordings](docs/architecture/CALL-RECORDING.md) · [AI Voice](./docs/voice/ai-voice/README.md)

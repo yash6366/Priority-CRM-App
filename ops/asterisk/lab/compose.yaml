@@ -1,0 +1,25 @@
+# Two real telephone exchanges on this computer: "pbx" is ours, "network" plays the public telephone network and the
+# customer's phone. They speak real SIP and RTP to each other. No operator, no internet number, nothing to pay.
+# Started by tools/sip-lab.mjs, which writes the settings to LAB_DIR.
+name: priority-sip-lab
+x-asterisk: &asterisk
+  image: andrius/asterisk:23
+  mem_limit: 256m
+  extra_hosts: ["crm.lab:host-gateway"]
+services:
+  pbx:
+    <<: *asterisk
+    volumes:
+      - ${LAB_DIR}/pbx:/etc/asterisk:ro
+      - ${LAB_DIR}/ca.pem:/etc/ssl/certs/ca-certificates.crt:ro
+    ports: ["127.0.0.1:${LAB_ARI_PORT:-18088}:8088"] # Call control, this computer only. SIP and sound stay inside.
+    networks: { lines: { ipv4_address: 172.30.77.2 } }
+  network:
+    <<: *asterisk
+    volumes:
+      - ${LAB_DIR}/network:/etc/asterisk:ro
+      - ${LAB_DIR}/sound:/sound
+    networks: { lines: { ipv4_address: 172.30.77.3 } }
+networks:
+  lines:
+    ipam: { config: [{ subnet: 172.30.77.0/24 }] }

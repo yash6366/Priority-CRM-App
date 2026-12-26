@@ -80,4 +80,18 @@ class StorageMigrationTest {
         assertFalse(raw.contains("Synthetic"))
         assertEquals("""{"name":"Synthetic Employee"}""",SecurePrefs(ctx,"qa_secure").get("user"))
     }
+
+    /** The quick key opens the same file with the same data; a wrong one is noticed, forgotten and harms nothing. */
+    @Test fun theQuickKeyOpensTheSameDatabaseAndAWrongOneLosesNothing()=runBlocking{
+        val file=ctx.getDatabasePath(CrmDatabase.NAME);CrmDatabase.resetForTest()
+        CrmDatabase.get(ctx).dao().upsert(listOf(Record("quick","lead","{}")));CrmDatabase.resetForTest()
+        ctx.getSharedPreferences("quick_key",Context.MODE_PRIVATE).edit().clear().commit()
+        assertNull("nothing kept yet",QuickKey.of(ctx,file));QuickKey.prepare(ctx)
+        val at=System.nanoTime();assertNotNull(QuickKey.of(ctx,file));assertTrue("quick",System.nanoTime()-at<1_000_000_000L)
+        assertEquals("quick",CrmDatabase.get(ctx).dao().get("quick")!!.id);CrmDatabase.resetForTest()
+        assertFalse("sealed, never readable in the settings file",ctx.getSharedPreferences("quick_key",Context.MODE_PRIVATE).all.values.any{(it as String).matches(Regex("[0-9a-f]{64}"))})
+        val salt=ctx.getSharedPreferences("quick_key",Context.MODE_PRIVATE).all.keys.single();SecurePrefs(ctx,"quick_key").put(salt,"00".repeat(32));Thread.sleep(200)
+        assertNull("a wrong key is refused",QuickKey.of(ctx,file));assertTrue("the file is still there",file.length()>4096)
+        assertEquals("and opens as before","quick",CrmDatabase.get(ctx).dao().get("quick")!!.id)
+    }
 }

@@ -5,7 +5,7 @@
 - **Account:** e-mail and password. One per person.
 - **Membership:** the member record in a business, with role and rights. One per business.
 - **Super Admin:** the owner. Sees every business, creates them, appoints Business Admins.
-- **AI:** never signs in. During a call it may only use the listed actions, for the one customer of that call. See [tool rules](../CRM-TOOL-AUTHORIZATION.md).
+- **AI:** never signs in. During a call it may only use the listed actions, for the one customer of that call. See [tool rules](../guides/CRM-TOOL-AUTHORIZATION.md).
 
 ## Where a mixture is stopped
 

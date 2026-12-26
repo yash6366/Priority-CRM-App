@@ -474,7 +474,7 @@ async function hangUp(ctx, call) {
   }
 }
 /** Ends a call once. Later or repeated provider events change nothing. */
-export async function complete(ctx, callId, { status, seconds = 0, costMinor = null, result = null, error = "" }, now = Date.now()) {
+export async function complete(ctx, callId, { status, seconds = 0, costMinor = null, result = null, error = "", invalid = false }, now = Date.now()) {
   const { s, crm } = ctx;
   const effects = await s.tx(async () => {
     const call = await s.one(`UPDATE voice_calls SET status=?,seconds=?,ended_at=?,error=CASE WHEN ?='' THEN error ELSE ? END,reserved_minor=0,media_hash=NULL,updated_at=? WHERE id=? AND status IN (${ACTIVE}) RETURNING *`, status, Math.max(0, Math.round(seconds)), now, error, error, now, callId);
@@ -482,7 +482,7 @@ export async function complete(ctx, callId, { status, seconds = 0, costMinor = n
     const w = await ctx.workspace(call.workspace_id);
     const stored = result ? null : await s.one("SELECT turns FROM voice_transcripts WHERE call_id=?", callId);
     const kept = result || (call.metrics?.result ? { ...call.metrics.result, turns: stored?.turns || [] } : null);
-    const outcome = kept?.outcome || (["no_answer", "busy"].includes(status) ? "no_answer" : status === "completed" ? "incomplete" : "");
+    const outcome = kept?.outcome || (invalid ? "invalid_number" : ["no_answer", "busy"].includes(status) ? "no_answer" : status === "completed" ? "incomplete" : "");
     const p = call.provider_id ? await ctx.provider(call.provider_id, call.workspace_id) : null;
     const cost = call.mode === "simulation" ? 0 : (costMinor ?? Math.ceil(call.seconds / 60) * (p?.cost_per_minute_minor || 0));
     await s.run("UPDATE voice_calls SET outcome=?,cost_minor=?,metrics=metrics-'result' WHERE id=?", outcome, cost, callId);

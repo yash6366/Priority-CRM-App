@@ -15,7 +15,7 @@ Reviewed 25 December 2026 by reading the code and running automated tests. No ou
 | Cross-site requests, injection | Exact origin and header check, strict content policy, bound SQL values, no HTML from users |
 | Reaching internal servers through a typed address | Public HTTPS only unless allow-listed; checked again on connection; no redirects |
 | Harmful uploads | Type and size limits, text only is kept from documents |
-| A document or caller giving the AI orders | Passages are treated as data; the model may only ask for a short list of actions, each checked by the CRM ([details](CRM-TOOL-AUTHORIZATION.md)); amounts not in the source and promises nobody recorded are blocked |
+| A document or caller giving the AI orders | Passages are treated as data; the model may only ask for a short list of actions, each checked by the CRM ([details](../guides/CRM-TOOL-AUTHORIZATION.md)); amounts not in the source and promises nobody recorded are blocked |
 | Voice engine misused or broken into | Private address, shared secret, browser connections refused. It holds no database access, customer list or stored credential; it gets the chosen services' keys for one conversation, in memory |
 | Someone else using a Playground conversation | One-use token valid for 60 seconds, tied to the signed-in person; reconnecting needs a new single-use key |
 | Paid service used without consent | Off until the owner approves it with a spending limit; any price or key change needs approval again; never switched to automatically |

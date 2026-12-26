@@ -81,7 +81,7 @@ object AiVoice {
     const val NOTIFICATION=1003
     const val SIM_NOTE="AI conversations run on the CRM server through a calling provider. Calls made with this phone’s SIM are ordinary calls between people: Android does not let any app join, listen to or speak on them."
     private val OUTCOMES=mapOf("qualified" to "Qualified","appointment" to "Appointment requested","callback" to "Callback requested","handoff" to "Human requested","opted_out" to "Opted out","not_interested" to "Not interested",
-        "enquiry" to "Enquiry noted","no_answer" to "No answer","incomplete" to "Ended early","unknown" to "Check with provider")
+        "enquiry" to "Enquiry noted","no_answer" to "No answer","invalid_number" to "Invalid number","incomplete" to "Ended early","unknown" to "Check with provider")
     fun outcome(key:String)=OUTCOMES[key]?:key.replace('_',' ').replaceFirstChar{it.uppercase()}
     /** Titles the server gives its AI Voice notices (server/aivoice/calls.mjs). */
     val NOTICES=setOf("Qualified lead","Appointment requested","Callback requested","Customer wants a person","Question to answer","Check an AI call")

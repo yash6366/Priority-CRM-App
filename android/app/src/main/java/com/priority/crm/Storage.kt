@@ -140,7 +140,7 @@ abstract class CrmDatabase:RoomDatabase() {
                 key=DataKey.create(ctx)
             }
             val db=Room.databaseBuilder(ctx,CrmDatabase::class.java,NAME)
-                .openHelperFactory(SupportOpenHelperFactory(key))
+                .openHelperFactory(SupportOpenHelperFactory(QuickKey.of(ctx,ctx.getDatabasePath(NAME))?:key))
                 .addMigrations(*MIGRATIONS)
                 .build()
             LegacyImport.run(ctx,db)
@@ -178,6 +178,36 @@ object LegacyImport {
             if(f.isFile && !DataKey.isSealed(f)) DataKey.sealFile(ctx,f)
         }
         ctx.deleteDatabase(CrmDatabase.LEGACY_NAME)
+    }
+}
+
+/**
+ * SQLCipher turns its passphrase into the real key with 256,000 rounds, which takes seconds on a slow phone at every
+ * start. The rounds protect passphrases that people think up; ours is 256 random bits already. So the result is worked
+ * out once and kept, sealed with [DataKey]. The database file and its encryption stay as they are.
+ */
+object QuickKey {
+    private const val PREFS="quick_key"
+    private fun salt(db:File):ByteArray?=if(db.length()<4096)null else db.inputStream().use{i->ByteArray(16).takeIf{i.read(it)==16}}
+    private fun hex(b:ByteArray)=b.joinToString(""){"%02x".format(it.toInt() and 255)}
+    /** The key for this very file, tried out first. Null means: open it with the passphrase, as always. */
+    fun of(ctx:Context,db:File):ByteArray?{
+        val salt=salt(db)?:return null
+        val kept=SecurePrefs(ctx,PREFS).get(hex(salt))?:return null
+        val key="x'$kept${hex(salt)}'".toByteArray()
+        return try{
+            // A handler of our own: the usual one deletes a file it cannot read.
+            net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(db.path,key,null,net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE,net.zetetic.database.DatabaseErrorHandler{},null).use{d->d.rawQuery("SELECT count(*) FROM sqlite_master",null).use{it.moveToFirst()}}
+            key
+        }catch(_:Exception){SecurePrefs(ctx,PREFS).clear();null}
+    }
+    /** Works the key out for the next start. Takes a few seconds once, so it is called when nobody waits. */
+    fun prepare(ctx:Context){
+        val db=ctx.getDatabasePath(CrmDatabase.NAME);val salt=salt(db)?:return;val prefs=SecurePrefs(ctx,PREFS)
+        if(prefs.get(hex(salt))!=null)return
+        val pass=DataKey.passphrase(ctx)?:return
+        val spec=javax.crypto.spec.PBEKeySpec(String(pass,Charsets.US_ASCII).toCharArray(),salt,256_000,256)
+        prefs.clear();prefs.put(hex(salt),hex(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA512").generateSecret(spec).encoded))
     }
 }
 

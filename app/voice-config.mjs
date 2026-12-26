@@ -294,6 +294,7 @@ export const OUTCOMES = {
   not_interested: "Not interested",
   enquiry: "Enquiry noted",
   no_answer: "No answer",
+  invalid_number: "Invalid number",
   incomplete: "Ended early",
   skipped: "Skipped",
 };

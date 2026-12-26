@@ -1,4 +1,4 @@
-# Open-source voice framework evaluation
+﻿# Open-source voice framework evaluation
 
 Inspected on 25 December 2026 from shallow clones of the default branches, in a temporary folder outside this repository. No candidate source was copied into Priority CRM. "Source" below means the claim was checked in code or manifests; "README" means it is only the project's own statement.
 

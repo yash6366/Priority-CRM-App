@@ -6,7 +6,7 @@ import { recordOne } from "./usage.mjs";
 import { uid } from "./store.mjs";
 
 const BATCH = 32;
-/** Below MIN_SCORE a passage is about something else; from CLOSE it is almost certainly the answer. Measured with bge-m3; see docs/AI-ACCURACY-REPORT.md. */
+/** Below MIN_SCORE a passage is about something else; from CLOSE it is almost certainly the answer. Measured with bge-m3; see docs/voice/AI-ACCURACY-REPORT.md. */
 export const MIN_SCORE = 0.55, CLOSE = 0.6;
 const modelOf = (p) => p.row.type + ":" + p.config.model;
 export const embedder = (ctx, w) => aiProvider(ctx, "embedding", w.settings.providers.embedding, w);

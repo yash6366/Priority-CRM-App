@@ -1,4 +1,4 @@
-const CACHE = "priority-crm-shell-8c122c7d912a";
+const CACHE = "priority-crm-shell-ed4b81fafc3b";
 const SHELL = [
   "/",
   "/index.html",

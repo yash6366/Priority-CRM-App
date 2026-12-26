@@ -28,7 +28,7 @@ python -m venv .venv
 .venv\Scripts\python fetch_models.py models tts-kn stt-kn
 ```
 
-The download is several hundred MB; sizes and licences are in [THIRD-PARTY.md](../voice-engine/THIRD-PARTY.md). Set `ENGINE_TOKEN` (32 or more characters) and `ENGINE_MODELS=models`, then:
+The download is several hundred MB; sizes and licences are in [THIRD-PARTY.md](../../voice-engine/THIRD-PARTY.md). Set `ENGINE_TOKEN` (32 or more characters) and `ENGINE_MODELS=models`, then:
 
 ```powershell
 .venv\Scripts\python -m uvicorn main:app --host 127.0.0.1 --port 8765

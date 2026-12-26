@@ -124,8 +124,10 @@ export const formats = {
     clear: (s) => JSON.stringify({ event: "clear", stream_sid: s }),
   },
   // Asterisk chan_websocket: signed 16-bit frames in multiples of 320 bytes, text for control.
+  // It loses sound, or drops the call, when frames arrive back to back, so they are spread out (measured with tools/sip-lab-line.mjs).
   raw: {
     rate: 8000,
+    gap: 20,
     read: (m) => (typeof m === "string" ? (/MEDIA_START|"start"/.test(m) ? { start: {} } : /HANGUP|"stop"/.test(m) ? { stop: true } : {}) : { audio: m }),
     play: (s, pcm) => pcm,
     clear: () => "FLUSH_MEDIA",
@@ -139,6 +141,20 @@ export const formats = {
     clear: () => null,
   },
 };
+
+/** Sends sound no faster than the exchange can take it. `clear` forgets what has not been sent yet. */
+export function outlet(ws, gap = 0) {
+  if (!gap) return { send: (m) => ws.open && ws.send(m), clear: () => {} };
+  let waiting = [], timer = null;
+  const next = () => {
+    timer = null;
+    if (!ws.open) waiting = [];
+    if (!waiting.length) return;
+    ws.send(waiting.shift());
+    timer = setTimeout(next, gap); // also after the last one, so that the next reply keeps its distance
+  };
+  return { send: (m) => { waiting.push(m); if (!timer) next(); }, clear: () => { waiting = []; } };
+}
 
 const live = new Map(); // call id -> bridge, for this process only
 export const bridges = { count: () => live.size, close: (id) => live.get(id)?.end("Ended by a team member") };
@@ -216,7 +232,7 @@ const FRAME = 4800; // 100 ms at 24 kHz, which reduces evenly to a phone's 8 kHz
 async function engineBridge(ctx, ws, format, call, { w, agent, lead, ready, queue }) {
   const { s } = ctx, now = () => Date.now();
   let stream = null, held = Buffer.alloc(0), tail = null, talk = null;
-  const push = (pcm) => ws.open && ws.send(format.play(stream, resample(pcm, 24000, format.rate)));
+  const out = outlet(ws, format.gap), push = (pcm) => out.send(format.play(stream, resample(pcm, 24000, format.rate)));
   const flush = () => {
     if (held.length) push(Buffer.concat([held, Buffer.alloc(FRAME - held.length)]));
     held = Buffer.alloc(0);
@@ -253,6 +269,8 @@ async function engineBridge(ctx, ws, format, call, { w, agent, lead, ready, queu
       },
       clear: () => {
         held = Buffer.alloc(0);
+        clearTimeout(tail);
+        out.clear();
         const stop = format.clear(stream);
         if (stop && ws.open) ws.send(stop);
       },
@@ -298,6 +316,7 @@ export async function bridge(ctx, ws, format, call, early = []) {
   const llm = await ctx.model(agent, w), passages = await ctx.passages(agent.id);
   const talk = await session(ctx, agent, lead, call.language, call);
   const code = LANGUAGE_CODES[talk.lang], stats = { turns: [], interruptions: 0, errors: 0 };
+  const out = outlet(ws, format.gap);
   let stream = null, playing = 0, turn = 0, busy = Promise.resolve(), ended = false, last = now();
   await s.run("UPDATE voice_calls SET status='in_progress',answered_at=coalesce(answered_at,?),updated_at=? WHERE id=? AND status IN ('placing','ringing','unknown','in_progress')", now(), now(), call.id);
 
@@ -325,7 +344,7 @@ export async function bridge(ctx, ws, format, call, early = []) {
       while (playing - now() > 10000 && mine === turn && !ended && ws.open) await new Promise((ok) => setTimeout(ok, 200));
       if (mine !== turn || ended || !ws.open) return;
       const part = pcm.subarray(i, i + size);
-      ws.send(format.play(stream, part.length < size ? Buffer.concat([part, Buffer.alloc(size - part.length)]) : part));
+      out.send(format.play(stream, part.length < size ? Buffer.concat([part, Buffer.alloc(size - part.length)]) : part));
       playing += 100;
     }
   }
@@ -367,6 +386,7 @@ export async function bridge(ctx, ws, format, call, early = []) {
         stats.interruptions++;
         turn++;
         playing = 0;
+        out.clear();
         const stop = format.clear(stream);
         if (stop) ws.send(stop);
       }
